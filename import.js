@@ -89,6 +89,59 @@ function reviewLoads(raw,p,clear=false,exclude=false){
  if(!loads.length&&!issues.length)issues.push('No load rows found.')
  return {loads,issues,flags,skipped,overlaps}
 }
+// Build a separate project from the equipment path on each load row.
+function switchgearProject(raw){
+ const [header,...rows]=readTable(raw)
+ const columns=header.map(k=>k.toLowerCase())
+ const p={loads:[],nodes:[],links:[],factors:{...serviceDefaults,_workbook:true}}
+ const review=reviewLoads(raw,p)
+ if(review.issues.length)throw Error(review.issues[0])
+ p.loads=review.loads
+ const tags=new Set(p.loads.map(l=>l.tag.toLowerCase())),nodes=new Map()
+ function node(tag,fields){
+  const key=tag.toLowerCase()
+  if(!key||tags.has(key)||key==='unassigned')throw Error('Check equipment tag '+tag)
+  let n=nodes.get(key)
+  if(!n){
+   n={id:crypto.randomUUID(),tag,volts:p.v,phases:p.phases,...fields}
+   if(!fields){n.kind='Switchgear';n.buses=[];n.sections={}}
+   nodes.set(key,n)
+  }
+  if(n.tag!==tag||!!n.buses===!!fields||fields&&Object.keys(fields).some(k=>fields[k]!==n[k]))throw Error('Conflicting equipment data for '+tag)
+  return n
+ }
+ function attach(child,tag,name,rating){
+  const parent=node(tag)
+  if(!name||child.parent&&child.parent!==tag)throw Error('Check bus assignment for '+child.tag)
+  let bus=parent.buses.find(b=>b.name.toLowerCase()===name.toLowerCase())
+  if(!bus){bus={id:crypto.randomUUID(),name,rating};parent.buses.push(bus)}
+  if(bus.rating!==rating||parent.sections[child.id]&&parent.sections[child.id]!==bus.id)throw Error('Conflicting bus data for '+tag)
+  child.parent=tag;parent.sections[child.id]=bus.id
+ }
+ for(const row of rows.filter(r=>r.some(Boolean))){
+  const get=k=>row[columns.indexOf(k)]||''
+  function number(k,min=0.001,max=1e6){
+   const v=get(k)
+   if(!v||!Number.isFinite(+v)||+v<min||+v>max)throw Error('Check '+k+' for '+get('tag'))
+   return +v
+  }
+  const settings={v:number('voltage'),phases:number('phase'),growth:number('growth %',0,1000),spare:number('spare %',0,1000)}
+  for(const [key,v] of Object.entries(settings)){
+   if(p[key]!=null&&p[key]!==v)throw Error('Use a common voltage, phase and project allowances.')
+   p[key]=v
+  }
+  const leaf=node(get('supply'),{kind:get('equipment')||'Equipment',busAmps:number('bus a'),frame:number('frame a'),rating:number('trip a'),ratingRole:'trip'})
+  attach(leaf,get('switchgear'),get('section'),number('section a'))
+  if(get('upstream switchgear')||get('upstream section')||get('upstream a'))attach(node(get('switchgear')),get('upstream switchgear'),get('upstream section'),number('upstream a'))
+ }
+ p.nodes=[...nodes.values()]
+ const root=p.nodes.find(n=>!n.parent)
+ if(!root||p.nodes.some(n=>!ancestors(p.nodes,n.tag).includes(root.tag)))throw Error('Provide one connected switchgear hierarchy.')
+ p.name=root.tag
+ identify(p)
+ return p
+}
+
 if(typeof module!=='undefined')module.exports={readTable,reviewLoads}
 else {
  const dialog=$('batch'),input=$('sourceRows'),summary=$('batchSummary'),apply=$('commitBatch')
@@ -104,9 +157,25 @@ else {
   const p=project(),list=$('batchRows')
   $('overlap').hidden=true;apply.disabled=true;list.replaceChildren();summary.replaceChildren();batch=[]
   equipment=null;$('asNewLabel').hidden=true;$('clearLabel').hidden=false
+  const note=apply.previousElementSibling
+  note.textContent='Append to current project · Undo as one batch'
+  apply.textContent='Add loads'
   if(!input.value.trim())return
   try{
    const [header,first]=readTable(input.value)
+   if(header.some(k=>['switchgear','section a','upstream switchgear'].includes(k.toLowerCase()))){
+    $('clearLabel').hidden=true
+    note.textContent='New project · Existing projects remain unchanged'
+    const next=switchgearProject(input.value)
+    summary.append($el('b',next.name+' · '+next.loads.length+' loads · '+next.nodes.length+' equipment items'))
+    for(const n of next.nodes.filter(n=>n.buses)){
+     for(const g of feederGroups(next,n,equipmentStudy(next,n)))summary.append($el('div',n.tag+' · '+g.name+' · '+g.rating+' A · '+g.items.length+' feeders'))
+    }
+    equipment=next
+    apply.textContent='Import switchgear'
+    apply.disabled=false
+    return
+   }
    const meta=k=>first?.[header.indexOf(k)]||''
    const special=meta('Sheet basis')==='workbook'&&!!meta('Supply')
    $('asNewLabel').hidden=!special
@@ -157,9 +226,12 @@ else {
    const base=equipment.name
    let suffix=1
    while(data.items.some(x=>x.name.toLowerCase()===equipment.name.toLowerCase()))equipment.name=base+' ('+(++suffix)+')'
-   identify(equipment);activeSupply=equipment.nodes[0].id
+   identify(equipment)
+   const root=equipment.nodes.find(n=>n.buses&&!n.parent)
+   activeSupply=root?'':equipment.nodes[0].id
+   activeParent=root?.id||''
    change(()=>{data.idx=data.items.push(equipment)-1})
-   dialog.close();location.hash='equipment';return
+   dialog.close();location.hash=root?'distribution':'equipment';return
   }
   change(()=>{project().loads.push(...batch)})
   dialog.close();location.hash='loads'

@@ -102,6 +102,7 @@ function drawNetwork(p){
  box.replaceChildren(header)
  const open=p.loads.filter(x=>!x.bus).length
  if(parent){
+  header.append(btn('Import switchgear CSV',()=>$('importLoads').click()))
   const select=$el('select')
   select.setAttribute('aria-label','Use existing equipment as parent')
   select.add(new Option('Use existing equipment as parent…',''))
