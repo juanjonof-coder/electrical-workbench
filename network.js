@@ -34,7 +34,7 @@ let focusTag=''
 function btn(text,fn,cls=''){
  const b=$el('button',text,cls);b.type='button';b.onclick=fn;return b
 }
-function editNode(node,assign=[],asParent=false,busId=null){
+function editNode(node,assign=[],asParent=false,busId=null,gear=null){
  const p=project(),dlg=$('component'),form=$('componentForm')
  $('nodeTitle').textContent=node?'Equipment details':asParent?'Add parent equipment':'Add equipment'
  const parent=form.elements.parent
@@ -43,6 +43,42 @@ function editNode(node,assign=[],asParent=false,busId=null){
  form.elements.phases.value=node?.phases||'3'
  form.querySelector('.green').textContent=assign.length?'Create and assign '+assign.length:'Save equipment'
  for(const k of ['tag','kind','notes','parent','volts','rating','area','inlet','capacity','service','busAmps','frame'])form.elements[k].value=node?.[k]||''
+ for(const field of form.querySelectorAll('[name]')){
+  field.disabled=false
+  delete field.dataset.originalValueSet
+  delete field.dataset.original
+ }
+ form.querySelector('.mccChoice')?.remove()
+ parent.disabled=false
+ form.elements.kind.readOnly=false
+ if(gear){
+  $('nodeTitle').textContent='Add MCC to '+gear.tag
+  parent.value=gear.tag
+  parent.disabled=true
+  form.elements.kind.value='MCC'
+  form.elements.kind.readOnly=true
+  form.elements.volts.value=gear.volts||''
+  form.elements.phases.value=gear.phases||3
+  form.querySelector('.green').textContent='Add MCC'
+  const options=p.nodes.filter(item=>/MCC|motor control cent/i.test(item.kind||'')&&item.parent!==gear.tag&&!ancestors(p.nodes,gear.tag).includes(item.tag))
+  if(options.length){
+   const choice=$el('label','MCC selection','mccChoice'),select=$el('select')
+   select.add(new Option('Create a new MCC',''))
+   for(const item of options)select.add(new Option(item.tag+' · '+(item.parent?'Move from '+item.parent:'Unassigned'),item.id))
+   choice.append(select)
+   form.querySelector('.pair').before(choice)
+   select.onchange=()=>{
+    const item=options.find(x=>x.id===select.value)
+    for(const field of form.querySelectorAll('[name]')){
+     if(field===parent)continue
+     if(!field.dataset.originalValueSet){field.dataset.originalValueSet='1';field.dataset.original=field.value}
+     field.disabled=!!item
+     field.value=item?(item[field.name]??''):field.dataset.original
+    }
+    form.querySelector('.green').textContent=item?'Connect MCC':'Add MCC'
+   }
+  }
+ }
  const section=document.createElement('select')
  const label=document.createElement('label')
  label.append('Bus section',section)
@@ -74,6 +110,22 @@ function editNode(node,assign=[],asParent=false,busId=null){
  form.onsubmit=e=>{
   e.preventDefault()
   const x=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]))
+  if(gear){
+   const existing=form.querySelector('.mccChoice select')?.value
+   if(existing){
+    const item=p.nodes.find(n=>n.id===existing)
+    if(!item||ancestors(p.nodes,gear.tag).includes(item.tag))return
+    if(item.parent&&!confirm('Move '+item.tag+' from '+item.parent+' to '+gear.tag+'?'))return
+    change(()=>{
+     makeParent(gear)
+     placeChild(p,gear,item,section.value||gear.buses[0].id)
+     activeSupply='';activeParent=gear.id
+    })
+    dlg.close()
+    return
+   }
+   x.parent=gear.tag
+  }
   if(!x.tag||x.tag.toLowerCase()==='unassigned'||[...p.nodes,...p.loads].some(y=>y!==node&&y.tag.toLowerCase()===x.tag.toLowerCase()))return alert('Choose a unique equipment tag.')
   if(x.rating&&x.capacity)return alert('Enter either kVA or A so the limiting rating is clear.')
   if(x.rating&&!x.volts)return alert('Enter output voltage to convert current to kVA.')
@@ -86,6 +138,7 @@ function editNode(node,assign=[],asParent=false,busId=null){
    }else{
     x.id=crypto.randomUUID()
     if(asParent){makeParent(x);activeParent=x.id}
+    else if(gear){activeParent=gear.id;activeSupply=''}
     else if(page==='equipment')activeSupply=x.id
     p.nodes.push(x)
    }
