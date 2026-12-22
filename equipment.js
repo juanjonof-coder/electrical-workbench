@@ -1,4 +1,8 @@
 // One schedule per primary supply. Only references to master rows are persisted.
+function hasMainTrip(p,n){
+ // Older workbook studies imported Trip A as rating, alongside frame and bus.
+ return n.ratingRole?n.ratingRole==='trip':!!(p.factors._workbook&&n.frame&&n.busAmps&&n.rating&&/MCC|motor control cent/i.test(n.kind||''))
+}
 function equipmentStudy(p,n){
  const loads=p.loads.filter(x=>x.bus===n.tag).map(x=>loadRow(x,p.v))
  const match=!!p.factors._workbook
@@ -24,7 +28,12 @@ function equipmentStudy(p,n){
  const worst=rows.length?results.reduce((a,b)=>b.kva>a.kva?b:a):null
  const multiplier=(1+Number(p.growth||0)/100)*(1+Number(p.spare||0)/100)
  const adjusted=worst?totals(worst.kw*multiplier,worst.kvar*multiplier):null
- return {rows,results,worst,adjusted,issues,limit,match}
+ const trip=hasMainTrip(p,n)&&+n.rating>0?+n.rating:null
+ const operating=rows.length?results.slice(0,4).reduce((a,b)=>b.kva>a.kva?b:a):null
+ const gap=trip&&adjusted?.amps!=null&&!downstream.length?trip-adjusted.amps:null
+ if(trip&&n.frame&&trip>+n.frame)issues.push('Entered trip exceeds breaker frame. Check equipment data.')
+ if(trip&&n.busAmps&&trip>+n.busAmps)issues.push('Entered trip exceeds bus rating. Check equipment data.')
+ return {rows,results,worst,adjusted,issues,limit,match,trip,operating,gap,partial:!!downstream.length}
 }
 if(typeof module!=='undefined'){
  var {loadRow,rowPower}=require('./engine.js'),{necStudy,suggestedFLC}=require('./nec.js')
@@ -41,7 +50,7 @@ function schedulePanel(p,box){
  picker.onchange=()=>{activeSupply=picker.value;drawNetwork(p)}
  header.append(btn('‹ All equipment',()=>{activeSupply='';drawNetwork(p)},'textBtn'),picker,btn('Equipment settings',()=>editNode(n)))
  box.replaceChildren(header)
- const meta=[n.kind,n.area,n.parent?'From '+n.parent:'',n.volts?n.volts+' V':'',(n.phases||3)+'φ',n.busAmps?'Bus '+n.busAmps+' A':'',n.frame?'Frame '+n.frame+' A':'',n.rating?'Limit '+n.rating+' A':n.capacity?n.capacity+' kVA':'Unrated']
+ const meta=[n.kind,n.area,n.parent?'From '+n.parent:'',n.volts?n.volts+' V':'',(n.phases||3)+'φ',n.busAmps?'Bus '+n.busAmps+' A':'',n.frame?'Frame '+n.frame+' A':'',n.rating?(a.trip?'Main trip ':'Limit ')+n.rating+' A':n.capacity?n.capacity+' kVA':'Unrated']
  box.append($el('h2',n.tag+' · '+a.rows.length+' direct loads'),$el('p',meta.filter(Boolean).join('  ·  ')))
  if(n.notes)box.append($el('p',n.notes))
  const form=$el('form',null,'tagEntry'),input=$el('input'),list=$el('datalist'),message=$el('div',null,'bad')
@@ -78,13 +87,48 @@ function schedulePanel(p,box){
  if(!a.rows.length)box.append($el('p','Choose a tag above or assign several devices in the master load list.'))
  else box.append(wrap)
  for(const warning of a.issues)box.append($el('p',warning,'bad'))
+ const controls=$el('form',null,'allowances')
+ const scope=$el('div')
+ scope.append($el('b','Project allowances'),$el('small','Applies to every equipment sheet'))
+ controls.append(scope)
+ for(const [key,title] of [['growth','Growth contingency (%)'],['spare','Spare allowance (%)']]){
+  const label=$el('label',title),input=$el('input')
+  Object.assign(input,{name:key,type:'number',min:'0',max:'1000',step:'any',required:true,value:p[key]??0})
+  label.append(input);controls.append(label)
+ }
+ const save=$el('button','Apply to project','green')
+ save.disabled=true;controls.append(save)
+ controls.oninput=()=>{save.disabled=!controls.checkValidity()||['growth','spare'].every(k=>Number(controls.elements[k].value)===Number(p[k]||0))}
+ controls.onsubmit=e=>{
+  e.preventDefault()
+  if(save.disabled)return
+  const pos=wrap.scrollTop,left=wrap.scrollLeft
+  change(()=>{for(const k of ['growth','spare'])p[k]=Number(controls.elements[k].value)})
+  const next=box.querySelector('.scheduleRows')
+  if(next){next.scrollTop=pos;next.scrollLeft=left}
+ }
+ box.append(controls)
  if(a.worst){
   const rows=[...a.results,{...a.adjusted,label:'With project allowances'}]
-  const summary=tableFor(['Case','kW','kvar','kVA','PF','A','Loading','Spare'],rows.map(t=>[t.label,fmt(t.kw),fmt(t.kvar),fmt(t.kva),pfText(t),val(t.amps,1),t.pct==null?'—':val(t.pct,1)+'%',t.spare==null?'—':val(t.spare,1)+'%']))
+  const summary=tableFor(['Case','kW','kvar','kVA','PF','A',a.trip?'Trip loading':'Loading',a.trip?'Trip margin':'Spare'],rows.map(t=>[t.label,fmt(t.kw),fmt(t.kvar),fmt(t.kva),pfText(t),val(t.amps,1),t.pct==null?'—':val(t.pct,1)+'%',t.spare==null?'—':val(t.spare,1)+'%']))
   summary.classList.add('caseTable')
   summary.querySelectorAll('tbody tr')[a.results.indexOf(a.worst)].className='governing'
-  box.append($el('h3','Worst case · '+a.worst.label),summary)
-  box.append($el('p','Growth '+(p.growth||0)+'% and spare allowance '+(p.spare||0)+'% apply once to the highest kVA. '+(a.limit?'Loading uses '+val(a.limit)+' A. ':'')+'Current uses combined kW and kvar.'))
+  const amps=t=>t==null?'—':val(t,1)+' A'
+  const metrics=$el('div',null,'protectionStats')
+  function metric(title,value,detail){
+   const cell=$el('div')
+   cell.append($el('small',title),$el('b',value),$el('span',detail));metrics.append(cell)
+   return cell
+  }
+  metric('Operating peak',amps(a.operating.amps),'Highest seasonal case')
+  metric('NEC load estimate',amps(a.results[4].amps),a.worst.key==='nec'?'Governs comparison':'Seasonal case governs or ties')
+  metric('With allowances',amps(a.adjusted.amps),a.worst.label+' × '+(1+Number(p.growth||0)/100).toFixed(3)+' × '+(1+Number(p.spare||0)/100).toFixed(3))
+  const main=metric('Main breaker trip',amps(a.trip),a.partial?'Downstream loads excluded':a.gap==null?(a.trip?'Check voltage and phase':'Set in Equipment settings'):amps(Math.abs(a.gap))+(a.gap<0?' above trip':' below trip'))
+  if(a.gap<0)main.classList.add('exceeded')
+  box.append($el('h3',a.partial?'Direct loads only · Incomplete protection comparison':'Main breaker comparison'),metrics)
+  box.append($el('p','The trip is an equipment input. This load comparison does not select or validate a breaker setting. Verify feeder protection and equipment limits separately.'))
+  box.append(summary)
+  box.append($el('p','Allowances apply once to the highest of the five cases. '+(a.limit?'Loading uses '+val(a.limit)+' A'+(a.trip?' main trip':' equipment limit')+'. ':'')+'Current uses combined kW and kvar.'))
  }
  box.append($el('p',(a.match?'Workbook comparison · 0.746 kW/HP and 1.732 for three-phase totals.':'Standard · 0.74569987 kW/HP and √3 for three-phase totals.')+' NEC values are preliminary. Verify applicable drive input currents separately.'))
  return true

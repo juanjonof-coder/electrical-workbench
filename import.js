@@ -119,7 +119,7 @@ else {
     const growth=Number(meta('Growth %')),spare=Number(meta('Spare %'))
     if(![growth,spare].every(x=>Number.isFinite(x)&&x>=0&&x<=1000))throw Error('Check project allowances.')
     if(loads.some(x=>x.bus!==meta('Supply')))throw Error('Use one supply per equipment study.')
-    const n={tag:meta('Supply'),kind:meta('Equipment'),area:meta('Area'),notes:meta('Equipment notes'),volts:positive('Voltage'),rating:positive('Trip A'),frame:positive('Frame A'),busAmps:positive('Bus A'),phases:3}
+    const n={tag:meta('Supply'),kind:meta('Equipment'),area:meta('Area'),notes:meta('Equipment notes'),volts:positive('Voltage'),rating:positive('Trip A'),ratingRole:'trip',frame:positive('Frame A'),busAmps:positive('Bus A'),phases:3}
     equipment={name:n.tag,v:n.volts,factors:target.factors,growth,spare,loads,nodes:[n],links:[]}
     summary.append($el('b',n.tag+' · Workbook comparison · '+growth+'% growth · '+spare+'% spare'))
    }

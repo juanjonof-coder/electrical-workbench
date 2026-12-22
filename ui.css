@@ -192,3 +192,15 @@ dialog p,dialog label,dialog form>button{margin-top:12px}#fields{grid-template-c
 #component select{max-width:100%}
 #batch #csvFile{max-width:100%}
 #batch #asNewLabel{color:#075b52}
+.allowances{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:18px 0;padding:14px 16px;border-radius:9px;background:#f1f6fa}
+.allowances>div{margin-right:auto;align-self:center}
+.allowances small,.protectionStats small,.protectionStats span{display:block;color:#52697c;font-size:12px}
+.allowances input{width:100%;font-variant-numeric:tabular-nums}
+.allowances label{min-width:0;flex:1 1 145px;max-width:185px}
+.allowances button{font-size:13px}
+.protectionStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));border:1px solid #dce5ec;border-radius:9px;overflow:hidden;gap:1px;background:#dce5ec}
+.protectionStats>div{padding:13px 15px;background:white}
+.protectionStats>div:last-child{background:#edf4fa}
+.protectionStats>div.exceeded{background:#fff1e6;color:#a13124}
+.protectionStats b{display:block;font-size:21px;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.allowances>div{width:100%}.protectionStats{grid-template-columns:1fr 1fr}.protectionStats>div{padding:10px}}

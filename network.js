@@ -34,6 +34,7 @@ function editNode(node,assign=[]){
  form.elements.phases.value=node?.phases||'3'
  form.querySelector('.green').textContent=assign.length?'Create and assign '+assign.length:'Save equipment'
  for(const k of ['tag','kind','notes','parent','volts','rating','area','inlet','capacity','service','busAmps','frame'])form.elements[k].value=node?.[k]||''
+ form.elements.ratingRole.value=node&&hasMainTrip(p,node)?'trip':'limit'
  $('deleteNode').hidden=!node
  $('deleteNode').onclick=()=>{
   if(!confirm('Remove this item and its connections? Assigned loads will return to Unassigned.'))return

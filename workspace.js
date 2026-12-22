@@ -40,7 +40,7 @@ $('projects').onchange=e=>{
  if(v==='new'){e.target.value=data.idx;return edit('new')}
  data.idx=Number(v);prev=null;focusTag='';$('find').value=$('busFilter').value='';persist()
 }
-const settings=[['name','Project name'],['brief','Scope and constraints'],['v','New row voltage (V)',1,100000],['kva','Capacity (kVA)',1,1e7],['limit','Design limit (%)',1,100],['growth','Growth (%)',0,1000],['spare','Spare allowance (%)',0,1000],['C','Continuous (C)',0,1],['I','Intermittent (I)',0,1],['S','Standby (S)',0,1],['WR','Welding (WR)',0,1]]
+const settings=[['name','Project name'],['brief','Scope and constraints'],['v','New row voltage (V)',1,100000],['kva','Capacity (kVA)',1,1e7],['limit','Design limit (%)',1,100],['growth','Growth contingency (%)',0,1000],['spare','Spare allowance (%)',0,1000],['C','Continuous (C)',0,1],['I','Intermittent (I)',0,1],['S','Standby (S)',0,1],['WR','Welding (WR)',0,1]]
 function edit(kind,i){
  if(kind==='load'){
   $('find').value=$('busFilter').value='';location.hash='loads'
