@@ -36,21 +36,22 @@ function headroom(s){
 function orderedNodes(p,parent='',depth=0){
  return p.nodes.filter(n=>(n.parent||'')===parent).flatMap(n=>[{n,depth},...orderedNodes(p,n.tag,depth+1)])
 }
-function studyTable(p,print=false){
+function studyTable(p,print=false,source=null){
  const wrap=$el('div',null,'scroll'),table=$el('table',null,'study'),h=table.createTHead().insertRow()
  for(const t of ['Equipment','Upstream','Summer','Winter','Operating peak','Peak loading','Design demand'])h.append($el('th',t))
  const body=table.createTBody()
  const num=v=>v==null?'—':v.toLocaleString('en-US',{maximumFractionDigits:1,minimumFractionDigits:1})
  for(const {n,depth} of orderedNodes(p)){
   const parent=page==='distribution'
-  if(!print&&(parent?!n.buses:n.buses&&!p.loads.some(x=>x.bus===n.tag)))continue
-  const r=body.insertRow(),a=equipmentStudy(p,n,!print&&!parent),s=a.study
+  if(!print && (parent ? !n.buses : source ? n.parent!==source.tag : n.buses&&!p.loads.some(x=>x.bus===n.tag)))continue
+  const r=body.insertRow(),a=equipmentStudy(p,n,!print&&!parent&&!source),s=a.study
   const cell=r.insertCell()
   cell.style.paddingLeft=10+Math.min(depth,4)*12+'px'
-  const tag=(depth?'↳  ':'')+n.tag
-  const open=()=>openRecord(n,parent)
+  const tag=(depth&&!source?'↳  ':'')+n.tag
+  const showBus=parent||!!(source&&n.buses)
+  const open=()=>openRecord(n,showBus)
   cell.append(print?$el('b',tag):btn(tag,open,'textBtn'),$el('small',[n.kind,n.area].filter(Boolean).join(' · ')))
-  if(!print)cell.append(btn(parent?'Open buses':'Open sheet',open,'sheetLink'))
+  if(!print)cell.append(btn(showBus?'Open buses':'Open sheet',open,'sheetLink'))
   function pair(top,bottom){
    const td=r.insertCell()
    td.append($el('b',top),$el('small',bottom))
@@ -114,7 +115,25 @@ function drawNetwork(p){
   if(select.options.length>1)box.append(select)
   box.append($el('p','Create a parent, then connect child equipment to its bus sections.'))
  }else box.append($el('p','Open a schedule to assign devices and review seasonal demand and NEC estimates.'))
- if(p.nodes.some(n=>parent?n.buses:!n.buses||p.loads.some(x=>x.bus===n.tag)))box.append(studyTable(p))
+ let source=null
+ if(!parent&&p.nodes.some(n=>n.buses)){
+  const sources=p.nodes.filter(n=>n.buses)
+  source=sources.find(n=>n.id===activeParent)||sources.find(n=>!n.parent)||sources[0]
+  const label=$el('label','Direct feeders from '),picker=$el('select')
+  picker.setAttribute('aria-label','Direct feeders from')
+  for(const s of sources)picker.add(new Option(s.tag,s.id,false,s===source))
+  picker.onchange=()=>{activeParent=picker.value;drawNetwork(p)}
+  label.append(picker)
+  box.append(label)
+  const standalone=p.nodes.filter(n=>!n.parent&&!n.buses)
+  if(standalone.length){
+   const other=$el('details')
+   other.append($el('summary','Standalone equipment ('+standalone.length+')'))
+   for(const item of standalone)other.append(btn(item.tag,()=>openRecord(item,false),'textBtn'))
+   box.append(other)
+  }
+ }
+ if(source||p.nodes.some(n=>parent?n.buses:!n.buses||p.loads.some(x=>x.bus===n.tag)))box.append(studyTable(p,false,source))
  if(!parent&&(open||!p.nodes.length))box.append(btn(open?open+' unassigned loads →':'Open load list →',()=>{
   $('find').value='';updateFiltersForNetwork(open);location.hash='loads'
  },'textBtn'))

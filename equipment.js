@@ -52,7 +52,10 @@ let activeSupply='',activeParent=''
 function openRecord(n,parent=!!n.buses){
  const target=parent?'distribution':'equipment'
  if(parent)activeParent=n.id
- else activeSupply=n.id
+ else {
+  activeSupply=n.id
+  activeParent=project().nodes.find(x=>x.tag===n.parent)?.id||''
+ }
  if(page===target){drawNetwork(project());window.scrollTo(0,0)}
  else location.hash=target
 }
@@ -64,7 +67,7 @@ function schedulePanel(p,box){
  const a=equipmentStudy(p,n,!distributionView)
  const header=$el('div',null,'row'),picker=$el('select')
  picker.setAttribute('aria-label',distributionView?'Parent equipment':'Equipment sheet')
- for(const item of items)picker.add(new Option(item.tag,item.id,false,item===n))
+ for(const item of items)if(distributionView||item.parent===n.parent)picker.add(new Option(item.tag,item.id,false,item===n))
  picker.onchange=()=>openRecord(items.find(x=>x.id===picker.value),distributionView)
  header.append(btn(distributionView?'‹ All parents':'‹ All equipment',()=>{if(distributionView)activeParent='';else activeSupply='';drawNetwork(p)},'textBtn'),picker,btn('Equipment settings',()=>editNode(n)))
  box.replaceChildren(header)
