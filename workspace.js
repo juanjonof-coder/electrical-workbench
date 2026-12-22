@@ -23,8 +23,21 @@ for(const [i,[id,title]] of Object.entries(sections).entries()){
 }
 for(const t of ['MOTOR','HEATER','STATIC','VFD','LUMPED','XFMR'])$('types').append(new Option(t,t))
 if(!location.hash)history.replaceState(null,'','#loads')
+// Excel AC is a calculated snapshot. Convert standard imported HP factors once.
+function enableWorkbookMotorAuto(p,drafts=[]){
+ if(!p.factors?._workbook)return
+ function convert(x){
+  if(!x||x.workbookMotorAuto||x.unit!=='HP'||! / · Excel row \d+$/.test(x.notes||''))return
+  x.workbookMotorAuto=true
+  if([0,1,1.25].includes(x.necFactor))delete x.necFactor
+ }
+ for(const x of p.loads)convert(x)
+ for(const x of p.pending||[])convert(x)
+ for(const e of drafts){convert(e.base);convert(e.raw)}
+}
 for(const p of data.items){
  setup(p);identify(p);p.factors??={...serviceDefaults}
+ enableWorkbookMotorAuto(p,data.drafts?.[p.id])
  for(const x of p.loads){if(!('voltage' in x))x.voltage=p.v;x.pf??=1}
 }
 const names={installed:'Connected',c:'Operating base',w:'Winter',s:'Summer',wp:'Peak winter',sp:'Peak summer'}
