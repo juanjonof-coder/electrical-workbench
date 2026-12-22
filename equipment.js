@@ -3,12 +3,18 @@ function hasMainTrip(p,n){
  // Older workbook studies imported Trip A as rating, alongside frame and bus.
  return n.ratingRole?n.ratingRole==='trip':!!(p.factors._workbook&&n.frame&&n.busAmps&&n.rating&&/MCC|motor control cent/i.test(n.kind||''))
 }
+function utilization(amps,rating){
+ if(amps==null||!(rating>0))return null
+ const used=100*amps/rating
+ return {used,free:100-used,remaining:rating-amps}
+}
 function equipmentStudy(p,n){
  const loads=p.loads.filter(x=>x.bus===n.tag).map(x=>loadRow(x,p.v))
  const match=!!p.factors._workbook
  const phases=Number(n.phases||3),v=Number(n.volts)||null
  const divisor=phases===3&&match?1.732:Math.sqrt(phases)
  const limit=Number(n.rating)||(n.capacity&&v?n.capacity*1000/(v*divisor):null)
+ const trip=hasMainTrip(p,n)&&+n.rating>0?+n.rating:null
  const issues=[]
  if(!v)issues.push('Set output voltage to calculate current.')
  if(!limit)issues.push('Set a current limit or capacity to calculate loading.')
@@ -22,13 +28,12 @@ function equipmentStudy(p,n){
  function totals(kw,kvar){
   const kva=Math.hypot(kw,kvar),amps=v&&!incompatible.length?kva*1000/v/divisor:null
   const pct=amps!=null&&limit?amps/limit*100:null
-  return {kw,kvar,kva,amps,pct,spare:pct==null?null:100-pct}
+  return {kw,kvar,kva,amps,pct,busUse:utilization(amps,n.busAmps),tripUse:utilization(amps,trip),spare:pct==null?null:100-pct}
  }
  const results=cases.map(([key,label])=>({key,label,...totals(rows.reduce((s,r)=>s+r[key].kw,0),rows.reduce((s,r)=>s+r[key].kvar,0))}))
  const worst=rows.length?results.reduce((a,b)=>b.kva>a.kva?b:a):null
  const multiplier=(1+Number(p.growth||0)/100)*(1+Number(p.spare||0)/100)
  const adjusted=worst?totals(worst.kw*multiplier,worst.kvar*multiplier):null
- const trip=hasMainTrip(p,n)&&+n.rating>0?+n.rating:null
  const operating=rows.length?results.slice(0,4).reduce((a,b)=>b.kva>a.kva?b:a):null
  const gap=trip&&adjusted?.amps!=null&&!downstream.length?trip-adjusted.amps:null
  if(trip&&n.frame&&trip>+n.frame)issues.push('Entered trip exceeds breaker frame. Check equipment data.')
@@ -37,7 +42,7 @@ function equipmentStudy(p,n){
 }
 if(typeof module!=='undefined'){
  var {loadRow,rowPower}=require('./engine.js'),{necStudy,suggestedFLC}=require('./nec.js')
- module.exports={equipmentStudy}
+ module.exports={equipmentStudy,utilization}
 }
 let activeSupply=''
 function schedulePanel(p,box){
@@ -109,10 +114,26 @@ function schedulePanel(p,box){
  }
  box.append(controls)
  if(a.worst){
-  const rows=[...a.results,{...a.adjusted,label:'With project allowances'}]
-  const summary=tableFor(['Case','kW','kvar','kVA','PF','A',a.trip?'Trip loading':'Loading',a.trip?'Trip margin':'Spare'],rows.map(t=>[t.label,fmt(t.kw),fmt(t.kvar),fmt(t.kva),pfText(t),val(t.amps,1),t.pct==null?'—':val(t.pct,1)+'%',t.spare==null?'—':val(t.spare,1)+'%']))
+  const cases=[...a.results,a.adjusted]
+  const percent=v=>v==null?'—':val(v,1)+'%'
+  const lines=[['Real power · kW',t=>fmt(t.kw)],['Reactive · kvar',t=>fmt(t.kvar)],['Apparent · kVA',t=>fmt(t.kva)],['Power factor',t=>percent(t.kva?100*t.kw/t.kva:null)],['Current · A',t=>val(t.amps,1)]]
+  function addPair(label,rating,key){
+   const suffix=rating?' · '+Number(rating).toLocaleString('en-US')+' A':''
+   lines.push([label+' loading'+suffix,t=>percent(t[key]?.used),key],[label+' spare',t=>percent(t[key]?.free),key])
+  }
+  addPair('Bus',n.busAmps,'busUse')
+  addPair('Trip',a.trip,'tripUse')
+  if(!a.trip&&a.limit){
+   lines.push(['Limit loading',t=>percent(t.pct)],['Limit spare',t=>percent(t.spare)])
+  }
+  const summary=tableFor(['Parameter',...a.results.map(t=>t.label),'With allowances'],lines.map(([label,fn])=>[label,...cases.map(fn)]))
   summary.classList.add('caseTable')
-  summary.querySelectorAll('tbody tr')[a.results.indexOf(a.worst)].className='governing'
+  const ix=a.results.indexOf(a.worst)+1
+  for(const row of summary.querySelectorAll('tr'))row.cells[ix].classList.add('governing')
+  summary.querySelectorAll('tbody tr').forEach((tr,i)=>{
+   const key=lines[i][2]
+   if(key)cases.forEach((t,j)=>{if(t[key]?.remaining<0)tr.cells[j+1].classList.add('overLimit')})
+  })
   const amps=t=>t==null?'—':val(t,1)+' A'
   const metrics=$el('div',null,'protectionStats')
   function metric(title,value,detail){
@@ -127,8 +148,8 @@ function schedulePanel(p,box){
   if(a.gap<0)main.classList.add('exceeded')
   box.append($el('h3',a.partial?'Direct loads only · Incomplete protection comparison':'Main breaker comparison'),metrics)
   box.append($el('p','The trip is an equipment input. This load comparison does not select or validate a breaker setting. Verify feeder protection and equipment limits separately.'))
-  box.append(summary)
-  box.append($el('p','Allowances apply once to the highest of the five cases. '+(a.limit?'Loading uses '+val(a.limit)+' A'+(a.trip?' main trip':' equipment limit')+'. ':'')+'Current uses combined kW and kvar.'))
+  box.append($el('h3','Load summary · '+a.worst.label+' governs'),summary)
+  box.append($el('p','Allowances apply once to the highest of the five cases. '+'Bus and trip percentages use their own ratings. A dash indicates missing data. Negative spare indicates overload.'))
  }
  box.append($el('p',(a.match?'Workbook comparison · 0.746 kW/HP and 1.732 for three-phase totals.':'Standard · 0.74569987 kW/HP and √3 for three-phase totals.')+' NEC values are preliminary. Verify applicable drive input currents separately.'))
  return true

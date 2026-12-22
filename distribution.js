@@ -38,26 +38,61 @@ function orderedNodes(p,parent='',depth=0){
 }
 function studyTable(p,print=false){
  const wrap=$el('div',null,'scroll'),table=$el('table',null,'study'),h=table.createTHead().insertRow()
- for(const t of ['Equipment','Loads','Summer kVA','Winter kVA','Design kW','kvar','kVA','PF','A','Loading','Capacity check'])h.append($el('th',t))
+ for(const t of ['Equipment','Upstream','Bus / frame / trip','Operating peak','NEC estimate','Bus loading','Trip loading','With allowances'])h.append($el('th',t))
  const body=table.createTBody()
+ const num=v=>v==null?'—':v.toLocaleString('en-US',{maximumFractionDigits:1,minimumFractionDigits:1})
  for(const {n,depth} of orderedNodes(p)){
-  const r=body.insertRow(),s=studyNode(p,n),z=s.z
+  const r=body.insertRow(),s=studyNode(p,n),a=equipmentStudy(p,n)
   const cell=r.insertCell()
-  cell.style.paddingLeft=10+depth*20+'px'
+  cell.style.paddingLeft=10+Math.min(depth,4)*12+'px'
   const tag=(depth?'↳  ':'')+n.tag
-  cell.append(print?$el('b',tag):btn(tag,()=>{activeSupply=n.id;drawNetwork(p)},'textBtn'),$el('small',[n.kind,n.volts?n.volts+' V':'',n.area].filter(Boolean).join(' · ')))
-  if(!print)cell.append(btn('Open sheet',()=>{activeSupply=n.id;drawNetwork(p)},'sheetLink'))
-  for(const v of [s.rows.length,fmt(s.a.totals.s.kva),fmt(s.a.totals.w.kva),fmt(z.kw),fmt(z.kvar),fmt(z.kva),pfText(z),z.amps==null?'—':fmt(z.amps)])r.insertCell().textContent=v
-  const meter=r.insertCell(),end=r.insertCell()
-  if(s.limit){
-   const pct=z.kva/s.limit*100
-   meter.append(fmt(pct)+'%')
+  const open=()=>{activeSupply=n.id;drawNetwork(p)}
+  cell.append(print?$el('b',tag):btn(tag,open,'textBtn'),$el('small',[n.kind,n.area].filter(Boolean).join(' · ')))
+  if(!print)cell.append(btn('Open sheet',open,'sheetLink'))
+  function pair(top,bottom){
+   const td=r.insertCell()
+   td.append($el('b',top),$el('small',bottom))
+   return td
+  }
+  pair(n.parent||'—',(n.volts?n.volts+' V · ':'')+s.rows.length+' loads')
+  pair([n.busAmps,n.frame,a.trip].map(x=>x?Number(x).toLocaleString('en-US'):'—').join(' / ')+' A',n.capacity?n.capacity+' kVA':!a.trip&&n.rating?n.rating+' A limit':'')
+  const amps=x=>x==null?'—':num(x)+' A'
+  function demandCell(t){
+   return pair(t?fmt(t.kva)+' kVA':'—',t?amps(t.amps):'')
+  }
+  // A parent can supply transformers at other voltages. Never sum branch amps.
+  let peak=a.operating,nec=a.worst?a.results[4]:null,basis=a.worst,adjusted=a.adjusted
+  if(a.partial){
+   const z=s.a.totals[s.a.peak],div=a.match&&Number(n.phases||3)===3?1.732:Math.sqrt(Number(n.phases||3))
+   const current=kva=>n.volts&&!s.warnings.length?kva*1000/n.volts/div:null
+   peak={kva:z.kva,amps:current(z.kva)}
+   basis=peak;adjusted={kva:s.z.kva,amps:current(s.z.kva)};nec=null
+  }
+  demandCell(peak)
+  if(a.partial)pair('—','Feeder review')
+  else demandCell(nec)
+  function meter(rating){
+   const u=utilization(basis?.amps,rating)
+   if(!u){pair('—',rating?'No current':'No rating');return}
+   const td=pair(num(u.used)+'%',num(u.free)+'% spare')
    const bar=$el('div',null,'meter'),fill=$el('div')
-   fill.style.width=Math.min(100,pct)+'%';bar.append(fill);meter.append(bar)
-  }else meter.textContent='—'
-  if(s.spare<0)r.className='over'
-  end.append($el('b',headroom(s)), $el('small',s.rows.length?names[s.a.peak]:'No assigned loads'))
-  for(const w of s.warnings)end.append($el('small',w,'bad'))
+   fill.style.width=Math.min(u.used,100)+'%';bar.append(fill);td.append(bar)
+   if(u.remaining<0)td.classList.add('overLimit')
+  }
+  meter(n.busAmps);meter(a.trip)
+  const end=demandCell(adjusted)
+  const alerts=new Set(s.warnings)
+  if(a.partial)alerts.add('Seasonal only')
+  else if(basis)end.append($el('small',basis.label+' governs'))
+  for(const [label,rating] of [['Bus',n.busAmps],['Trip',a.trip],['Limit',a.trip?null:a.limit]]){
+   const u=utilization(adjusted?.amps,rating)
+   if(u&&u.remaining<0)alerts.add(label+' over by '+num(-u.remaining)+' A')
+  }
+  if(n.capacity&&adjusted?.kva>Number(n.capacity))alerts.add('Capacity exceeded')
+  for(const msg of a.issues)if(msg.includes('exceeds'))alerts.add(msg)
+  if(alerts.size===0&&basis&&basis.amps==null)alerts.add('Check voltage / phases')
+  for(const warning of alerts)end.append($el('small',warning,warning==='Seasonal only'?'':'bad'))
+  if(end.querySelector('.bad'))r.className='over'
  }
  wrap.append(table);return wrap
 }
@@ -67,12 +102,12 @@ function drawNetwork(p){
  header.append($el('h2','Equipment loading'),btn('＋ Add equipment',()=>editNode(),'green'))
  box.replaceChildren(header)
  const open=p.loads.filter(x=>!x.bus).length
- box.append($el('p','Open a sheet to assign devices by tag or edit equipment. This overview includes downstream loads and shows seasonal demand only.'))
+ box.append($el('p','Select equipment to open its sheet. Bus and trip loading use the highest case before project allowances.'))
  if(p.nodes.length)box.append(studyTable(p))
  if(open||!p.nodes.length)box.append(btn(open?open+' unassigned loads →':'Open load list →',()=>{
   $('find').value='';updateFiltersForNetwork(open);location.hash='loads'
  },'textBtn'))
- box.append($el('p','Design uses coincident seasonal and peak demand with project allowances applied once. Current assumes balanced loading. No losses, switching or protection study included.'))
+ box.append($el('p','Upstream equipment includes downstream seasonal loads. Its NEC feeder estimate requires separate review. Overload warnings include project allowances.'))
  const d=$el('details'),content=$el('div')
  d.append($el('summary','Reference links & alternate paths ('+p.links.length+')'),content)
  d.ontoggle=()=>{if(d.open)references(p,content)}
