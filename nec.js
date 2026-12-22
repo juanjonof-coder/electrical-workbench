@@ -15,20 +15,24 @@ function necStudy(rows,factors){
   groups.get(bus).items.push({r,i,motor,current,base,source})
  }
  for(const g of groups.values()){
-  const largest=g.items.reduce((best,t)=>t.motor&&t.r.necFactor==null&&(!best||t.current>best.current)?t:best,null)
+  // Workbook AK ranks active horsepower, first row wins ties.
+  const byHP=factors?._workbook&&g.items.some(t=>t.motor&&t.r.workbookMotorAuto)&&g.items.every(t=>!t.motor||t.r.unit==='HP')
+  const excluded=t=>t.motor&&t.r.workbookMotorAuto&&t.r.service!=='C'
+  const rank=t=>byHP?Number(t.r.kw):t.current
+  const largest=g.items.reduce((best,t)=>t.motor&&!excluded(t)&&t.r.necFactor==null&&(!best||rank(t)>rank(best))?t:best,null)
   const hasAllowance=g.items.some(t=>t.motor&&t.r.necFactor>1)
   let kw=0,kvar=0,amps=0
   const supplies=new Set()
   for(const t of g.items){
    const {r,i,motor,current,base,source}=t
    const continuous=r.duration==='continuous'||(!r.duration&&r.service==='C')
-   const auto=motor?(!hasAllowance&&t===largest?1.25:1):continuous?1.25:1
+   const auto=excluded(t)?0:motor?(!hasAllowance&&t===largest?1.25:1):continuous?1.25:1
    const factor=r.necFactor??auto
    const adj=base.amps?current/base.amps:1
    const scale=adj*factor
    const v=values[i]={auto,factor,adj:factors?._workbook&&motor&&r.phase===3?adj*1.732/Math.sqrt(3):adj,current,base:base.amps,amps:current==null?null:current*factor,
     kw:base.kw*scale,kvar:base.kvar*scale,kva:base.kva*scale,
-    basis:(r.necFactor!=null?'Manual factor':motor?(auto>1?'Largest automatic motor':'Motor'):r.duration?'Nonmotor duty':'Service '+r.service+' assumption')+' · '+source}
+    basis:(r.necFactor!=null?'Manual factor':motor?(excluded(t)?'Excluded by workbook service':auto>1?'Largest automatic motor':'Motor'):r.duration?'Nonmotor duty':'Service '+r.service+' assumption')+' · '+source}
    kw+=v.kw;kvar+=v.kvar;amps+=v.amps??0
    supplies.add(r.voltage+':'+r.phase)
   }
