@@ -9,6 +9,15 @@ const sample={name:'Process utilities',hv:12.47,v:480,kva:2000,limit:80,loads:[
 let data={items:[sample],idx:0},prev=null,readFailed=false
 try{data=JSON.parse(localStorage.getItem('eew.projects.1'))||data}catch{readFailed=true}
 const project=()=>data.items[data.idx]
+if(typeof publishedGear!=='undefined'){
+ const existing=data.items.findIndex(x=>x.id===publishedGear.id)
+ if(existing<0){
+  if(data.items.length===1&&data.items[0]===sample)data.items=[]
+  data.idx=data.items.push(publishedGear)-1
+  activeParent=publishedGear.nodes[0].id
+  history.replaceState(null,'','#distribution')
+ }else if(data.idx===existing&&location.hash==='#distribution')activeParent=project().nodes.find(n=>n.buses&&!n.parent)?.id||''
+}
 const sections={overview:'Overview',loads:'Load list',equipment:'Equipment',distribution:'Distribution',single:'Single line',calculations:'Calculations',deliverables:'Deliverables'}
 const icons=['M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','M3 4h18v16H3z M3 9h18 M3 14h18 M9 4v16','M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4 M6 16v-4h12v4','M12 2v6M3 8h18M6 8v7m12-7v7M3 15h6v6H3zM15 15h6v6h-6z','M5 2h14v20H5z M8 6h8v3H8z M9 13h1 M14 13h1 M9 17h1 M14 17h1','M5 2h9l5 5v15H5z M14 2v6h5 M9 12h6 M9 16h6']
 icons.splice(2,0,'M4 3h16v18H4z M4 9h16 M4 15h16 M7 6h2 M7 12h2 M7 18h2')
