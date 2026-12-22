@@ -91,19 +91,61 @@ dialog p,dialog label,dialog form>button{margin-top:12px}#fields{grid-template-c
 #necTotals{display:flex;flex-wrap:wrap;gap:7px;margin-top:7px}
 #necTotals button{display:grid;gap:4px;text-align:left;background:#edf9f3;color:#095541;border-color:#c2e6d7;white-space:normal;font-size:12px}
 #sheet .nec input{min-width:116px;background:#e6f7ef;color:#075b47;border:1px solid #86bfae;border-radius:6px;font-weight:650;cursor:text;text-align:right}
-#sheet .detail .closeDetails{background:#07624e;color:white;font-weight:650;border-radius:7px;width:auto;padding:8px 16px;min-height:40px}
-#sheet .detail .row{justify-content:flex-start;flex-wrap:wrap;gap:12px}
-#sheet .detail .remove{order:5;margin-left:auto}
 #sheet .pick,#sheet th:first-child{position:sticky;left:0;background:white;z-index:2;width:64px;min-width:64px;max-width:64px}
 #sheet th:first-child{z-index:4;background:#edf3f8}
 #sheet .tag,#sheet th:nth-child(2){left:64px}
-#sheet .expand{min-width:32px;color:#075b47;font-size:24px}
-#sheet .expand[aria-expanded=true]{background:#d4eee3}
-#sheet .detail .row{position:sticky;top:42px;z-index:3;background:#f2f8f8;padding:3px 0}
-@media(max-width:650px){
- #sheet .detail .row{gap:5px}
- #sheet .detail .row b{max-width:115px;overflow-wrap:anywhere}
- #sheet .detail .row .remove{margin-left:0}
-}
-
 #sheet .nec input.error{background:#fff1dc;border-color:#ba4a15}
+#sheet{container-type:inline-size;--mint:#08786e}
+#sheet svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#sheet button.expand{display:inline-grid;place-items:center;width:30px;height:32px;padding:0;border-radius:7px;color:#5c7084}
+#sheet button.expand svg{width:16px;height:16px;transition:transform .15s}
+#sheet button.expand:hover,#sheet button.expand[aria-expanded=true]{background:#d7eee9;color:#00695f}
+#sheet button.expand[aria-expanded=true] svg{transform:rotate(90deg)}
+#sheet tr.selected td{background:#edf8f6;border-bottom-color:#d4e8e6}
+#sheet tr.selected .pick{box-shadow:inset 3px 0 var(--mint)}
+#sheet td:has(>.detail){background:#f7fafc;border-bottom:1px solid #bdced9}
+#sheet .detail{width:100cqw;padding:0 20px 20px;background:#f7fafc;box-shadow:inset 3px 0 var(--mint);color:#19344c}
+#sheet .detailHead{display:flex;align-items:center;gap:13px;position:sticky;top:36px;z-index:3;background:#f7fafc;padding:9px 0;border-bottom:1px solid #dce5ed}
+.detailTag,.detailName{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.detailTag{font-size:15px;letter-spacing:-.2px;max-width:45%;flex-shrink:0}
+.detailName{font-size:13px;color:#52677c;border-left:1px solid #c9d5df;padding-left:13px;flex:1}
+#sheet .detail button{display:flex;align-items:center;justify-content:center;gap:6px;width:auto;height:34px;padding:0 8px;border-radius:7px;flex:none;font-weight:550;font-size:12px}
+#sheet .detail .remove{color:#657789}
+#sheet .detail .remove svg{width:15px}
+#sheet .detail .remove:hover{color:#b33136;background:#fcebea}
+#sheet .detail .closeDetails{width:34px;color:#375067;background:white;border:1px solid #d2dfe8}
+#sheet .detail .closeDetails:hover{color:#035e58;background:#e0f3ee;border-color:#a7cfc9}
+.detailGrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;margin-top:17px}
+.detailGroup{min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:10px 12px;padding:0 22px}
+.detailGroup:first-child{padding-left:0}
+.detailGroup:last-child{padding-right:0}
+.detailGroup+.detailGroup{border-left:1px solid #dce5ed}
+.detailGroup h3{display:flex;align-items:center;gap:7px;font-size:13px;letter-spacing:.01em;font-weight:650;margin:0 0 2px}
+.detailGroup h3 svg{color:var(--mint)}
+.detailGroup h3,.detailGroup small,.seasonGrid,.field-notes,#useFLC{grid-column:1/-1}
+#sheet .detail label,.seasonGrid span{display:block;min-width:0;font-size:12px;font-weight:500;color:#50657a}
+#sheet .detail input,#sheet .detail select{margin-top:4px;border:1px solid #d4dfe7;border-radius:6px;font-weight:500;color:#183249;padding:5px 9px;background:white;box-shadow:0 1px 2px #13283d06;font-variant-numeric:tabular-nums}
+#sheet .detail input.error{background:#fff1dc}
+#sheet .detail input:hover,#sheet .detail select:hover{border-color:#90acae}
+#sheet .detail #useFLC{width:100%;white-space:normal;line-height:1.25;height:auto;padding:8px}
+.seasonGrid{display:grid;grid-template-columns:auto 1fr 1fr;gap:9px 12px;align-items:center}
+.seasonGrid b{font-size:12px;font-weight:600}
+.seasonGrid span{text-align:right;padding-right:9px}
+#sheet .seasonGrid input{margin:0;text-align:right}
+.detailGroup small{color:#607489;font-size:12px;line-height:1.5}
+@container (max-width:860px){
+ .detailGrid{grid-template-columns:1fr 1fr;row-gap:18px}
+ .detailGroup:nth-child(2){padding-right:0}
+ .detailGroup:last-child{grid-column:1/-1;border-left:0;border-top:1px solid #dce5ed;padding:14px 0 0;grid-template-columns:repeat(4,1fr)}
+}
+@container (max-width:570px){
+ #sheet .detail{padding:0 14px 16px}
+ #sheet .detailHead{gap:6px}
+ #sheet .detail .closeDetails{height:40px;width:40px}
+ .detailName{display:none}
+ #sheet .detail .remove{margin-left:auto}
+ .detailGrid{grid-template-columns:1fr}
+ #sheet .detailGroup{grid-template-columns:1fr 1fr;border-left:0;padding:0}
+ #sheet .detailGroup+.detailGroup{border-top:1px solid #dce5ed;padding-top:14px}
+}
+#sheet th:first-child{padding-left:4px}

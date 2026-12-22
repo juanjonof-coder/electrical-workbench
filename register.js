@@ -41,6 +41,8 @@ function validateGrid(commit){
   const {x,error,field}=checked[i]
   if(line.detail?.isConnected){
    relevant(line)
+   line.detail.querySelector('.detailTag').textContent=line.raw.tag||'Row '+(i+1)
+   line.detail.querySelector('.detailName').textContent=line.raw.description||'Load details'
    const button=line.detail.querySelector('#useFLC'),a=suggestedFLC(line.raw)
    button.hidden=!a
    if(a)button.textContent='Use Table 430.250 · 460 V induction · '+a+' A'
@@ -175,7 +177,7 @@ function makeLine(raw){
  const i=grid.length,tr=$('rows').insertRow(),issue=$el('div',null,'issue')
  const l={i,tr,raw,cells:{},out:{},issue}
  grid.push(l)
- const open=btn('›',()=>expandLine(i),'expand');open.setAttribute('aria-label','Details row '+(i+1));open.setAttribute('aria-expanded','false');l.open=open
+ const open=btn('',()=>expandLine(i),'expand');open.append(rowIcon('M9 5l7 7-7 7'));open.setAttribute('aria-label','Details row '+(i+1));open.setAttribute('aria-expanded','false');l.open=open
  const pick=$el('input');pick.type='checkbox';pick.setAttribute('aria-label','Select row '+(i+1));l.pick=pick
  pick.onchange=allocation
  const controls=tr.insertCell();controls.className='pick';controls.append(pick,open)
@@ -191,40 +193,69 @@ function makeLine(raw){
  addNEC(l)
  return l
 }
+function rowIcon(path){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+ const shape=document.createElementNS(svg.namespaceURI,'path')
+ svg.setAttribute('viewBox','0 0 24 24')
+ svg.setAttribute('aria-hidden','true')
+ shape.setAttribute('d',path)
+ svg.append(shape)
+ return svg
+}
 function expandLine(i){
  const last=grid[expanded]
  if(last){
-  last.open.setAttribute('aria-expanded','false');last.detail?.remove();last.detail=null;last.open.textContent='›';last.tr.classList.remove('selected')
+  last.open.setAttribute('aria-expanded','false');last.detail?.remove();last.detail=null;last.tr.classList.remove('selected')
   for(const k of Object.keys(extra))delete last.cells[k]
  }
  if(i===expanded){expanded=-1;return}
  expanded=i
  const l=grid[i];if(!l)return
- l.open.setAttribute('aria-expanded','true');l.open.textContent='⌄';l.tr.classList.add('selected')
+ l.open.setAttribute('aria-expanded','true');l.tr.classList.add('selected')
  const tr=$el('tr'),td=tr.insertCell();td.colSpan=17;l.tr.after(tr);l.detail=tr
  const detail=$el('div',null,'detail')
- const info=$el('div',null,'row')
- info.append($el('b','Load details · '+(l.raw.tag||'Row '+(i+1))),btn('Remove row',()=>{
+ const info=$el('div',null,'detailHead')
+ info.append($el('b',null,'detailTag'),$el('span',null,'detailName'))
+ const remove=btn('Remove row',()=>{
   if(!confirm('Remove this row and its connections?'))return
   prev=structuredClone(data)
   const p=project(),old=p.loads.find(x=>x.id===l.raw.id)
   if(old){drop(p,old.tag);p.loads.splice(p.loads.indexOf(old),1)}
   grid.splice(i,1);validateGrid(true);render()
- },'remove'))
- const fields=$el('div',null,'detailFields')
- for(const [k,title] of Object.entries(extra)){
-  const lab=$el('label',title);lab.append(inputCell(l,k,title));fields.append(lab)
+ },'remove')
+ const fields=$el('div',null,'detailGrid')
+ function group(title,path){
+  const box=$el('div',null,'detailGroup'),h=$el('h3',title)
+  h.prepend(rowIcon(path));box.append(h);fields.append(box);return box
  }
+ function field(k,label=extra[k]){
+  const lab=$el('label',label,'field-'+k)
+  lab.append(inputCell(l,k,extra[k]));return lab
+ }
+ const equipment=group('Equipment','M4 4h16v16H4z M14 7l-5 6h5l-3 4')
+ equipment.append(field('type','Type'),field('phase'),field('service'),field('duration'),field('split'),field('km'),field('mpf'),field('pf'),field('flc'))
+ const season=group('Seasonal demand','M3 19h18 M6 15V9 M12 15V4 M18 15v-3')
+ const matrix=$el('div',null,'seasonGrid')
+ matrix.append($el('span'),$el('span','Factor'),$el('span','Duty'))
+ for(const [k,name] of [['s','Summer'],['w','Winter']]){
+  matrix.append($el('b',name),field(k,''),field(k+'u',''))
+ }
+ season.append(matrix,$el('small','Use 0–1 for both values. Zero duty excludes the load at peak.'))
+ const records=group('Reference','M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4')
+ records.append(field('location'),field('group'),field('old'),field('rev'),field('notes'))
  const use=btn('',()=>{
   const current=suggestedFLC(l.raw)
   if(!current)return
   l.cells.flc.value=current;l.cells.flc.oninput()
  })
- use.id='useFLC';info.append(use)
- const close=btn('×  Close',()=>closeDetails(),'closeDetails')
+ use.id='useFLC';equipment.append(use)
+ const close=btn('',closeDetails,'closeDetails')
+ close.append(rowIcon('M6 6l12 12M6 18L18 6'))
+ close.setAttribute('aria-label','Close load details')
  close.title='Close details (Esc)'
- info.prepend(close)
- detail.append(info,$el('p','Factors use 0 to 1. For motor kW set motor share to 1. Duty of 0 keeps the load off even at peak. Motor FLC and nonmotor duty are optional for worksheet estimates.'),fields)
+ remove.prepend(rowIcon('M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7'))
+ info.append(remove,close)
+ detail.append(info,fields)
  const legacy=project().comparison?.rows?.[l.raw.id]
  if(legacy){
   const prior=$el('details')
@@ -232,6 +263,11 @@ function expandLine(i){
   detail.append(prior)
  }
  td.append(detail);validateGrid(false)
+ const sheet=$('sheet'),bounds=sheet.getBoundingClientRect()
+ const header=$('titles').offsetHeight
+ const top=l.tr.getBoundingClientRect().top-bounds.top-header
+ const bottom=tr.getBoundingClientRect().bottom-bounds.bottom
+ if(top<0||bottom>0)sheet.scrollTop+=Math.min(top,bottom>0?bottom:0)
 }
 function updateFilters(){
  const b=$('busFilter'),previous=b.value
