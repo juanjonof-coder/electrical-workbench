@@ -43,7 +43,6 @@ function change(fn){prev=structuredClone(data);fn();$('find').value='';persist()
 $('undo').onclick=()=>{if(prev){data=prev;prev=null;persist()}}
 $('projects').onchange=e=>{
  const v=e.target.value
- if(v==='demo'||data.items[v]?.demoVersion===24)return openExample()
  if(v==='new'){e.target.value=data.idx;return edit('new')}
  data.idx=Number(v);prev=null;focusTag='';$('find').value=$('busFilter').value='';persist()
 }
@@ -150,12 +149,9 @@ function render(){
  const p=project()
  page=Object.hasOwn(sections,location.hash.slice(1))?location.hash.slice(1):'loads'
  $('projects').replaceChildren(...data.items.map((x,i)=>new Option(x.name,i,false,i===data.idx)),new Option('＋ New project','new'))
- const demoIndex=data.items.findIndex(x=>x.demoVersion===24)
- if(demoIndex<0)$('projects').add(new Option('Switchgear test · 480 V','demo'),$('projects').options.length-1)
- else $('projects').options[demoIndex].text='Switchgear test · 480 V'
  $('crumb').textContent=p.name+'    /    '+sections[page]
  $('heading').textContent=sections[page]
- $('byline').textContent=p.demoVersion===24?'Switchgear test · 480 V · Synthetic loads':page==='loads'?'Select one or more devices to assign an upstream supply.':p.name
+ $('byline').textContent=p.demoVersion===24?'Archived synthetic example':page==='loads'?'Select one or more devices to assign an upstream supply.':p.name
  for(const a of $('nav').children)a.classList.toggle('active',a.hash===location.hash)
  for(const k in sections)$(k).hidden=k!==page
  $('actions').hidden=page!=='loads'
@@ -198,4 +194,5 @@ $('add').onclick=()=>{
 }
 $('export').onclick=exportCSV
 $('find').oninput=filterRows;$('busFilter').onchange=filterRows
+
 

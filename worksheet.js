@@ -36,6 +36,7 @@ function checkInputs(raw,p){
  if(r.split>0){
   number('mpf','Motor PF',.001,1);number('eff','Efficiency',.0001,1);number('km','Motor loading',0,1)
  }else Object.assign(r,{mpf:.9,eff: r.eff>0&&r.eff<=1?Number(r.eff):.95,km:1})
+ if(raw.workbookEfficiency)number('eff','Efficiency',.0001,1)
  if(r.split<1)number('pf','Static PF',.001,1)
  else r.pf=1
  for(const k of ['su','wu'])number(k,k==='su'?'Summer duty':'Winter duty',0,1)
@@ -90,4 +91,5 @@ function applySheet(p,loads){
  p.loads=loads
 }
 if(typeof module!=='undefined')module.exports={sheetInputs,gridCheck,applySheet,draftChanges,draftRows}
+
 

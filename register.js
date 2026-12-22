@@ -1,5 +1,5 @@
 const $el=(type,text,cls)=>{const e=document.createElement(type);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
-const mainFields={tag:'Tag',description:'Description',kw:'Rating',unit:'Unit',voltage:'V',powerFactor:'Input PF',eff:'Motor efficiency',bus:'Supply'}
+const mainFields={tag:'Tag',description:'Description',kw:'Rating',unit:'Unit',voltage:'V',powerFactor:'Input PF',eff:'Efficiency',bus:'Supply'}
 const extra={type:'Equipment type',phase:'Phases',service:'Service',split:'Motor share',mpf:'Motor PF',pf:'Static PF',km:'Motor loading',s:'Summer factor',su:'Summer duty',w:'Winter factor',wu:'Winter duty',flc:'Motor FLC (A)',duration:'Nonmotor duty',location:'Location',group:'Class',old:'Old bus',rev:'Revision',notes:'Notes'}
 const serviceLabels={C:'Continuous',S:'Standby',I:'Intermittent',WR:'Welding'}
 const typeLabels={MOTOR:'Motor',HEATER:'Heater',STATIC:'Static load',VFD:'Variable frequency drive',LUMPED:'Lumped load',XFMR:'Transformer'}
@@ -31,7 +31,7 @@ function explainValue(line,key){
  const info=[label+' · '+fmt(t.kw)+' kW · '+fmt(t.kvar)+' kvar · '+fmt(t.kva)+' kVA']
  info.push('Rating '+r.kw+' '+r.unit+' at '+(r.voltage||'unknown')+' V. Motor share '+r.split+'.')
  if(motor)info.push('Motor input = '+r.kw+(r.unit==='HP'?' × '+(project().factors._workbook?'0.746':'0.74569987'):'')+' × '+r.split+' × '+(key==='installed'?1:r.km)+' ÷ '+r.eff+' kW. Motor PF '+r.mpf+'.')
- if(r.split<1)info.push('Static electrical input '+fmt(z.stat)+' kW at PF '+r.pf+'. '+({A:'kVA = A × V × √phases ÷ 1000. kW = kVA × PF.',kVA:'kW = kVA × PF.',kvar:'kW = kvar ÷ tan(acos(PF)).',kW:'Static kW is already electrical input.'}[r.unit]||''))
+ if(r.split<1)info.push('Static electrical input '+fmt(z.stat)+' kW at PF '+r.pf+'. '+(r.workbookEfficiency?'Workbook input = nameplate '+(r.unit==='kVA'?'× PF ':'')+'÷ '+r.eff+'.':{A:'kVA = A × V × √phases ÷ 1000. kW = kVA × PF.',kVA:'kW = kVA × PF.',kvar:'kW = kvar ÷ tan(acos(PF)).',kW:'Static kW is already electrical input.'}[r.unit]||''))
  if(key!=='installed'){
   const season=key[0],duty=Number(r[season+'u']??1),peak=key.endsWith('p')
   if(peak)info.push('Peak duty is 1 for any positive duty and 0 otherwise. Entered duty = '+duty+'.')
@@ -62,14 +62,14 @@ function validateGrid(commit){
   }
   line.cells.powerFactor.title=Number(line.raw.split)>0?'Motor PF':'Static PF'
   const motor=Number(line.raw.split)>0,eff=line.cells.eff
-  eff.disabled=!motor
-  if(!motor)eff.value='—'
+  eff.disabled=!motor&&!line.raw.workbookEfficiency
+  if(eff.disabled)eff.value='—'
   else if(eff.value==='—')eff.value=line.raw.eff
   for(const key of [motor?'mpf':'pf','eff']){
    const el=key==='eff'?eff:line.cells.powerFactor
    const check=!el.disabled&&!line.raw[key+'Entered']&&Number(line.raw[key])===({eff:.95,mpf:.9,pf:1})[key]
    el.classList.toggle('verify',check)
-   el.title=({eff:motor?'Motor efficiency (0.91 = 91%)':'No motor share',mpf:'Motor PF',pf:'Static PF'})[key]+(check?' · Matches default, verify input':'')
+   el.title=({eff:!eff.disabled?'Efficiency (0.91 = 91%)':'No motor share',mpf:'Motor PF',pf:'Static PF'})[key]+(check?' · Matches default, verify input':'')
   }
   line.result=error?null:rowPower(x,p.factors)
   line.tr.classList.toggle('invalid',!!error)
@@ -452,3 +452,4 @@ document.getElementById('jump').onclick=e=>{
  const cells=$('titles').rows[0].cells
  $('sheet').scrollLeft=Number(at)?cells[at].offsetLeft-cells[2].offsetLeft:0
 }
+

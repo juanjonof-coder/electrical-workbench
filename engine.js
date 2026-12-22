@@ -18,7 +18,7 @@ function rowPower(r,factors=serviceDefaults){
  const ratedShaft=r.kw*(r.unit==='HP'?(factors._workbook ? .746 : .74569987):1)*fraction
  const shaft=ratedShaft*r.km/100
  const motor=shaft/(r.eff/100)
- const stat=r.kw*(1-fraction)*({'kW':1,'HP':0,'kVA':r.pf,'A':Math.sqrt(r.phase)*r.voltage*r.pf/1000,'kvar':1/tan(r.pf)})[r.unit]
+ const stat=r.kw*(1-fraction)/(r.workbookEfficiency?r.eff/100:1)*({'kW':1,'HP':0,'kVA':r.pf,'A':Math.sqrt(r.phase)*r.voltage*r.pf/1000,'kvar':1/tan(r.pf)})[r.unit]
  const p=motor+stat,q=motor*tan(r.mpf)+stat*tan(r.pf)
  const md=factors[r.service]
  const scale=k=>power(p*k,q*k,r.voltage,r.phase)
@@ -77,4 +77,5 @@ function scenarios(p,rows=p.loads){
 if(typeof module!=='undefined')Object.assign(module.exports,{feederCheck,scenarios})
 function calculatedPF(z){return z.kva?z.kw/z.kva:null}
 if(typeof module!=='undefined')module.exports.calculatedPF=calculatedPF
+
 

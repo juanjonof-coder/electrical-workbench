@@ -102,7 +102,6 @@ function drawNetwork(p){
  box.replaceChildren(header)
  const open=p.loads.filter(x=>!x.bus).length
  if(parent){
-  box.append(btn('Open switchgear test · 480 V',()=>openExample(),'textBtn'))
   header.append(btn('Import switchgear CSV',()=>$('importLoads').click()))
   const select=$el('select')
   select.setAttribute('aria-label','Use existing equipment as parent')
@@ -161,4 +160,5 @@ function drawSingle(p){
  }
  if(!panel.children.length)panel.append('Add equipment or enter loads to start a diagram.')
 }
+
 
