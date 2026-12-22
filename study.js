@@ -105,7 +105,7 @@ async function excelProject(book,name){
      type:hp?'MOTOR':'STATIC',kw:hp||kw||kva,unit:hp?'HP':kw?'kW':'kVA',split:hp?100:0,
      mpf:hp?f('M'):1,pf:hp?1:f('M'),eff:f('N')*100,workbookEfficiency:!hp,effEntered:true,mpfEntered:true,pfEntered:true,
      s:f('O')*100,su:f('P'),w:f('V')*100,wu:f('W'),rev:f('AI')||'',notes:sheet+' · Excel row '+i,
-     necFactor:f('AC')??null},n.volts)
+     workbookMotorAuto:!!hp,necFactor:hp&&[0,1,1.25].includes(f('AC'))?null:(f('AC')??null)},n.volts)
     const result=rowPower(checkInputs(sheetInputs(x,p.v),p),p.factors)
     for(const [k,col] of [['s','QR'],['sp','TU'],['w','XY'],['wp',['AA','AB']]]){
      match(result[k].kw,f(col[0])??0,x.tag+' '+k+' kW')
