@@ -1,6 +1,6 @@
 // Synthetic training project. No source rows, names or site identifiers.
 function sampleSwitchgear(){
- const p={name:'Synthetic switchgear · 480 V',v:480,growth:10,spare:0,factors:{...serviceDefaults,_workbook:true},links:[],nodes:[],loads:[],demoVersion:24}
+ const p={name:'Switchgear test · 480 V',v:480,growth:10,spare:0,factors:{...serviceDefaults,_workbook:true},links:[],nodes:[],loads:[],demoVersion:24}
  function add(tag,kind,rating,parent,bus){
   const n={tag,kind,volts:480,phases:3,id:crypto.randomUUID(),busAmps:rating}
   if(parent){n.parent=parent.tag;parent.sections[n.id]=bus}
@@ -39,14 +39,14 @@ function sampleSwitchgear(){
  return p
 }
 function openExample(){
- if(location.hash!=='#switchgear-test')return
  history.replaceState(null,'','#distribution')
  let idx=data.items.findIndex(p=>p.demoVersion===24)
  if(idx<0)idx=data.items.push(sampleSwitchgear())-1
- data.idx=idx;prev=null
+ data.idx=idx;prev=null;activeSupply='';focusTag=''
+ $('find').value=$('busFilter').value=''
  identify(project())
  activeParent=project().nodes.find(n=>n.buses&&!n.parent)?.id||''
- persist()
+ persist();window.scrollTo(0,0)
 }
-window.addEventListener('hashchange',openExample)
-openExample()
+window.addEventListener('hashchange',()=>{if(location.hash==='#switchgear-test')openExample()})
+if(location.hash==='#switchgear-test'||(project().demoVersion===24&&location.hash==='#distribution'))openExample()
