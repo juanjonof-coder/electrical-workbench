@@ -1,7 +1,9 @@
 const $el=(type,text,cls)=>{const e=document.createElement(type);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
 const mainFields={tag:'Tag',description:'Description',kw:'Rating',unit:'Unit',voltage:'V',powerFactor:'Input PF',eff:'Motor efficiency',bus:'Supply'}
 const extra={type:'Equipment type',phase:'Phases',service:'Service',split:'Motor share',mpf:'Motor PF',pf:'Static PF',km:'Motor loading',s:'Summer factor',su:'Summer duty',w:'Winter factor',wu:'Winter duty',flc:'Motor FLC (A)',duration:'Nonmotor duty',location:'Location',group:'Class',old:'Old bus',rev:'Revision',notes:'Notes'}
-const choices={unit:['kW','HP','kVA','A','kvar'],service:['C','S','I','WR'],phase:['3','1'],duration:['','continuous','other']}
+const serviceLabels={C:'Continuous',S:'Standby',I:'Intermittent',WR:'Welding'}
+const typeLabels={MOTOR:'Motor',HEATER:'Heater',STATIC:'Static load',VFD:'Variable frequency drive',LUMPED:'Lumped load',XFMR:'Transformer'}
+const choices={type:Object.keys(typeLabels),unit:['kW','HP','kVA','A','kvar'],service:['C','S','I','WR'],phase:['3','1'],duration:['','continuous','other']}
 const output={installed:'Connected',s:'Summer',w:'Winter'}
 let grid=[],expanded=-1
 function relevant(line){
@@ -44,8 +46,15 @@ function validateGrid(commit){
    line.detail.querySelector('.detailTag').textContent=line.raw.tag||'Row '+(i+1)
    line.detail.querySelector('.detailName').textContent=line.raw.description||'Load details'
    const button=line.detail.querySelector('#useFLC'),a=suggestedFLC(line.raw)
-   button.hidden=!a
-   if(a)button.textContent='Use Table 430.250 · 460 V induction · '+a+' A'
+   const note=line.detail.querySelector('.currentNote')
+   note.hidden=!a
+   button.hidden=!a||Number(line.raw.flc)===a
+   if(a){
+    button.textContent='Set FLC to '+a+' A'
+    note.textContent='NEC Table 430.250 · '+line.raw.kw+' HP, 3-phase induction, 460 V column. '+(Number(line.raw.flc)>0?'Using entered FLC of '+line.raw.flc+' A.':'Estimate already uses '+a+' A. Set FLC only if applicable to this motor.')
+   }
+   const code=line.raw.service,rate=p.factors[code]
+   line.detail.querySelector('.serviceNote').textContent=serviceLabels[code]+' · '+Number((rate*100).toFixed(6))+'% of operating input before seasonal factors and duty. '+(code==='S'?'Standby remains connected. ':'')+'Adjust in Project settings.'
   }
   line.cells.powerFactor.title=Number(line.raw.split)>0?'Motor PF':'Static PF'
   const motor=Number(line.raw.split)>0,eff=line.cells.eff
@@ -97,7 +106,7 @@ function writeField(l,k,v){
  const r=l.raw
  if(k==='powerFactor')k=Number(r.split)>0?'mpf':'pf'
  if(['split','km','eff','w','s','wu','su','mpf','pf'].includes(k)&&/^\d+(\.\d+)?%$/.test(v))v=Number(v.slice(0,-1))/100
- if(['unit','kw','phase','voltage','split'].includes(k)&&String(r[k])!==String(v))r.flc=null
+ if(['unit','kw','phase','voltage','split','type'].includes(k)&&String(r[k])!==String(v))r.flc=null
  if(['mpf','pf','eff'].includes(k))r[k+'Entered']=true
  r[k]=v
  if(k==='unit'&&v==='HP'){r.split=1;r.type='MOTOR'}
@@ -138,8 +147,15 @@ function pasteRange(e,i,k){
 function inputCell(l,k,title){
  const el=$el(choices[k]?'select':'input')
  const i=l.i
- if(choices[k])for(const x of choices[k])el.add(new Option(x==='other'?'Noncontinuous':x||'Select…',x))
- if(k==='bus'||k==='type')el.setAttribute('list',k==='bus'?'nodeTags':'types')
+ if(choices[k])for(const x of choices[k]){
+  const label=k==='service'?x+' · '+serviceLabels[x]:k==='type'?typeLabels[x]:x==='other'?'Noncontinuous':x||'Select…'
+  el.add(new Option(label,x))
+ }
+ if(k==='type'){
+  for(const t of new Set(grid.map(row=>row.raw.type)))if(t&&!choices.type.includes(t))el.add(new Option(t,t))
+  el.add(new Option('Custom…','__custom__'))
+ }
+ if(k==='bus')el.setAttribute('list','nodeTags')
  if(k==='bus')el.placeholder='Unassigned'
  if(k==='tag')el.placeholder='Enter tag'
  if(k==='description')el.placeholder='Description'
@@ -153,6 +169,12 @@ function inputCell(l,k,title){
  el.onblur=()=>{if(started&&el.tagName==='INPUT')el.value=l.raw[k==='powerFactor'?(Number(l.raw.split)>0?'mpf':'pf'):k]??'';if(started&&k==='bus'){validateGrid(true);updateFilters()}}
  el.oninput=()=>{
   if(!started){prev=structuredClone(data);started=true}
+  if(k==='type'&&el.value==='__custom__'){
+   const custom=prompt('Equipment type')?.trim()
+   if(!custom||custom==='__custom__'){el.value=l.raw.type;return}
+   if(!Array.from(el.options).some(o=>o.value===custom))el.add(new Option(custom,custom),el.options.length-1)
+   el.value=custom
+  }
   writeField(l,k,el.value)
   if(k==='bus'){
    project().pending=grid.map(x=>x.raw);write();summary();validateGrid(false)
@@ -233,7 +255,7 @@ function expandLine(i){
   lab.append(inputCell(l,k,extra[k]));return lab
  }
  const equipment=group('Equipment','M4 4h16v16H4z M14 7l-5 6h5l-3 4')
- equipment.append(field('type','Type'),field('phase'),field('service'),field('duration'),field('split'),field('km'),field('mpf'),field('pf'),field('flc'))
+ equipment.append(field('type','Type'),field('phase'),field('service'),field('duration'),field('split'),field('km'),field('mpf'),field('pf'),field('flc','Full-load current (A)'))
  const season=group('Seasonal demand','M3 19h18 M6 15V9 M12 15V4 M18 15v-3')
  const matrix=$el('div',null,'seasonGrid')
  matrix.append($el('span'),$el('span','Factor'),$el('span','Duty'))
@@ -242,13 +264,14 @@ function expandLine(i){
  }
  season.append(matrix,$el('small','Use 0–1 for both values. Zero duty excludes the load at peak.'))
  const records=group('Reference','M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4')
- records.append(field('location'),field('group'),field('old'),field('rev'),field('notes'))
+ records.append(field('location'),field('group','Project class'),field('old'),field('rev'),field('notes'),$el('small','Class is a project label only. N is the default and has no effect on calculations.'))
+ season.append($el('small',null,'serviceNote'))
  const use=btn('',()=>{
   const current=suggestedFLC(l.raw)
   if(!current)return
   l.cells.flc.value=current;l.cells.flc.oninput()
  })
- use.id='useFLC';equipment.append(use)
+ use.id='useFLC';equipment.append($el('small',null,'currentNote'),use)
  const close=btn('',closeDetails,'closeDetails')
  close.append(rowIcon('M6 6l12 12M6 18L18 6'))
  close.setAttribute('aria-label','Close load details')

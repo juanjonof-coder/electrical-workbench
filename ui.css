@@ -149,3 +149,7 @@ dialog p,dialog label,dialog form>button{margin-top:12px}#fields{grid-template-c
  #sheet .detailGroup+.detailGroup{border-top:1px solid #dce5ed;padding-top:14px}
 }
 #sheet th:first-child{padding-left:4px}
+#sheet .serviceNote{border-top:1px solid #dce5ed;padding-top:12px;color:#365369}
+#sheet .currentNote{color:#365369}
+#sheet .field-service{grid-column:1/-1}
+#sheet .detail .field-type select{padding-left:6px}
