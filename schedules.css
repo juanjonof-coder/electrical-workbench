@@ -1,0 +1,25 @@
+.gearBook{min-width:0;margin:18px 0 8px;color:#24292e}
+.gearBook h3{margin:20px 0 4px;font-size:16px}
+.gearBook p{font-size:13px;margin:5px 0 12px;line-height:1.45}
+.gearScroll{max-height:72vh;overflow:auto;border:1px solid #d5dce0;border-radius:9px;margin-top:12px}
+.gearBook table{font-size:12px;width:100%;border-spacing:0;line-height:1.35}
+.gearBook :is(td,th){text-align:right;padding:6px 7px;border-right:1px solid #e1e5e8;border-bottom:1px solid #e1e5e8;color:#242932;background:white;vertical-align:middle}
+.gearBook thead th{background:#262b30;color:white;text-align:center;border-color:#44494d;letter-spacing:0;text-transform:none}
+.gearBook .season0,.gearBook .season1{background:#f4d7bc;color:#582e0c;border-color:#e6b995}
+.gearBook .season1{background:#efc196}
+.gearBook .season2,.gearBook .season3{background:#cee2f3;color:#103757;border-color:#abc6de}
+.gearBook .season3{background:#adcfe9}
+.gearBook .busBand{background:#374451;color:white;text-align:left;font-size:13px;padding:8px 10px}
+.gearBook .slot{white-space:pre-line;font-size:11px;min-width:56px}
+.gearBook .tagCell,.gearBook .gearSummary :is(td,th):first-child,.gearBook tbody :is(td:nth-child(3),td:first-child){text-align:left}
+.gearBook .tagCell button{font-size:12px;padding:2px 0;font-weight:650}
+.gearBook .tagCell{position:sticky;left:0;z-index:1;box-shadow:1px 0 #d8dee3}
+.gearBook .remarks{min-width:110px;white-space:normal;text-align:left}
+.gearBook .metric td{padding:3px 8px;background:#f2f6f9;font-weight:500}
+.gearBook .subTotal td{background:#dcebe7;color:#103e34;font-weight:700;border-bottom:1px solid #bfd9d1}
+.gearBook .gearSummary{max-width:850px;font-size:13px}
+.gearBook .gearSummary th{text-align:right}
+.gearBook .gearSummary td{padding:6px 12px}
+.gearBook .gearSummary td:first-child{min-width:210px}
+.gearBook .gearSummary th:first-child{text-align:left}
+.gearBook .gearScroll td:nth-child(4n+7){border-left:1px solid #bac6cb}

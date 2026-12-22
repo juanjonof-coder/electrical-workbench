@@ -114,7 +114,7 @@ function drawNetwork(p){
   }
   if(select.options.length>1)box.append(select)
   box.append($el('p','Create a parent, then connect child equipment to its bus sections.'))
- }else box.append($el('p','Open a schedule to assign devices and review seasonal demand and NEC estimates.'))
+ }
  let source=null
  if(!parent&&p.nodes.some(n=>n.buses)){
   const sources=p.nodes.filter(n=>n.buses)
@@ -133,7 +133,8 @@ function drawNetwork(p){
    box.append(other)
   }
  }
- if(source||p.nodes.some(n=>parent?n.buses:!n.buses||p.loads.some(x=>x.bus===n.tag)))box.append(studyTable(p,false,source))
+ if(source)renderGearSchedule(p,source,box)
+ else if(p.nodes.some(n=>parent?n.buses:!n.buses||p.loads.some(x=>x.bus===n.tag)))box.append(studyTable(p,false,source))
  if(!parent&&(open||!p.nodes.length))box.append(btn(open?open+' unassigned loads →':'Open load list →',()=>{
   $('find').value='';updateFiltersForNetwork(open);location.hash='loads'
  },'textBtn'))
