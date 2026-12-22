@@ -17,31 +17,35 @@ function equipmentStudy(p,n){
  const trip=hasMainTrip(p,n)&&+n.rating>0?+n.rating:null
  const issues=[]
  if(!v)issues.push('Set output voltage to calculate current.')
- if(!limit)issues.push('Set a current limit or capacity to calculate loading.')
+ if(!limit&&!n.busAmps)issues.push('Set a current limit or capacity to calculate loading.')
+ const study=studyNode(p,n)
  const incompatible=loads.filter(x=>!x.voltage||v&&+x.voltage!==v||x.phase!==phases)
  if(incompatible.length)issues.push('Check voltage and phase for '+incompatible.map(x=>x.tag).join(', ')+'. Current and loading are withheld.')
  const downstream=p.nodes.filter(x=>x.parent===n.tag)
- if(downstream.length)issues.push('Direct loads only. See Equipment loading for downstream totals including '+downstream.map(x=>x.tag).join(', ')+'.')
+ if(downstream.length)issues.push(...study.warnings)
  const nec=necStudy(loads,p.factors).values
  const rows=loads.map((x,i)=>({x,...rowPower(x,p.factors),nec:nec[i]}))
  const cases=[['s','Summer'],['sp','Peak summer'],['w','Winter'],['wp','Peak winter'],['nec','NEC estimate']]
  function totals(kw,kvar){
-  const kva=Math.hypot(kw,kvar),amps=v&&!incompatible.length?kva*1000/v/divisor:null
+  const kva=Math.hypot(kw,kvar),amps=v&&!incompatible.length&&!study.warnings.length?kva*1000/v/divisor:null
   const pct=amps!=null&&limit?amps/limit*100:null
   return {kw,kvar,kva,amps,pct,busUse:utilization(amps,n.busAmps),tripUse:utilization(amps,trip),spare:pct==null?null:100-pct}
  }
- const results=cases.map(([key,label])=>({key,label,...totals(rows.reduce((s,r)=>s+r[key].kw,0),rows.reduce((s,r)=>s+r[key].kvar,0))}))
- const worst=rows.length?results.reduce((a,b)=>b.kva>a.kva?b:a):null
- const multiplier=(1+Number(p.growth||0)/100)*(1+Number(p.spare||0)/100)
- const adjusted=worst?totals(worst.kw*multiplier,worst.kvar*multiplier):null
- const operating=rows.length?results.slice(0,4).reduce((a,b)=>b.kva>a.kva?b:a):null
- const gap=trip&&adjusted?.amps!=null&&!downstream.length?trip-adjusted.amps:null
+ // Aggregate real and reactive power within each season before choosing the peak.
+ const results=cases.slice(0,4).map(([key,label])=>{
+  const t=study.a.totals[key]
+  return {key,label,...totals(t.kw,t.kvar)}
+ })
+ const operating=study.rows.length?results.find(t=>t.key===study.a.peak):null
+ const adjusted=operating?totals(study.z.kw,study.z.kvar):null
+ const sizing=rows.length&&!downstream.length?totals(rows.reduce((sum,r)=>sum+r.nec.kw,0),rows.reduce((sum,r)=>sum+r.nec.kvar,0)):null
+ const gap=trip&&sizing?.amps!=null?trip-sizing.amps:null
  if(trip&&n.frame&&trip>+n.frame)issues.push('Entered trip exceeds breaker frame. Check equipment data.')
  if(trip&&n.busAmps&&trip>+n.busAmps)issues.push('Entered trip exceeds bus rating. Check equipment data.')
- return {rows,results,worst,adjusted,issues,limit,match,trip,operating,gap,partial:!!downstream.length}
+ return {rows,results,sizing,study,adjusted,issues,limit,match,trip,operating,gap,partial:!!downstream.length}
 }
 if(typeof module!=='undefined'){
- var {loadRow,rowPower}=require('./engine.js'),{necStudy,suggestedFLC}=require('./nec.js')
+ var {studyNode}=require('./topology.js'),{loadRow,rowPower}=require('./engine.js'),{necStudy,suggestedFLC}=require('./nec.js')
  module.exports={equipmentStudy,utilization}
 }
 let activeSupply=''
@@ -94,7 +98,7 @@ function schedulePanel(p,box){
  for(const warning of a.issues)box.append($el('p',warning,'bad'))
  const controls=$el('form',null,'allowances')
  const scope=$el('div')
- scope.append($el('b','Project allowances'),$el('small','Applies to every equipment sheet'))
+ scope.append($el('b','Project allowances'),$el('small','Applied once to operating demand'))
  controls.append(scope)
  for(const [key,title] of [['growth','Growth contingency (%)'],['spare','Spare allowance (%)']]){
   const label=$el('label',title),input=$el('input')
@@ -113,7 +117,7 @@ function schedulePanel(p,box){
   if(next){next.scrollTop=pos;next.scrollLeft=left}
  }
  box.append(controls)
- if(a.worst){
+ if(a.operating){
   const cases=[...a.results,a.adjusted]
   const percent=v=>v==null?'—':val(v,1)+'%'
   const lines=[['Real power · kW',t=>fmt(t.kw)],['Reactive · kvar',t=>fmt(t.kvar)],['Apparent · kVA',t=>fmt(t.kva)],['Power factor',t=>percent(t.kva?100*t.kw/t.kva:null)],['Current · A',t=>val(t.amps,1)]]
@@ -122,13 +126,15 @@ function schedulePanel(p,box){
    lines.push([label+' loading'+suffix,t=>percent(t[key]?.used),key],[label+' spare',t=>percent(t[key]?.free),key])
   }
   addPair('Bus',n.busAmps,'busUse')
-  addPair('Trip',a.trip,'tripUse')
-  if(!a.trip&&a.limit){
+
+  if(n.capacity){
+   lines.push(['Capacity loading · '+n.capacity+' kVA',t=>percent(100*t.kva/n.capacity)],['Capacity spare',t=>percent(100-100*t.kva/n.capacity)])
+  }else if(!a.trip&&a.limit){
    lines.push(['Limit loading',t=>percent(t.pct)],['Limit spare',t=>percent(t.spare)])
   }
-  const summary=tableFor(['Parameter',...a.results.map(t=>t.label),'With allowances'],lines.map(([label,fn])=>[label,...cases.map(fn)]))
+  const summary=tableFor(['Parameter',...a.results.map(t=>t.label),'Design demand'],lines.map(([label,fn])=>[label,...cases.map(fn)]))
   summary.classList.add('caseTable')
-  const ix=a.results.indexOf(a.worst)+1
+  const ix=a.results.indexOf(a.operating)+1
   for(const row of summary.querySelectorAll('tr'))row.cells[ix].classList.add('governing')
   summary.querySelectorAll('tbody tr').forEach((tr,i)=>{
    const key=lines[i][2]
@@ -141,15 +147,17 @@ function schedulePanel(p,box){
    cell.append($el('small',title),$el('b',value),$el('span',detail));metrics.append(cell)
    return cell
   }
-  metric('Operating peak',amps(a.operating.amps),'Highest seasonal case')
-  metric('NEC load estimate',amps(a.results[4].amps),a.worst.key==='nec'?'Governs comparison':'Seasonal case governs or ties')
-  metric('With allowances',amps(a.adjusted.amps),a.worst.label+' × '+(1+Number(p.growth||0)/100).toFixed(3)+' × '+(1+Number(p.spare||0)/100).toFixed(3))
-  const main=metric('Main breaker trip',amps(a.trip),a.partial?'Downstream loads excluded':a.gap==null?(a.trip?'Check voltage and phase':'Set in Equipment settings'):amps(Math.abs(a.gap))+(a.gap<0?' above trip':' below trip'))
-  if(a.gap<0)main.classList.add('exceeded')
-  box.append($el('h3',a.partial?'Direct loads only · Incomplete protection comparison':'Main breaker comparison'),metrics)
-  box.append($el('p','The trip is an equipment input. This load comparison does not select or validate a breaker setting. Verify feeder protection and equipment limits separately.'))
-  box.append($el('h3','Load summary · '+a.worst.label+' governs'),summary)
-  box.append($el('p','Allowances apply once to the highest of the five cases. '+'Bus and trip percentages use their own ratings. A dash indicates missing data. Negative spare indicates overload.'))
+  box.append($el('h3','Operating demand · '+a.study.rows.length+' loads'),summary)
+  box.append($el('p','Design demand uses the highest seasonal kVA × growth × spare allowance. '+(a.partial?'Includes all downstream loads. ':'')+'Bus loading uses the bus rating.'))
+  box.append($el('h3','Electrical sizing'))
+  if(a.sizing){
+   metric('NEC load estimate',fmt(a.sizing.kva)+' kVA',fmt(a.sizing.kw)+' kW · '+fmt(a.sizing.kvar)+' kvar')
+   metric('NEC current',amps(a.sizing.amps),'Before project allowances')
+   metric('Bus rating',amps(n.busAmps||null),'Equipment rating')
+   const main=metric('Main breaker trip',amps(a.trip),a.gap==null?(a.trip?'Check voltage and phase':'Set in Equipment settings'):amps(Math.abs(a.gap))+(a.gap<0?' above trip':' below trip'))
+   if(a.gap<0)main.classList.add('exceeded')
+   box.append(metrics,$el('p','The NEC estimate does not select or verify the breaker setting. Review feeder and protection requirements separately.'))
+  }else box.append($el('p','Upstream feeder review required. Downstream NEC estimates are not summed.'))
  }
  box.append($el('p',(a.match?'Workbook comparison · 0.746 kW/HP and 1.732 for three-phase totals.':'Standard · 0.74569987 kW/HP and √3 for three-phase totals.')+' NEC values are preliminary. Verify applicable drive input currents separately.'))
  return true
