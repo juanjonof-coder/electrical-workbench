@@ -1,0 +1,66 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Electrical Workbench</title><link rel=stylesheet href=ui.css>
+<body>
+<aside><div class=brand><svg viewBox="0 0 36 36" width=36><rect width="36" height="36" rx="10" fill="#93ead7"/><path d="M19 5L8 21h9l-1 10 12-17h-9z" fill="#102c3d"/></svg>Electrical<br>Workbench</div>
+<label class=eyebrow for=projects>Project</label><select id=projects></select>
+<nav id=nav></nav>
+<div class=bottom><button id=criteria>⚙　Project settings</button><span>Private workspace　·　1.0</span></div>
+</aside><main>
+<header class=row><span id=crumb></span><div><span id=storage role=status></span> <button id=undo title="Undo last edit">↶ Undo</button></div></header>
+<div class="row intro"><div><h1 id=heading></h1><p id=byline></p></div><div id=actions><button id=importLoads>↓　Import</button> <button id=export>↑　Export</button> <button id=add class=green>＋ Add row</button></div></div>
+<div id=warning role=status hidden></div>
+<div id=summary></div>
+<section id=loads>
+<div class=panel><div class="row tools"><input id=find type=search placeholder="Search loads…" aria-label="Search loads"><select id=busFilter aria-label="Filter by supply"></select><span id=count></span></div>
+<div id=allocation hidden></div><div class=scroll id=sheet><table><thead id=titles></thead><tbody id=rows></tbody></table></div>
+<div class=help>Amber inputs match defaults. Check PF and efficiency (0.91 = 91%). Use › for seasonal factors. Select a blue result to see the calculation.</div></div>
+</section>
+<section id=single hidden></section><section id=overview hidden><div class=panel id=projectOverview></div><div class=panel id=balances></div></section>
+<section id=distribution hidden><div class=panel id=network></div></section>
+<section id=calculations hidden><div id=analysis></div><a class=link href="pump.html">Pump feeder quick check ↗</a></section>
+<section id=deliverables hidden><div class=panel><h2>Project records</h2><p>Save a named baseline or print the current load calculations to PDF.</p><button id=historyButton>Revisions</button> <button class=green id=report>Print technical report</button><details><summary>Local project checkpoints</summary><p>Store a separate copy of this project in this browser. Clearing site data removes checkpoints and local edits.</p><button id=checkpoint>Save checkpoint</button> <select id=checkpoints aria-label="Open checkpoint" hidden></select><p id=archiveStatus role=status></p></details></div><div id=printReport></div></section>
+<footer>Preliminary engineering · Browser storage only · Verify design inputs before use</footer>
+</main>
+<dialog id=editor><form id=form><div class=row><h2 id=title></h2><button type=button id=cancel>Close</button></div><div id=fields></div><p>Capacity, growth and spare apply to the whole project. Use a shared capacity only where applicable. Service multipliers are editable assumptions.</p><button class=green>Save project</button></form></dialog>
+<dialog id=explain><div class=row><h2 id=exTitle></h2><button id=exClose>Close</button></div><div id=exBody></div></dialog>
+<datalist id=types></datalist>
+<script src=engine.js></script><script src=worksheet.js></script><dialog id=component><form id=componentForm>
+<div class=row><h2 id=nodeTitle></h2><button type=button id=closeNode>Close</button></div>
+<div class=pair><label>Equipment tag<input name=tag maxlength=80 required></label>
+<label>Equipment type<input name=kind list=kinds placeholder="Any type"></label>
+<datalist id=kinds><option>MCC</option><option>Switchboard</option><option>Switchgear</option><option>Panelboard</option><option>Transformer</option><option>UPS</option><option>ATS</option></datalist>
+<label>Primary supply<select name=parent></select></label>
+<label>Area<input name=area placeholder="Room or building"></label>
+<label>Output voltage (V)<input type=number min=1 step=any name=volts></label>
+<label>Output phases<select name=phases><option>3</option><option>1</option></select></label>
+<label>Capacity (kVA)<input type=number min=0.001 step=any name=capacity></label>
+<label>Or current limit (A)<input type=number min=0.001 step=any name=rating></label>
+<label>Input voltage (V)<input type=number min=1 step=any name=inlet></label>
+<label>Preferred service<select name=service><option value="">Any service</option><option>C</option><option>I</option><option>S</option><option>WR</option></select></label></div>
+<p>Leave the supply blank at the design boundary. Use the applicable limiting rating. Current estimates assume balanced loading.</p>
+<label>Notes and constraints<input name=notes maxlength=500></label>
+<div class=row><button type=button id=deleteNode>Remove</button><button class=green>Save equipment</button></div></form></dialog>
+<datalist id=nodeTags></datalist>
+<script src=topology.js></script><script src=network.js></script><dialog id=historyBox>
+<div class=row><h2>Project revisions</h2><button id=historyClose>Close</button></div>
+<p id=historyTitle></p>
+<form id=revisionForm><input aria-label="Revision name" id=revisionLabel maxlength=70 required placeholder="Revision name, e.g. Received load list"><button class=green>Save revision</button></form>
+<p id=historyStatus role=status></p>
+<p id=emptyHistory>Save a baseline to compare demand, assignments and design criteria after an edit.</p>
+<section id=savedReview>
+<select id=savedList aria-label="Saved revision"></select><p id=historyMeta></p>
+<h3>Saved → current project</h3><div id=revisionStats></div>
+<h3 id=changeCount></h3><div id=differences></div>
+<button id=restoreCopy>Restore as new project</button>
+</section>
+<p>Saved only in this browser. Saving a revision resets Undo. Restoring opens a separate copy and leaves the original project intact.</p>
+</dialog>
+<script src=revisions.js></script><dialog id=batch>
+<div class=row><h2>Import loads</h2><button id=closeBatch>Cancel</button></div>
+<p>Copy cells from Excel including the Tag, Rating and Unit headers. For the Rev / Old Bus / New Bus layout, select columns A–AK starting at row 13. You can also paste Workbench CSV text.</p>
+<textarea id=sourceRows aria-label="Load list data" placeholder="Paste spreadsheet rows here" spellcheck=false></textarea>
+<label><input type=checkbox id=clearBus> Leave all new loads unassigned</label>
+<p>Check phase and notes before adding. Missing phase defaults to 3, service to C, class to N and seasonal and motor loading to 100%. HP defaults to motor, other units to static. Supply is optional. Project service factors apply. Calculated columns are ignored.</p>
+<div id=overlap hidden><label><input type=checkbox id=omit><span id=panelNames></span></label></div><div id=batchSummary role=status></div>
+<div class=scroll><table><thead><tr><th>Tag</th><th>Supply</th><th>Rating</th><th>V</th><th>Ph</th><th>Svc</th><th>Winter</th><th>Summer</th><th>Notes</th></tr></thead><tbody id=batchRows></tbody></table></div>
+<div class=row><span>Append to current project · Undo as one batch</span><button id=commitBatch class=green disabled>Add loads</button></div>
+</dialog><script src=register.js></script><script src=distribution.js></script><script src=workspace.js></script><script src=import.js></script><script src=records.js></script></body></html>

@@ -1,0 +1,271 @@
+const $el=(type,text,cls)=>{const e=document.createElement(type);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+const mainFields={tag:'Tag',description:'Description',kw:'Rating',unit:'Unit',voltage:'V',powerFactor:'Input PF',eff:'Motor efficiency',bus:'Supply'}
+const extra={type:'Equipment type',phase:'Phases',service:'Service',split:'Motor share',mpf:'Motor PF',pf:'Static PF',km:'Motor loading',s:'Summer factor',su:'Summer duty',w:'Winter factor',wu:'Winter duty',flc:'Motor FLC (A)',duration:'Nonmotor duty',location:'Location',group:'Class',old:'Old bus',rev:'Revision',notes:'Notes'}
+const choices={unit:['kW','HP','kVA','A','kvar'],service:['C','S','I','WR'],phase:['3','1'],duration:['','continuous','other']}
+const output={installed:'Connected',s:'Summer',w:'Winter'}
+let grid=[],expanded=-1
+function relevant(line){
+ const m=Number(line.raw.split)
+ for(const [key,el] of Object.entries(line.cells)){
+  if(!(key in extra))continue
+  const visible=key==='split'?line.raw.unit==='kW'||m>0&&line.raw.unit!=='HP':
+    ['mpf','pf'].includes(key)?m>0&&m<1:
+    ['eff','km'].includes(key)?m>0:key==='flc'?m===1:key==='duration'?m===0:true
+  el.parentElement.hidden=!visible
+ }
+}
+function freshRow(){
+ return sheetInputs({tag:'',kw:'',id:crypto.randomUUID()},project().v)
+}
+function pfText(z){return calculatedPF(z)?.toFixed(3)??'—'}
+function primaryPower(z){return fmt(z.kw)+' kW  ·  '+fmt(z.kvar)+' kvar'}
+function secondaryPower(z){return fmt(z.kva)+' kVA  ·  PF '+pfText(z)+(z.amps==null?'':'  ·  '+fmt(z.amps)+' A')}
+function powerExplanation(z){
+ return z.kva?'Calculated PF = kW ÷ √(kW² + kvar²) = '+pfText(z)+'. Calculations use unrounded values.':'Calculated PF is undefined at zero kVA.'
+}
+function explainValue(line,key){
+ const z=line.result,r=line.raw,t=z[key]
+ const label=output[key],motor=Number(r.split)>0
+ const info=[label+' · '+fmt(t.kw)+' kW · '+fmt(t.kvar)+' kvar · '+fmt(t.kva)+' kVA']
+ info.push('Rating '+r.kw+' '+r.unit+' at '+(r.voltage||'unknown')+' V. Motor share '+r.split+'.')
+ if(motor)info.push('Motor input = '+r.kw+(r.unit==='HP'?' × 0.74569987':'')+' × '+r.split+' × '+(key==='installed'?1:r.km)+' ÷ '+r.eff+' kW. Motor PF '+r.mpf+'.')
+ if(r.split<1)info.push('Static electrical input '+fmt(z.stat)+' kW at PF '+r.pf+'. '+({A:'kVA = A × V × √phases ÷ 1000. kW = kVA × PF.',kVA:'kW = kVA × PF.',kvar:'kW = kvar ÷ tan(acos(PF)).',kW:'Static kW is already electrical input.'}[r.unit]||''))
+ if(key!=='installed')info.push('Operating base × service × season × duty = '+fmt(z.c.kw)+' × '+z.md+' × '+r[key]+' × '+r[key+'u']+' = '+fmt(t.kw)+' kW.')
+ info.push(powerExplanation(t),'Each component contributes kW × tan(acos(PF)) in kvar. Combine real and reactive power using √(kW² + kvar²).',t.amps==null?'Enter voltage to calculate current.':'Current = kVA × 1000 ÷ ('+r.voltage+' × √'+r.phase+') = '+fmt(t.amps)+' A.')
+ explain(r.tag+' · '+label,info)
+}
+function validateGrid(commit){
+ const p=project(),checked=gridCheck(grid.map(l=>l.raw),p)
+ let errors=0
+ for(const [i,line] of grid.entries()){
+  const {x,error,field}=checked[i]
+  if(line.detail)relevant(line)
+  line.cells.powerFactor.title=Number(line.raw.split)>0?'Motor PF':'Static PF'
+  const motor=Number(line.raw.split)>0,eff=line.cells.eff
+  eff.disabled=!motor
+  if(!motor)eff.value='—'
+  else if(eff.value==='—')eff.value=line.raw.eff
+  for(const key of [motor?'mpf':'pf','eff']){
+   const el=key==='eff'?eff:line.cells.powerFactor
+   const check=!el.disabled&&!line.raw[key+'Entered']&&Number(line.raw[key])===({eff:.95,mpf:.9,pf:1})[key]
+   el.classList.toggle('verify',check)
+   el.title=({eff:motor?'Motor efficiency (0.91 = 91%)':'No motor share',mpf:'Motor PF',pf:'Static PF'})[key]+(check?' · Matches default, verify input':'')
+  }
+  line.result=error?null:rowPower(x,p.factors)
+  line.tr.classList.toggle('invalid',!!error)
+  line.issue.textContent=error||''
+  line.issue.hidden=!error
+  if(error)errors++
+  for(const k of Object.keys(output)){
+   const b=line.out[k]
+   b.disabled=!!error
+   if(error)b.textContent='—'
+   else {
+    const z=line.result[k]
+    b.replaceChildren($el('strong',primaryPower(z)),$el('small',secondaryPower(z)))
+   }
+  }
+  for(const [k,el] of Object.entries(line.cells))el.classList.toggle('error',k===field)
+ }
+ if(commit){
+  if(errors)p.pending=grid.map(l=>l.raw)
+  else{
+   const loads=checked.map(z=>z.x)
+   applySheet(p,loads);delete p.pending
+   setup(p);identify(p)
+   $('nodeTags').replaceChildren(...p.nodes.map(x=>new Option(x.tag,x.tag)))
+  }
+  write()
+ }
+ $('export').disabled=!!errors||!grid.length
+ $('importLoads').disabled=!!errors;allocation()
+ summary()
+ if(errors){
+  $('warning').hidden=false
+  $('warning').textContent=errors+' incomplete '+(errors===1?'row':'rows')+' · '+(failed?'Storage unavailable':'Draft saved locally')+'. Complete or remove highlighted rows to update totals and enable import and export.'
+ }
+}
+function writeField(l,k,v){
+ const r=l.raw
+ if(k==='powerFactor')k=Number(r.split)>0?'mpf':'pf'
+ if(['split','km','eff','w','s','wu','su','mpf','pf'].includes(k)&&/^\d+(\.\d+)?%$/.test(v))v=Number(v.slice(0,-1))/100
+ if(['unit','kw','phase','voltage','split'].includes(k)&&String(r[k])!==String(v))r.flc=null
+ if(['mpf','pf','eff'].includes(k))r[k+'Entered']=true
+ r[k]=v
+ if(k==='unit'&&v==='HP'){r.split=1;r.type='MOTOR'}
+ if(k==='type'&&String(v).toUpperCase()==='STATIC'&&r.unit==='kW')r.split=0
+ if(k==='unit'&&['kVA','A','kvar'].includes(v)){r.split=0;if(r.type==='MOTOR')r.type='STATIC'}
+ if(k==='type'&&String(v).toUpperCase()==='MOTOR'&&r.unit==='kW')r.split=1
+ if(k==='split'&&Number(v)===0&&r.type==='MOTOR')r.type='STATIC'
+ for(const [field,el] of Object.entries(l.cells)){
+  const actual=field==='powerFactor'?(Number(r.split)>0?'mpf':'pf'):field
+  if(el!==document.activeElement)el.value=r[actual]??''
+ }
+}
+function pasteRange(e,i,k){
+ const text=e.clipboardData.getData('text/plain')
+ if(!/[\t\n]/.test(text))return
+ e.preventDefault()
+ try{
+  const table=readTable(text.replace(/\r?\n$/,''))
+  const cols=Object.keys(mainFields),start=cols.indexOf(k)
+  if(start<0||table.some(r=>r.length+start>cols.length)||table[0].some(x=>x.toLowerCase()==='rating'))throw Error('Use Import for complete worksheets with headers. For direct paste use Tag, Description, Rating, Unit, V, Input PF, Motor efficiency and Supply.')
+  const visible=grid.slice(i).filter(l=>!l.tr.hidden)
+  prev=structuredClone(data)
+  for(const row of table){
+   if(!row.some(Boolean))continue
+   const line=visible.shift()||makeLine(freshRow())
+   row.forEach((v,j)=>{
+    let key=cols[start+j]
+    if(key==='eff'&&start===0&&row.length===7&&(!v||!Number.isFinite(Number(v.replace(/%$/,'')))))key='bus'
+    if(key==='eff'&&!v&&Number(line.raw.split)===0)return
+    if(key==='unit')v=choices.unit.find(t=>t.toLowerCase()===v.toLowerCase())||v
+    writeField(line,key,v)
+   })
+  }
+  $('find').value=$('busFilter').value=''
+  validateGrid(true);renderRows()
+ }catch(err){alert(err.message)}
+}
+function inputCell(l,k,title){
+ const el=$el(choices[k]?'select':'input')
+ const i=l.i
+ if(choices[k])for(const x of choices[k])el.add(new Option(x==='other'?'Noncontinuous':x||'Select…',x))
+ if(k==='bus'||k==='type')el.setAttribute('list',k==='bus'?'nodeTags':'types')
+ if(k==='bus')el.placeholder='Unassigned'
+ if(k==='tag')el.placeholder='Enter tag'
+ if(k==='description')el.placeholder='Description'
+ if(k==='voltage')el.placeholder='—'
+ const actual=k==='powerFactor'?(Number(l.raw.split)>0?'mpf':'pf'):k
+ el.value=l.raw[actual]??''
+ el.setAttribute('aria-label',title+' row '+(i+1))
+ l.cells[k]=el
+ let started=false
+ el.onfocus=()=>{started=false;if(el.select)el.select()}
+ el.onblur=()=>{if(started&&el.tagName==='INPUT')el.value=l.raw[k==='powerFactor'?(Number(l.raw.split)>0?'mpf':'pf'):k]??'';if(started&&k==='bus'){validateGrid(true);updateFilters()}}
+ el.oninput=()=>{
+  if(!started){prev=structuredClone(data);started=true}
+  writeField(l,k,el.value)
+  if(k==='bus'){
+   project().pending=grid.map(x=>x.raw);write();summary()
+  }else validateGrid(true)
+ }
+ el.onpaste=e=>pasteRange(e,i,k)
+ el.onkeydown=e=>{
+  if(e.key==='Enter'||(!choices[k]&&['ArrowDown','ArrowUp'].includes(e.key))){
+   e.preventDefault();const dir=e.shiftKey||e.key==='ArrowUp'?-1:1
+   let j=i+dir;while(grid[j]?.tr.hidden)j+=dir
+   if(grid[j]&&k in mainFields)grid[j].cells[k].focus()
+   else el.blur()
+  }
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&k!=='tag'&&i){
+   e.preventDefault()
+   el.value=grid[i-1].raw[actual]??'';el.oninput()
+  }
+ }
+ return el
+}
+function makeLine(raw){
+ const i=grid.length,tr=$('rows').insertRow(),issue=$el('div',null,'issue')
+ const l={i,tr,raw,cells:{},out:{},issue}
+ grid.push(l)
+ const open=btn('›',()=>expandLine(i),'expand');open.setAttribute('aria-label','Details row '+(i+1));l.open=open
+ const pick=$el('input');pick.type='checkbox';pick.setAttribute('aria-label','Select row '+(i+1));l.pick=pick
+ pick.onchange=allocation
+ const controls=tr.insertCell();controls.className='pick';controls.append(pick,open)
+ for(const [k,name] of Object.entries(mainFields)){
+  const td=tr.insertCell();td.className=k
+  td.append(inputCell(l,k,name))
+  if(k==='tag')td.append(issue)
+ }
+ for(const k of Object.keys(output)){
+  const b=btn('—',()=>explainValue(l,k),'number');b.title=output[k]+' · Show calculation'
+  l.out[k]=b;tr.insertCell().append(b)
+ }
+ return l
+}
+function expandLine(i){
+ const last=grid[expanded]
+ if(last){
+  last.detail?.remove();last.detail=null;last.open.textContent='›';last.tr.classList.remove('selected')
+  for(const k of Object.keys(extra))delete last.cells[k]
+ }
+ if(i===expanded){expanded=-1;return}
+ expanded=i
+ const l=grid[i];if(!l)return
+ l.open.textContent='⌄';l.tr.classList.add('selected')
+ const tr=$el('tr'),td=tr.insertCell();td.colSpan=12;l.tr.after(tr);l.detail=tr
+ const detail=$el('div',null,'detail')
+ const info=$el('div',null,'row')
+ info.append($el('b','Load details · '+(l.raw.tag||'Row '+(i+1))),btn('Remove row',()=>{
+  if(!confirm('Remove this row and its connections?'))return
+  prev=structuredClone(data)
+  const p=project(),old=p.loads.find(x=>x.id===l.raw.id)
+  if(old){drop(p,old.tag);p.loads.splice(p.loads.indexOf(old),1)}
+  grid.splice(i,1);validateGrid(true);render()
+ },'remove'))
+ const fields=$el('div',null,'detailFields')
+ for(const [k,title] of Object.entries(extra)){
+  const lab=$el('label',title);lab.append(inputCell(l,k,title));fields.append(lab)
+ }
+ detail.append(info,$el('p','Factors use 0 to 1. For motor kW set motor share to 1. Duty of 0 keeps the load off even at peak. Enter verified FLC only for motors.'),fields)
+ const legacy=project().comparison?.rows?.[l.raw.id]
+ if(legacy){
+  const prior=$el('details')
+  prior.append($el('summary','Previous comparison inputs · reference only'),$el('p',Object.entries(legacy).filter(([k,v])=>v!=null).map(([k,v])=>k+' = '+v).join('  /  ')))
+  detail.append(prior)
+ }
+ td.append(detail);validateGrid(false)
+}
+function updateFilters(){
+ const b=$('busFilter'),previous=b.value
+ const tags=[...new Set(grid.map(l=>l.raw.bus||'Unassigned'))]
+ b.replaceChildren(new Option('All supplies',''),...tags.map(t=>new Option(t,t,false,t===previous)))
+}
+function filterRows(){
+ const find=$('find').value.trim().toLowerCase(),bus=$('busFilter').value
+ let count=0
+ for(const l of grid){
+  const x=l.raw
+  const hide=!!((bus&&(x.bus||'Unassigned')!==bus)||![x.tag,x.description,x.location,x.bus,x.notes].join(' ').toLowerCase().includes(find))
+  l.tr.hidden=hide;if(l.detail)l.detail.hidden=hide
+  if(!hide)count++;else l.pick.checked=false
+ }
+ allocation()
+ $('count').textContent=(count===grid.length?'':count+' of ')+grid.length+' loads'
+}
+function renderRows(){
+ const p=project()
+ grid=[];expanded=-1;$('rows').replaceChildren()
+ const tr=$el('tr');const all=$el('input');all.type='checkbox';all.id='selectVisible';all.setAttribute('aria-label','Select visible loads')
+ all.onchange=()=>{for(const l of grid)if(!l.tr.hidden)l.pick.checked=all.checked;allocation()}
+ const th=$el('th');th.append(all);tr.append(th)
+ for(const label of Object.values(mainFields))tr.append($el('th',label==='Motor efficiency'?'Motor eff.':label))
+ for(const label of Object.values(output)){const th=$el('th',label);tr.append(th)}
+ $('titles').replaceChildren(tr)
+ for(const raw of p.pending||p.loads.map(x=>sheetInputs(x,p.v)))makeLine(raw)
+ if(!grid.length){
+  const cell=$('rows').insertRow().insertCell();cell.colSpan=12;cell.className='empty';cell.textContent='Add your first row or import a load list from Excel.'
+ }
+ updateFilters();filterRows();validateGrid(false)
+ if(data.drafts?.[p.id]&&!hasDraft()){
+  $('warning').hidden=false;$('warning').replaceChildren('An earlier worksheet draft is available. ',btn('Resume draft',()=>{
+   try{
+    const rows=p.loads.map(x=>sheetInputs(x,p.v))
+    for(const e of draftRows(data.drafts[p.id],p))rows[e.index]={...freshRow(),...e.raw}
+    prev=structuredClone(data);p.pending=rows;delete data.drafts[p.id];renderRows();validateGrid(true)
+   }catch(e){alert(e.message)}
+  }))
+ }
+}
+function exportCSV(){
+ const p=project(),columns={tag:'Tag',description:'Description',kw:'Rating',unit:'Unit',voltage:'Voltage',phase:'Phase',bus:'Supply',service:'Service',type:'Type',pf:'Static PF',mpf:'Motor PF',eff:'Eff. %',split:'Motor %',km:'km %',s:'Summer %',su:'Summer duty',w:'Winter %',wu:'Winter duty',flc:'Motor FLC',duration:'Duration',old:'Old bus',location:'Location',rev:'Rev',group:'Class',notes:'Notes'}
+ const keys=['installed','s','sp','w','wp']
+ const rows=[[...Object.values(columns),...keys.flatMap(k=>['kW','kvar','kVA','A','Calculated PF'].map(u=>names[k]+' '+u))]]
+ for(const item of p.loads){
+  const x=loadRow(item,p.v),z=rowPower(x,p.factors)
+  rows.push([...Object.keys(columns).map(k=>x[k]),...keys.flatMap(k=>[...Object.values(z[k]),calculatedPF(z[k])])])
+ }
+ const out=rows.map(r=>r.map(v=>'"'+(typeof v==='string'&&/^\s*[=+@-]/.test(v)?"'":'')+String(v??"").replaceAll('"','""')+'"').join(',')).join('\r\n')
+ const a=$el('a');a.href=URL.createObjectURL(new Blob(['\ufeff',out],{type:'text/csv'}));a.download='load-list.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}

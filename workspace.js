@@ -1,0 +1,185 @@
+const $=id=>document.getElementById(id), fmt=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
+const sample={name:'Process utilities',hv:12.47,v:480,kva:2000,limit:80,loads:[
+ {tag:'P-101A',description:'Process water pump',type:'MOTOR',bus:'MCC-01',kw:250,unit:'HP',split:100,km:85,mpf:.92,eff:95,s:95,w:80},
+ {tag:'P-101B',description:'Standby pump',type:'MOTOR',bus:'MCC-01',service:'S',kw:250,unit:'HP',split:100,km:85,mpf:.92,eff:95,s:100,w:100},
+ {tag:'C-201',description:'Plant air compressor',type:'MOTOR',bus:'MCC-01',kw:600,unit:'HP',split:100,km:95,mpf:.91,eff:96,s:90,w:100},
+ {tag:'CH-01',description:'Chilled water skid',type:'LUMPED',bus:'SWBD-01',kw:750,unit:'kVA',pf:.92,s:90,w:30},
+ {tag:'HT-01',description:'Heat tracing',type:'HEATER',bus:'SWBD-01',kw:650,pf:1,s:0,w:100},
+ {tag:'EX-01',description:'Workshop extract',bus:'SWBD-01',kw:140,unit:'A',pf:.9,service:'I',s:100,w:80}]}
+let data={items:[sample],idx:0},prev=null,readFailed=false
+try{data=JSON.parse(localStorage.getItem('eew.projects.1'))||data}catch{readFailed=true}
+const project=()=>data.items[data.idx]
+const sections={overview:'Overview',loads:'Load list',distribution:'Distribution',single:'Single line',calculations:'Calculations',deliverables:'Deliverables'}
+const icons=['M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','M3 4h18v16H3z M3 9h18 M3 14h18 M9 4v16','M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4 M6 16v-4h12v4','M12 2v6M3 8h18M6 8v7m12-7v7M3 15h6v6H3zM15 15h6v6h-6z','M5 2h14v20H5z M8 6h8v3H8z M9 13h1 M14 13h1 M9 17h1 M14 17h1','M5 2h9l5 5v15H5z M14 2v6h5 M9 12h6 M9 16h6']
+for(const [i,[id,title]] of Object.entries(sections).entries()){
+ const a=$el('a');a.href='#'+id;a.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><path d="'+icons[i]+'"/></svg>'+title
+ $('nav').append(a)
+}
+for(const t of ['MOTOR','HEATER','STATIC','VFD','LUMPED','XFMR'])$('types').append(new Option(t,t))
+if(!location.hash)history.replaceState(null,'','#loads')
+for(const p of data.items){
+ setup(p);identify(p);p.factors??={...serviceDefaults}
+ for(const x of p.loads){if(!('voltage' in x))x.voltage=p.v;x.pf??=1}
+}
+const names={installed:'Connected',c:'Operating base',w:'Winter',s:'Summer',wp:'Peak winter',sp:'Peak summer'}
+let page,failed=false
+function write(){
+ if(readFailed){failed=true;$('storage').textContent='Browser data unavailable · Session only';return}
+ try{localStorage.setItem('eew.projects.1',JSON.stringify(data));failed=false;$('storage').textContent=hasDraft()?'Draft saved locally':'Saved locally'}
+ catch{failed=true;$('storage').textContent='Storage full · Unsaved'}
+ $('storage').className=failed?'bad':''
+ $('undo').disabled=!prev
+}
+window.addEventListener('beforeunload',e=>{if(failed){e.preventDefault();e.returnValue=''}})
+function hasDraft(){return !!project().pending?.length}
+function persist(){setup(project());identify(project());write();render()}
+function change(fn){prev=structuredClone(data);fn();$('find').value='';persist()}
+$('undo').onclick=()=>{if(prev){data=prev;prev=null;persist()}}
+$('projects').onchange=e=>{
+ const v=e.target.value
+ if(v==='new'){e.target.value=data.idx;return edit('new')}
+ data.idx=Number(v);prev=null;focusTag='';$('find').value=$('busFilter').value='';persist()
+}
+const settings=[['name','Project name'],['brief','Scope and constraints'],['v','New row voltage (V)',1,100000],['kva','Capacity (kVA)',1,1e7],['limit','Design limit (%)',1,100],['growth','Growth (%)',0,1000],['spare','Spare allowance (%)',0,1000],['C','Continuous (C)',0,1],['I','Intermittent (I)',0,1],['S','Standby (S)',0,1],['WR','Welding (WR)',0,1]]
+function edit(kind,i){
+ if(kind==='load'){
+  $('find').value=$('busFilter').value='';location.hash='loads'
+  setTimeout(()=>{render();expandLine(i)},0);return
+ }
+ const fresh=kind==='new',p=project(),base=fresh?serviceDefaults:{...p,...p.factors}
+ $('title').textContent=fresh?'New project':'Project settings';$('fields').replaceChildren()
+ for(const [key,title,min,max] of settings){
+  const label=$el('label',title),el=$el('input')
+  el.name=key;el.value=base[key]??(['growth','spare'].includes(key)?0:'')
+  if(min!=null)Object.assign(el,{type:'number',step:'any',min,max})
+  el.required=key==='name'||key in serviceDefaults
+  label.append(el);$('fields').append(label)
+ }
+ $('form').onsubmit=e=>{
+  e.preventDefault()
+  const obj={factors:{}}
+  for(const [k,v] of new FormData(e.target)){
+   if(k in serviceDefaults)obj.factors[k]=Number(v)
+   else obj[k]=['name','brief'].includes(k)?v.trim():v===''?null:Number(v)
+  }
+  if(!obj.name||data.items.some(x=>(fresh||x!==p)&&x.name.toLowerCase()===obj.name.toLowerCase()))return alert('Use a unique project name.')
+  $('editor').close()
+  change(()=>{if(fresh){data.idx=data.items.push({...obj,loads:[]})-1;location.hash='loads'}else Object.assign(p,obj)})
+ }
+ $('editor').showModal()
+}
+$('criteria').onclick=()=>edit('criteria')
+$('cancel').onclick=()=>$('editor').close()
+$('closeNode').onclick=()=>$('component').close()
+$('exClose').onclick=()=>$('explain').close()
+function explain(title,lines){
+ $('exTitle').textContent=title;$('exBody').replaceChildren(...lines.map(x=>$el('p',x)));$('explain').showModal()
+}
+function results(p,rows=p.loads){
+ const a=scenarios(p,rows),extra=Number(p.growth||0),spare=Number(p.spare||0)
+ const text=['Operating demand uses electrical input × service multiplier × seasonal factor × duty. Peak cases replace positive duty with 1. Zero duty stays off.',
+ 'Each case sums kW and kvar separately. Combined PF = total kW ÷ total kVA. Apparent power = √((ΣkW)² + (Σkvar)²).',
+ names[a.peak]+' governs at '+fmt(a.totals[a.peak].kva)+' kVA. With '+extra+'% growth and '+spare+'% spare, demand is '+fmt(a.design)+' kVA.']
+ return {a,text}
+}
+function designPower(a){
+ const z=a.totals[a.peak],f=z.kva?a.design/z.kva:0
+ return power(z.kw*f,z.kvar*f)
+}
+function summary(){
+ const p=project(),{a,text}=results(p),box=$('summary')
+ box.hidden=!['overview','loads'].includes(page);box.replaceChildren()
+ const incomplete=hasDraft()
+ $('warning').hidden=!incomplete
+ $('warning').textContent='Incomplete edits saved separately. Project totals are paused until the highlighted rows are complete.'
+ for(const k of ['installed','s','w','design']){
+  const z=k==='design'?designPower(a):a.totals[k]
+  const title=k==='design'?'Design demand':names[k]
+  const b=btn('',()=>explain(title,[primaryPower(z)+' · '+secondaryPower(z),powerExplanation(z),...text]))
+  b.disabled=incomplete||!p.loads.length
+  b.append($el('small',title),$el('b',b.disabled?'—':primaryPower(z)),$el('span',b.disabled?(incomplete?'Pending inputs':'Awaiting loads'):secondaryPower(z)))
+  if(k==='design'&&!b.disabled)b.append($el('small',names[a.peak]+(p.growth||p.spare?' + allowances':'')))
+  box.append(b)
+ }
+}
+function tableFor(head,rows){
+ const wrap=$el('div',null,'scroll'),table=$el('table'),h=table.createTHead().insertRow()
+ head.forEach(t=>h.append($el('th',t)))
+ const body=table.createTBody()
+ for(const row of rows){const tr=body.insertRow();for(const v of row)tr.insertCell().textContent=v}
+ wrap.append(table);return wrap
+}
+function buildResults(box,report=false){
+ const p=project(),{a,text}=results(p)
+ box.replaceChildren()
+ if(hasDraft()||!p.loads.length){box.append($el('p','Complete the load list to view the project results.'));return}
+ const panel=title=>{const div=$el('div',null,'panel');div.append($el('h2',title));box.append(div);return div}
+ const first=panel(report?p.name+' · Load report':'Project demand')
+ first.append(tableFor(['Case','kW','kvar','kVA','PF'],Object.entries(a.totals).map(([k,z])=>[names[k],fmt(z.kw),fmt(z.kvar),fmt(z.kva),pfText(z)])))
+ text.forEach(t=>first.append($el('p',t)))
+ first.append($el('p','Service multipliers · '+Object.entries(p.factors).map(([k,v])=>k+' × '+v).join('   /   ')))
+ if(p.kva)first.append($el('p','Capacity '+fmt(p.kva)+' kVA · Nameplate spare '+fmt(p.kva-a.design)+' kVA'+(p.limit?' · Design margin '+fmt(p.kva*p.limit/100-a.design)+' kVA':'')))
+ const groups=new Map()
+ for(const r of p.loads){const tag=r.bus||'Unassigned';if(!groups.has(tag))groups.set(tag,[]);groups.get(tag).push(loadRow(r,p.v))}
+ const second=panel('Supply checks')
+ second.append($el('p','Direct assignments only. The preliminary motor feeder check uses three-phase loads at a common voltage. Enter verified full-load currents and nonmotor duty in row details. All listed motors are included, even standby.'))
+ for(const [name,rows] of groups){
+  const f=feederCheck(rows)
+  second.append($el('h3',name+' · '+fmt(scenarios(p,rows).design)+' kVA design demand'))
+  second.append($el('p',f.errors.length?'Sizing pending · '+f.errors.join(' / '):'Motor sum '+fmt(f.sum)+' A + 25% of '+(f.largest?f.largest.tag+' ('+fmt(f.largest.flc)+' A)':'0 A')+' + weighted static '+fmt(f.other)+' A = '+fmt(f.amps)+' A'))
+ }
+ second.append($el('p','NEC 430.24 screening only. Continuous nonmotor current uses 125%, other nonmotor current 100%. Confirm motor table values, drives, exceptions, operating interlocks and adopted code before sizing.'))
+ if(report&&p.nodes.length)panel('Distribution · including downstream loads').append(studyTable(p,true))
+ if(report)panel('Load schedule').append(tableFor(['Tag','Supply','Rating','Case','kW','kvar','kVA','PF','A'],p.loads.flatMap(x=>{
+  const r=loadRow(x,p.v),z=rowPower(r,p.factors)
+  return ['installed','s','w'].map(k=>[r.tag+' · '+r.description,r.bus||'—',r.kw+' '+r.unit,names[k],fmt(z[k].kw),fmt(z[k].kvar),fmt(z[k].kva),pfText(z[k]),z[k].amps==null?'—':fmt(z[k].amps)])
+ })))
+}
+function render(){
+ const p=project()
+ page=Object.hasOwn(sections,location.hash.slice(1))?location.hash.slice(1):'loads'
+ $('projects').replaceChildren(...data.items.map((x,i)=>new Option(x.name,i,false,i===data.idx)),new Option('＋ New project','new'))
+ $('crumb').textContent=p.name+'    /    '+sections[page]
+ $('heading').textContent=sections[page]
+ $('byline').textContent=page==='loads'?'Select rows to assign equipment. Expand a row for seasonal factors.':p.name
+ for(const a of $('nav').children)a.classList.toggle('active',a.hash===location.hash)
+ for(const k in sections)$(k).hidden=k!==page
+ $('actions').hidden=page!=='loads'
+ $('nodeTags').replaceChildren(...p.nodes.map(x=>new Option(x.tag,x.tag)))
+ $('undo').disabled=!prev
+ summary()
+ if(page==='loads')renderRows()
+ if(page==='single')drawSingle(p)
+ if(page==='distribution'){
+  if(hasDraft())$('network').textContent='Complete your load list edits before changing connections.'
+  else drawNetwork(p)
+ }
+ if(page==='overview'){
+  $('projectOverview').replaceChildren($el('h2',p.name),$el('p',p.brief||'No scope entered'),$el('p',p.loads.length+' loads · '+p.nodes.length+' equipment items · '+p.loads.filter(x=>!x.bus).length+' unassigned'),btn('Project settings',()=>edit('criteria')))
+  if(p.comparison?.groups){
+   const old=$el('details');old.append($el('summary','Previous study settings · reference only'))
+   for(const [id,g] of Object.entries(p.comparison.groups)){
+    const label=p.nodes.find(x=>x.id===id)?.tag||'Unassigned or removed supply'
+    old.append($el('p',label+' · Growth '+g.growth+'% · Spare '+g.spare+'% · Standby '+(g.standby?'on':'off')+' · Comparison current '+(g.trip||'—')+' A'))
+   }
+   $('projectOverview').append(old)
+  }
+  $('balances').replaceChildren($el('h2','Direct loads by supply'))
+  if(!hasDraft())$('balances').append(tableFor(['Supply','Loads','Design kW','kvar','kVA','PF'],[...new Set(p.loads.map(x=>x.bus))].map(bus=>{const rows=p.loads.filter(x=>x.bus===bus);const z=designPower(scenarios(p,rows));return [bus||'Unassigned',rows.length,fmt(z.kw),fmt(z.kvar),fmt(z.kva),pfText(z)]})))
+ }
+ if(page==='calculations')buildResults($('analysis'))
+ if(page==='deliverables'){
+  $('report').disabled=!p.loads.length||hasDraft();$('checkpoint').disabled=$('historyButton').disabled=hasDraft();buildResults($('printReport'),true)
+ }
+}
+$('report').onclick=()=>window.print()
+window.onhashchange=()=>{render();window.scrollTo(0,0)}
+write();render()
+$('add').onclick=()=>{
+ prev=structuredClone(data);$('busFilter').value=$('find').value=''
+ if(!grid.length)$('rows').replaceChildren()
+ const line=makeLine(freshRow());updateFilters();filterRows();validateGrid(true)
+ $('sheet').scrollLeft=0;line.cells.tag.focus()
+}
+$('export').onclick=exportCSV
+$('find').oninput=filterRows;$('busFilter').onchange=filterRows

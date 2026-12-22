@@ -1,0 +1,116 @@
+// Equipment tags are user-defined. Links describe intent, not energized state.
+function setup(p){
+ p.nodes??=[]
+ p.links??=[]
+ for(const x of p.loads){
+  if(!x.bus||x.bus==='Unassigned')x.bus=''
+  if(x.bus&&!p.nodes.some(n=>n.tag===x.bus))p.nodes.push({tag:x.bus,kind:'Distribution point',notes:''})
+ }
+}
+function changeTag(p,tag,next){
+ for(const n of p.nodes)if(n.parent===tag)n.parent=next
+ for(const l of p.links){if(l.from===tag)l.from=next;if(l.to===tag)l.to=next}
+ for(const x of p.loads)if(x.bus===tag)x.bus=next
+}
+function drop(p,tag){
+ p.nodes=p.nodes.filter(x=>x.tag!==tag)
+ p.links=p.links.filter(x=>x.from!==tag&&x.to!==tag)
+ changeTag(p,tag,'')
+}
+function networkEdges(p){
+ return p.links.concat(p.loads.filter(x=>x.bus).map(x=>({from:x.bus,to:x.tag,label:'Assigned',assignment:true})))
+}
+if(typeof module!=='undefined')module.exports={setup,drop,changeTag,networkEdges}
+let focusTag=''
+function btn(text,fn,cls=''){
+ const b=$el('button',text,cls);b.type='button';b.onclick=fn;return b
+}
+function editNode(node,assign=[]){
+ const p=project(),dlg=$('component'),form=$('componentForm')
+ $('nodeTitle').textContent=node?'Equipment details':'Add equipment'
+ const parent=form.elements.parent
+ parent.replaceChildren(new Option('Design boundary',''))
+ for(const n of p.nodes)if(!node||!ancestors(p.nodes,n.tag).includes(node.tag))parent.add(new Option(n.tag,n.tag))
+ form.elements.phases.value=node?.phases||'3'
+ form.querySelector('.green').textContent=assign.length?'Create and assign '+assign.length:'Save equipment'
+ for(const k of ['tag','kind','notes','parent','volts','rating','area','inlet','capacity','service'])form.elements[k].value=node?.[k]||''
+ $('deleteNode').hidden=!node
+ $('deleteNode').onclick=()=>{
+  if(!confirm('Remove this item and its connections? Assigned loads will return to Unassigned.'))return
+  change(()=>drop(p,node.tag));dlg.close()
+ }
+ form.onsubmit=e=>{
+  e.preventDefault()
+  const x=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]))
+  if(!x.tag||x.tag.toLowerCase()==='unassigned'||[...p.nodes,...p.loads].some(y=>y!==node&&y.tag.toLowerCase()===x.tag.toLowerCase()))return alert('Choose a unique equipment tag.')
+  if(x.rating&&x.capacity)return alert('Enter either kVA or A so the limiting rating is clear.')
+  if(x.rating&&!x.volts)return alert('Enter output voltage to convert current to kVA.')
+  if(assign.length)$('busFilter').value=''
+  focusTag=x.tag
+  change(()=>{if(node){changeTag(p,node.tag,x.tag);Object.assign(node,x)}else p.nodes.push(x);for(const row of assign)row.bus=x.tag})
+  dlg.close()
+ }
+ dlg.showModal()
+}
+function references(p,box){
+ const items=[...p.nodes,...p.loads],edges=networkEdges(p).concat(p.nodes.filter(n=>n.parent).map(n=>({from:n.parent,to:n.tag,label:"Primary supply",primary:true})))
+ const sel=items.find(x=>x.tag===focusTag)||items[0]
+ focusTag=sel?.tag||''
+ box.replaceChildren()
+ const head=$el('div',null,'row')
+ head.append($el('p','Reference links are excluded from demand. Set primary supply in equipment details.'))
+ box.append(head)
+ if(!sel){box.append($el('p','Start with any equipment or add loads. You can connect them later.'));return}
+ const picker=$el('select');picker.setAttribute('aria-label','Focus on equipment or load')
+ for(const x of items)picker.add(new Option(x.tag+'  ·  '+(x.kind||x.type||'Equipment'),x.tag,false,x===sel))
+ picker.onchange=()=>{focusTag=picker.value;references(p,box)}
+ box.append(picker)
+ const map=$el('div',null,'map')
+ const select=tag=>{focusTag=tag;references(p,box)}
+ const column=incoming=>{
+  const col=$el('div');col.append($el('small',incoming?'INCOMING':'OUTGOING'))
+  for(const e of edges.filter(x=>x[incoming?'to':'from']===focusTag)){
+   const tag=e[incoming?'from':'to']
+   const row=$el('div',null,'linkrow')
+   const link=btn(tag,()=>select(tag))
+   link.append($el('span',e.label||'Connection'))
+   const cut=btn('×',()=>change(()=>{
+    if(e.primary)p.nodes.find(x=>x.tag===e.to).parent=''
+    else if(e.assignment)p.loads.find(x=>x.tag===e.to).bus=''
+    else p.links.splice(p.links.indexOf(e),1)
+   }))
+   cut.title='Disconnect '+e.from+' → '+e.to;cut.setAttribute('aria-label',cut.title)
+   row.append(link,cut);col.append(row)
+  }
+  if(col.children.length===1)col.append($el('p','No connection'))
+  return col
+ }
+ const mid=$el('div',null,'focus')
+ const isLoad=p.loads.includes(sel)
+ mid.append($el('small',sel.kind||sel.type||'Equipment'),$el('h2',focusTag),$el('p',sel.description||sel.notes||''),btn('Edit',()=>isLoad?edit('load',p.loads.indexOf(sel)):editNode(sel)))
+ map.append(column(true),mid,column(false));box.append(map)
+ if(items.length>1){
+  const form=$el('form',null,'connect')
+  const from=$el('select'),to=$el('select'),label=$el('input')
+  for(const [s,n] of [[from,'From'],[to,'To']]){
+   s.setAttribute('aria-label',n)
+   for(const x of items)s.add(new Option(x.tag,x.tag))
+  }
+  from.value=focusTag;to.value=items.find(x=>x!==sel).tag
+  label.placeholder='Connection label';label.maxLength=80;label.setAttribute('aria-label','Connection label')
+  const go=$el('button','Connect','green')
+  form.append(from,$el('b','→'),to,label,go)
+  form.onsubmit=ev=>{
+   ev.preventDefault()
+   const a=from.value,b=to.value,c=label.value.trim()
+   if(a===b)return alert('Choose two different endpoints.')
+   const target=p.loads.find(x=>x.tag===b)
+   const assign=target&&!target.bus&&p.nodes.some(n=>n.tag===a)&&!c
+   if(edges.some(x=>x.from===a&&x.to===b&&(x.label===c||x.assignment&&!c)))return alert('Already connected. Give a parallel link a distinct label.')
+   focusTag=a
+   change(()=>{if(assign)target.bus=a;else p.links.push({from:a,to:b,label:c})})
+  }
+  box.append(form)
+ }
+ box.append($el('p','An unlabeled connection from equipment to an unassigned load sets its primary supply. Other links document topology only. Select a neighbor to follow a path. No power flow or switching validation.'))
+}
