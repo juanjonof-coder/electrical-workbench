@@ -2,7 +2,7 @@ const $el=(type,text,cls)=>{const e=document.createElement(type);if(text!=null)e
 const mainFields={tag:'Tag',description:'Description',kw:'Rating',unit:'Unit',voltage:'V',powerFactor:'Input PF',eff:'Efficiency',bus:'Supply',service:'Service',phase:'Ph',s:'Summer LF',su:'Summer duty',w:'Winter LF',wu:'Winter duty',rev:'Rev'}
 const extra={type:'Equipment type',split:'Motor share',mpf:'Motor PF',pf:'Static PF',km:'Motor loading',flc:'Motor FLC (A)',duration:'Nonmotor duty',location:'Location',group:'Class',old:'Old bus',notes:'Notes'}
 const serviceLabels={C:'Continuous',S:'Standby',I:'Intermittent',WR:'Welding'}
-const typeLabels={MOTOR:'Motor',HEATER:'Heater',STATIC:'Static load',VFD:'Variable frequency drive',LUMPED:'Lumped load',XFMR:'Transformer'}
+const typeLabels={MOTOR:'Motor',HEATER:'Heater',STATIC:'Static load',VFD:'Variable frequency drive',LUMPED:'Lumped load',XFMR:'Transformer',X:'X — Override to 1.00'}
 const choices={type:Object.keys(typeLabels),unit:['kW','HP','kVA','A','kvar'],service:['C','S','I','WR'],phase:['3','1'],duration:['','continuous','other']}
 const output={installed:'Connected',s:'Summer',sp:'Peak summer',w:'Winter',wp:'Peak winter'}
 const measures={kw:'kW',kvar:'kvar',kva:'kVA',amps:'A',pf:'PF'}
@@ -112,7 +112,7 @@ function writeField(l,k,v){
  const r=l.raw
  if(k==='powerFactor')k=Number(r.split)>0?'mpf':'pf'
  if(['split','km','eff','w','s','wu','su','mpf','pf'].includes(k)&&/^\d+(\.\d+)?%$/.test(v))v=Number(v.slice(0,-1))/100
- if(['unit','kw','phase','voltage','split','type'].includes(k)&&String(r[k])!==String(v))r.flc=null
+ if(['unit','kw','phase','voltage','split','type'].includes(k)&&String(r[k])!==String(v)&&!(k==='type'&&(v==='X'||r.type==='X')))r.flc=null
  if(['mpf','pf','eff'].includes(k))r[k+'Entered']=true
  r[k]=v
  if(k==='unit'&&v==='HP'){r.split=1;r.type='MOTOR'}

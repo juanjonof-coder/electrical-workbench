@@ -51,10 +51,20 @@ async function excelSheets(file){
   }
   return cells
  }
- return {read,names:[...sheets.values()].map(x=>x.name).filter(n=>/-SWG[ /]/i.test(n))}
+ return {read,has:tag=>sheets.has(key(tag)),names:[...sheets.values()].map(x=>x.name).filter(n=>/-SWG[ /]/i.test(n))}
 }
 async function excelProject(book,name){
  const p={nodes:[],loads:[],links:[],factors:{...serviceDefaults,_workbook:true}}
+ const overrides=new Set()
+ if(book.has?.('Loading Factors')){
+  const factors=await book.read('Loading Factors'),seenTags=new Set()
+  for(const row of Object.keys(factors).filter(k=>/^A[0-9]+$/.test(k)).map(k=>Number(k.slice(1))).sort((a,b)=>a-b)){
+   const tag=String(factors['A'+row]).trim().toUpperCase()
+   if(seenTags.has(tag))continue
+   seenTags.add(tag)
+   if(String(factors['D'+row]).trim().toUpperCase()==='X')overrides.add(tag)
+  }
+ }
  const seen=new Set(),differences=[]
  function unique(tag){
   if(!tag||seen.has(tag.toUpperCase()))throw Error('Missing or duplicate tag '+tag)
@@ -102,7 +112,7 @@ async function excelProject(book,name){
     const hp=f('J'),kw=f('K'),kva=f('L')
     if([hp,kw,kva].filter(Boolean).length!==1)throw Error(tag+' row '+i+' needs one nameplate rating.')
     const x=loadRow({tag:f('C'),description:f('D'),bus:tag,service:f('G'),phase:f('H'),voltage:f('I'),
-     type:hp?'MOTOR':'STATIC',kw:hp||kw||kva,unit:hp?'HP':kw?'kW':'kVA',split:hp?100:0,
+     type:overrides.has(String(f('C')).trim().toUpperCase())?'X':hp?'MOTOR':'STATIC',kw:hp||kw||kva,unit:hp?'HP':kw?'kW':'kVA',split:hp?100:0,
      mpf:hp?f('M'):1,pf:hp?1:f('M'),eff:f('N')*100,workbookEfficiency:!hp,effEntered:true,mpfEntered:true,pfEntered:true,
      s:f('O')*100,su:f('P'),w:f('V')*100,wu:f('W'),rev:f('AI')||'',notes:sheet+' · Excel row '+i,
      necFactor:f('AC')??null},n.volts)
@@ -159,3 +169,4 @@ $('excelRun').onclick=async()=>{
  }catch(e){$('excelStatus').textContent=e.message}
  finally{excelSelect.disabled=$('excelRun').disabled=false}
 }
+

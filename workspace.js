@@ -30,9 +30,20 @@ for(const [i,[id,title]] of Object.entries(sections).entries()){
  }
  $('nav').append(a)
 }
-for(const t of ['MOTOR','HEATER','STATIC','VFD','LUMPED','XFMR'])$('types').append(new Option(t,t))
+for(const t of ['MOTOR','HEATER','STATIC','VFD','LUMPED','XFMR','X'])$('types').append(new Option(t,t))
 if(!location.hash)history.replaceState(null,'','#loads')
+// Verified Loading Factors column D on the existing published example.
+const sourceXIds=new Set(["0e124383-0333-4776-8fa7-da3914d64742", "2eee98f1-8d86-4057-9dd7-b2c7d0080b43", "47d29093-137d-400e-bf6b-d84ba9372fb7", "9910dba8-389f-40e7-8e23-86ee520058bc", "7493d34b-9caa-45fa-b338-560638f44646", "58bc9a6a-e8c5-4efd-9f37-9fa9ae89f121", "6ba510c9-94e1-4e4b-a843-c1ee5d0ff683", "35184d40-3a09-4960-a623-9313e4b55e60", "d6d88367-a9a3-4f53-8380-1d578f5a4037", "3017cdb4-ba21-4153-9b79-3289fd415ea4", "3dfd150e-bbfd-4474-9de2-d4110f9d3760", "3e26ee99-fb27-4195-9c7e-3c9684b2d4d1", "c11fbb3b-54f5-4284-8d87-a97161d00c65"])
 for(const p of data.items){
+ if(p.id==='69c30c64-9772-4bb5-a1ba-4bd753a81da6'&&!p.appliedSourceX){
+  function migrate(x){
+   if(x&&sourceXIds.has(x.id)&&x.type==='STATIC'&&!Number(x.split)&&Number(x.necFactor)===1)x.type='X'
+  }
+  p.loads.forEach(migrate)
+  p.pending?.forEach(migrate)
+  for(const d of data.drafts?.[p.id]||[]){migrate(d.base);migrate(d.raw)}
+  p.appliedSourceX=true
+ }
  setup(p);identify(p);p.factors??={...serviceDefaults}
  for(const x of p.loads){if(!('voltage' in x))x.voltage=p.v;x.pf??=1}
 }

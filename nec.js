@@ -17,19 +17,21 @@ function necStudy(rows,factors){
  }
  for(const g of groups.values()){
   const standby=t=>factors?._workbook&&t.r.service==='S'
-  const largest=g.items.reduce((best,t)=>t.motor&&!standby(t)&&t.current>0&&(!best||t.current>best.current)?t:best,null)
+  const override=t=>String(t.r.type).toUpperCase()==='X'
+  const largest=g.items.reduce((best,t)=>t.motor&&!override(t)&&!standby(t)&&t.current>0&&(!best||t.current>best.current)?t:best,null)
   let kw=0,kvar=0,amps=0
   const supplies=new Set()
   for(const t of g.items){
    const {r,i,motor,current,base,source}=t
    const continuous=r.duration==='continuous'||(!r.duration&&r.service==='C')
-   const auto=standby(t)?0:motor?(t===largest?1.25:1):continuous?1.25:1
+   const auto=standby(t)?0:override(t)?1:motor?(t===largest?1.25:1):continuous?1.25:1
    const factor=auto
    const adj=base.amps?current/base.amps:1
    const scale=adj*factor
    const v=values[i]={auto,factor,adj:factors?._workbook&&motor&&r.phase===3?adj*1.732/Math.sqrt(3):adj,current,base:base.amps,amps:current==null?null:current*factor,
     kw:base.kw*scale,kvar:base.kvar*scale,kva:base.kva*scale,
     basis:standby(t)?'Standby excluded by workbook scenario. Verify operating conditions.':
+      override(t)?'Load type X · Factor set to 1.00 by the project override':
       (motor?(t===largest?'Highest motor current on this supply':'Other motor on this supply')+' · '+source:
       (continuous?'Continuous':'Noncontinuous')+(r.duration?' · Entered duty':' · Based on service '+r.service))}
    kw+=v.kw;kvar+=v.kvar;amps+=v.amps??0
