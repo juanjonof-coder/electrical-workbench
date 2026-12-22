@@ -39,7 +39,12 @@ function validateGrid(commit){
  let errors=0
  for(const [i,line] of grid.entries()){
   const {x,error,field}=checked[i]
-  if(line.detail)relevant(line)
+  if(line.detail){
+   relevant(line)
+   const button=line.detail.querySelector('#useFLC'),a=suggestedFLC(line.raw)
+   button.hidden=!a
+   if(a)button.textContent='Use Table 430.250 · 460 V induction · '+a+' A'
+  }
   line.cells.powerFactor.title=Number(line.raw.split)>0?'Motor PF':'Static PF'
   const motor=Number(line.raw.split)>0,eff=line.cells.eff
   eff.disabled=!motor
@@ -67,6 +72,7 @@ function validateGrid(commit){
   }
   for(const [k,el] of Object.entries(line.cells))el.classList.toggle('error',k===field)
  }
+ showNEC(checked)
  if(commit){
   if(errors)p.pending=grid.map(l=>l.raw)
   else{
@@ -147,7 +153,7 @@ function inputCell(l,k,title){
   if(!started){prev=structuredClone(data);started=true}
   writeField(l,k,el.value)
   if(k==='bus'){
-   project().pending=grid.map(x=>x.raw);write();summary()
+   project().pending=grid.map(x=>x.raw);write();summary();validateGrid(false)
   }else validateGrid(true)
  }
  el.onpaste=e=>pasteRange(e,i,k)
@@ -182,6 +188,7 @@ function makeLine(raw){
   const b=btn('—',()=>explainValue(l,k),'number');b.title=output[k]+' · Show calculation'
   l.out[k]=b;tr.insertCell().append(b)
  }
+ addNEC(l)
  return l
 }
 function expandLine(i){
@@ -194,7 +201,7 @@ function expandLine(i){
  expanded=i
  const l=grid[i];if(!l)return
  l.open.textContent='⌄';l.tr.classList.add('selected')
- const tr=$el('tr'),td=tr.insertCell();td.colSpan=12;l.tr.after(tr);l.detail=tr
+ const tr=$el('tr'),td=tr.insertCell();td.colSpan=17;l.tr.after(tr);l.detail=tr
  const detail=$el('div',null,'detail')
  const info=$el('div',null,'row')
  info.append($el('b','Load details · '+(l.raw.tag||'Row '+(i+1))),btn('Remove row',()=>{
@@ -208,6 +215,12 @@ function expandLine(i){
  for(const [k,title] of Object.entries(extra)){
   const lab=$el('label',title);lab.append(inputCell(l,k,title));fields.append(lab)
  }
+ const use=btn('',()=>{
+  const current=suggestedFLC(l.raw)
+  if(!current)return
+  l.cells.flc.value=current;l.cells.flc.oninput()
+ })
+ use.id='useFLC';info.prepend(use)
  detail.append(info,$el('p','Factors use 0 to 1. For motor kW set motor share to 1. Duty of 0 keeps the load off even at peak. Enter verified FLC only for motors.'),fields)
  const legacy=project().comparison?.rows?.[l.raw.id]
  if(legacy){
@@ -232,6 +245,7 @@ function filterRows(){
   if(!hide)count++;else l.pick.checked=false
  }
  allocation()
+ if(grid.every(l=>l.nec))showNEC(gridCheck(grid.map(l=>l.raw),project()))
  $('count').textContent=(count===grid.length?'':count+' of ')+grid.length+' loads'
 }
 function renderRows(){
@@ -242,10 +256,11 @@ function renderRows(){
  const th=$el('th');th.append(all);tr.append(th)
  for(const label of Object.values(mainFields))tr.append($el('th',label==='Motor efficiency'?'Motor eff.':label))
  for(const label of Object.values(output)){const th=$el('th',label);tr.append(th)}
+ for(const title of necTitles)tr.append($el('th',title,'nec'))
  $('titles').replaceChildren(tr)
  for(const raw of p.pending||p.loads.map(x=>sheetInputs(x,p.v)))makeLine(raw)
  if(!grid.length){
-  const cell=$('rows').insertRow().insertCell();cell.colSpan=12;cell.className='empty';cell.textContent='Add your first row or import a load list from Excel.'
+  const cell=$('rows').insertRow().insertCell();cell.colSpan=17;cell.className='empty';cell.textContent='Add your first row or import a load list from Excel.'
  }
  updateFilters();filterRows();validateGrid(false)
  if(data.drafts?.[p.id]&&!hasDraft()){
@@ -261,11 +276,66 @@ function renderRows(){
 function exportCSV(){
  const p=project(),columns={tag:'Tag',description:'Description',kw:'Rating',unit:'Unit',voltage:'Voltage',phase:'Phase',bus:'Supply',service:'Service',type:'Type',pf:'Static PF',mpf:'Motor PF',eff:'Eff. %',split:'Motor %',km:'km %',s:'Summer %',su:'Summer duty',w:'Winter %',wu:'Winter duty',flc:'Motor FLC',duration:'Duration',old:'Old bus',location:'Location',rev:'Rev',group:'Class',notes:'Notes'}
  const keys=['installed','s','sp','w','wp']
- const rows=[[...Object.values(columns),...keys.flatMap(k=>['kW','kvar','kVA','A','Calculated PF'].map(u=>names[k]+' '+u))]]
- for(const item of p.loads){
+ const study=necStudy(p.loads.map(x=>loadRow(x,p.v)))
+ const rows=[[...Object.values(columns),...keys.flatMap(k=>['kW','kvar','kVA','A','Calculated PF'].map(u=>names[k]+' '+u)),...necTitles,'NEC status']]
+ for(const [i,item] of p.loads.entries()){
   const x=loadRow(item,p.v),z=rowPower(x,p.factors)
-  rows.push([...Object.keys(columns).map(k=>x[k]),...keys.flatMap(k=>[...Object.values(z[k]),calculatedPF(z[k])])])
+  rows.push([...Object.keys(columns).map(k=>x[k]),...keys.flatMap(k=>[...Object.values(z[k]),calculatedPF(z[k])]),...necFields(study.values[i]),study.values[i]?.issue||''])
  }
  const out=rows.map(r=>r.map(v=>'"'+(typeof v==='string'&&/^\s*[=+@-]/.test(v)?"'":'')+String(v??"").replaceAll('"','""')+'"').join(',')).join('\r\n')
  const a=$el('a');a.href=URL.createObjectURL(new Blob(['\ufeff',out],{type:'text/csv'}));a.download='load-list.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+
+
+const necTitles=['NEC factor','Current adj.','NEC kW','NEC kvar','NEC A']
+function addNEC(l){
+ l.nec=necTitles.map(name=>{
+  const td=l.tr.insertCell(),b=btn('—',()=>{
+   const n=l.necValue
+   if(!n||n.issue){
+    if(expanded!==l.i)expandLine(l.i)
+    const field=n?.issue==='Enter motor FLC'?'flc':n?.issue==='Set nonmotor duty'?'duration':'bus'
+    l.cells[field]?.focus();return
+   }
+   explain(l.raw.tag+' · NEC calculated load',[
+    n.basis+' · '+(l.raw.bus||'Unassigned')+'. Direct loads only, including standby. Seasonal factors do not apply.',
+    'Connected current '+fmt(n.base)+' A. Current adjustment = basis current ÷ connected current = '+(n.adj==null?'undefined':n.adj.toFixed(4))+'.',
+    fmt(n.current)+' A × '+fmt(n.factor)+' = '+fmt(n.amps)+' A. NEC 430.24 preliminary feeder check.',
+    '√3 × '+l.raw.voltage+' V × current ÷ 1000 = '+fmt(n.kva)+' kVA. Using input PF gives '+primaryPower(n)+'. These are equivalent powers for comparison.',
+    'Verify equipment classification, drive inputs and applicable code before sizing.'
+   ])
+  })
+  td.className='nec';b.title=name+' · Show calculation';td.append(b);return b
+ })
+}
+function necFields(n){
+ return n&&!n.issue?[n.factor,n.adj,n.kw,n.kvar,n.amps]:Array(5).fill(null)
+}
+function showNEC(checked){
+ const box=$('necTotals'),study=necStudy(checked.map(c=>c.error?null:c.x))
+ const draft=checked.some(c=>c.error)
+ box.replaceChildren()
+ for(const [i,l] of grid.entries()){
+  const n=l.necValue=draft?null:study.values[i]
+  necFields(n).forEach((v,j)=>{
+   const b=l.nec[j]
+   b.disabled=!n
+   b.textContent=v!=null?fmt(v):j===2&&n?.issue?n.issue:'—'
+   b.classList.toggle('pending',!!n?.issue)
+   b.title=n?.issue? n.issue+' · Open details':necTitles[j]+' · Show calculation'
+  })
+ }
+ if(draft){box.textContent='NEC totals paused until edits are complete.';return}
+ for(const g of study.groups){
+  if($('busFilter').value&&$('busFilter').value!==(g.bus||'Unassigned'))continue
+  const label=g.bus||'Unassigned',t=g.total
+  const b=btn('',()=>explain(label+' · NEC calculated load',[
+   'NEC 430.24 · Direct loads only, including standby. Search does not change supply totals.',
+   'Add full motor currents, 25% of the largest motor once, 125% of continuous nonmotor current and 100% of other nonmotor current.',
+   'Current is summed directly. Equivalent kVA uses total kW and kvar. Downstream equipment and design allowances are excluded.',
+   ...g.errors,...g.items.map(({r,i})=>r.tag+' · '+(study.values[i].issue||fmt(study.values[i].amps)+' A'))
+  ]))
+  b.append($el('strong',label),$el('span',t?primaryPower(t)+' · '+fmt(t.kva)+' kVA · '+fmt(t.amps)+' A':g.bus?'Pending · '+g.errors[0]:'Assign a supply for totals'))
+  box.append(b)
+ }
 }

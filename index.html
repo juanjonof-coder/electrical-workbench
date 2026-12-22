@@ -1,9 +1,9 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Electrical Workbench</title><link rel=stylesheet href=ui.css>
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Electrical Workbench</title><link rel=stylesheet href=ui.css?v=11>
 <body>
 <aside><div class=brand><svg viewBox="0 0 36 36" width=36><rect width="36" height="36" rx="10" fill="#93ead7"/><path d="M19 5L8 21h9l-1 10 12-17h-9z" fill="#102c3d"/></svg>Electrical<br>Workbench</div>
 <label class=eyebrow for=projects>Project</label><select id=projects></select>
 <nav id=nav></nav>
-<div class=bottom><button id=criteria>⚙　Project settings</button><span>Private workspace　·　1.0</span></div>
+<div class=bottom><button id=criteria>⚙　Project settings</button><span>Local workspace　·　1.1</span></div>
 </aside><main>
 <header class=row><span id=crumb></span><div><span id=storage role=status></span> <button id=undo title="Undo last edit">↶ Undo</button></div></header>
 <div class="row intro"><div><h1 id=heading></h1><p id=byline></p></div><div id=actions><button id=importLoads>↓　Import</button> <button id=export>↑　Export</button> <button id=add class=green>＋ Add row</button></div></div>
@@ -12,7 +12,8 @@
 <section id=loads>
 <div class=panel><div class="row tools"><input id=find type=search placeholder="Search loads…" aria-label="Search loads"><select id=busFilter aria-label="Filter by supply"></select><span id=count></span></div>
 <div id=allocation hidden></div><div class=scroll id=sheet><table><thead id=titles></thead><tbody id=rows></tbody></table></div>
-<div class=help>Amber inputs match defaults. Check PF and efficiency (0.91 = 91%). Use › for seasonal factors. Select a blue result to see the calculation.</div></div>
+<div class=necBar><strong>NEC calculated load · By direct supply</strong><div id=necTotals></div></div>
+<div class=help>Scroll right for NEC factors and results. Use › to verify motor FLC or nonmotor duty. Amber inputs match defaults. Check PF and efficiency (0.91 = 91%). Use › for seasonal factors. Select a blue result to see the calculation.</div></div>
 </section>
 <section id=single hidden></section><section id=overview hidden><div class=panel id=projectOverview></div><div class=panel id=balances></div></section>
 <section id=distribution hidden><div class=panel id=network></div></section>
@@ -63,4 +64,4 @@
 <div id=overlap hidden><label><input type=checkbox id=omit><span id=panelNames></span></label></div><div id=batchSummary role=status></div>
 <div class=scroll><table><thead><tr><th>Tag</th><th>Supply</th><th>Rating</th><th>V</th><th>Ph</th><th>Svc</th><th>Winter</th><th>Summer</th><th>Notes</th></tr></thead><tbody id=batchRows></tbody></table></div>
 <div class=row><span>Append to current project · Undo as one batch</span><button id=commitBatch class=green disabled>Add loads</button></div>
-</dialog><script src=register.js></script><script src=distribution.js></script><script src=workspace.js></script><script src=import.js></script><script src=records.js></script></body></html>
+</dialog><script src=nec.js?v=11></script><script src=register.js?v=11></script><script src=distribution.js></script><script src=workspace.js></script><script src=import.js></script><script src=records.js></script></body></html>
