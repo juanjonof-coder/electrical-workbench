@@ -9,9 +9,15 @@ function ancestors(nodes,start){
  }
  return path
 }
+function localAllowances(p,n){
+ const mode=n.allowanceMode||'auto'
+ if(mode==='off'||(mode==='auto'&&n.parent))return {growth:0,spare:0}
+ const source=mode==='custom'?n:p
+ return {growth:Number(source.growth||0),spare:Number(source.spare||0)}
+}
 function studyNode(p,n){
  const rows=p.loads.filter(x=>ancestors(p.nodes,x.bus).includes(n.tag))
- const a=scenarios(p,rows),base=a.totals[a.peak]
+ const a=scenarios({...p,...localAllowances(p,n)},rows),base=a.totals[a.peak]
  const f=base.kva?a.design/base.kva:0
  const z=power(base.kw*f,base.kvar*f,Number(n.volts),Number(n.phases)||3)
  const limit=Number(n.capacity)||(n.volts&&n.rating?Number(n.volts)*Number(n.rating)*Math.sqrt(Number(n.phases)||3)/1000:0)
@@ -41,4 +47,5 @@ function rankSupplies(p,loads){
   return [{tag:n.tag,local,verified:!!verified,margin,spare:chain[0].spare}]
  }).sort((a,b)=>b.verified-a.verified||b.local-a.local||b.margin-a.margin)
 }
-if(typeof module!=='undefined')module.exports={ancestors,studyNode,rankSupplies}
+if(typeof module!=='undefined')module.exports={localAllowances,ancestors,studyNode,rankSupplies}
+

@@ -256,3 +256,18 @@ nav .active svg{color:#ff525c}
  .study td,.study th,.study small{white-space:normal;font-size:8px;padding:3px;overflow-wrap:anywhere}
  .study td:first-child,.study th:first-child{position:static}
 }
+#network .sheetTabs{display:flex;gap:18px;border-bottom:1px solid var(--line);margin:14px 0 20px}
+#network .sheetTabs button{border:none;border-radius:0;border-bottom:3px solid transparent;background:white;color:#666;padding:10px 3px}
+#network .sheetTabs button[aria-pressed=true]{color:#191a1c;border-color:#e82127}
+#network .study .sheetLink{display:inline-block;margin-right:4px}
+#network .allowances select{width:100%}
+#network .allowances label[hidden]{display:none}
+#network .feeders{max-height:52vh;margin:12px 0 18px}
+.feeders :is(th,td){text-align:right;padding:11px 12px;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:13px}
+.feeders :is(th,td):first-child{position:sticky;left:0;text-align:left;background:white;max-width:180px;white-space:normal;overflow-wrap:anywhere}
+.feeders thead th,.feeders thead th:first-child{background:#27282b;color:white;position:sticky;top:0;z-index:2}
+.feeders thead th:first-child{z-index:3}
+.feeders small{display:block;font-size:11px;color:#595b61;margin-top:3px}
+.feeders tfoot td,.feeders tfoot td:first-child{background:#f3f4f5;font-weight:600}
+.feeders .textBtn{white-space:normal;text-align:left}
+@media(max-width:600px){.feeders :is(td,th):first-child{max-width:117px;min-width:96px}.feeders .textBtn{overflow-wrap:anywhere}}

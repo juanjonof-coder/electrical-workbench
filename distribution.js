@@ -46,9 +46,9 @@ function studyTable(p,print=false){
   const cell=r.insertCell()
   cell.style.paddingLeft=10+Math.min(depth,4)*12+'px'
   const tag=(depth?'↳  ':'')+n.tag
-  const open=()=>{activeSupply=n.id;drawNetwork(p)}
+  const open=()=>{activeSupply=n.id;distributionView=a.partial;drawNetwork(p)}
   cell.append(print?$el('b',tag):btn(tag,open,'textBtn'),$el('small',[n.kind,n.area].filter(Boolean).join(' · ')))
-  if(!print)cell.append(btn('Open sheet',open,'sheetLink'))
+  if(!print)for(const [title,mode] of [['Equipment',false],['Distribution',true]])cell.append(btn(title,()=>{activeSupply=n.id;distributionView=mode;drawNetwork(p)},'sheetLink'))
   function pair(top,bottom){
    const td=r.insertCell()
    td.append($el('b',top),$el('small',bottom))
@@ -64,7 +64,8 @@ function studyTable(p,print=false){
   demandCell(peak&&a.results[2])
   demandCell(peak)
   const u=n.capacity&&peak?utilization(peak.kva,n.capacity):peak?.busUse
-  if(u){
+  if(n.splitBus)pair('Split bus','See distribution')
+  else if(u){
    const td=pair(num(u.used)+'%',num(Math.abs(u.free))+(u.free<0?'% over':'% spare'))
    td.append($el('small',n.capacity?n.capacity+' kVA':n.busAmps+' A bus'))
    const bar=$el('div',null,'meter'),fill=$el('div')
@@ -72,8 +73,14 @@ function studyTable(p,print=false){
    if(u.remaining<0)td.classList.add('overLimit')
   }else pair('—',!peak?'No loads':n.busAmps?'Check current':'No bus or kVA rating')
   const end=demandCell(adjusted)
+  const local=localAllowances(p,n)
+  if(adjusted)end.append($el('small',local.growth||local.spare?local.growth+'% growth · '+local.spare+'% spare':'No allowances'))
   const alerts=new Set(s.warnings)
-  for(const [label,rating] of [['Bus',n.busAmps],['Trip',a.trip],['Limit',a.trip?null:n.rating]]){
+  if(n.splitBus)for(const group of feederGroups(p,n,a)){
+   if(group.side==='Pending')alerts.add('Assign bus sections')
+   else if(group.peak>group.rating&&group.rating)alerts.add(group.side+' bus overloaded')
+  }
+  for(const [label,rating] of [['Bus',n.splitBus?null:n.busAmps],['Trip',a.trip],['Limit',a.trip?null:n.rating]]){
    const u=utilization(adjusted?.amps,rating)
    if(u&&u.remaining<0)alerts.add(label+' over by '+num(-u.remaining)+' A')
   }
@@ -96,7 +103,7 @@ function drawNetwork(p){
  if(open||!p.nodes.length)box.append(btn(open?open+' unassigned loads →':'Open load list →',()=>{
   $('find').value='';updateFiltersForNetwork(open);location.hash='loads'
  },'textBtn'))
- box.append($el('p','Upstream totals combine loads within each season. Design demand and warnings include project growth ('+(+p.growth||0)+'%) and spare ('+(+p.spare||0)+'%) once.'))
+ box.append($el('p','Distribution sheets combine downstream loads by season. By default, only equipment without a primary supply uses project allowances.'))
  const d=$el('details'),content=$el('div')
  d.append($el('summary','Reference links & alternate paths ('+p.links.length+')'),content)
  d.ontoggle=()=>{if(d.open)references(p,content)}
