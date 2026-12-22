@@ -15,7 +15,7 @@ function rowPower(r,factors=serviceDefaults){
  if(fraction>0&&!['HP','kW'].includes(r.unit))throw Error('For a motor, use HP or shaft kW. Electrical ratings in A, kVA and kvar currently require 0% motor share.')
  if(r.unit==='kvar'&&r.pf>=1)throw Error('A nonzero reactive rating requires a lagging static PF below 1.')
  const tan=pf=>Math.sqrt(1/(pf*pf)-1)
- const ratedShaft=r.kw*(r.unit==='HP'?.74569987:1)*fraction
+ const ratedShaft=r.kw*(r.unit==='HP'?(factors._workbook ? .746 : .74569987):1)*fraction
  const shaft=ratedShaft*r.km/100
  const motor=shaft/(r.eff/100)
  const stat=r.kw*(1-fraction)*({'kW':1,'HP':0,'kVA':r.pf,'A':Math.sqrt(r.phase)*r.voltage*r.pf/1000,'kvar':1/tan(r.pf)})[r.unit]
@@ -77,3 +77,4 @@ function scenarios(p,rows=p.loads){
 if(typeof module!=='undefined')Object.assign(module.exports,{feederCheck,scenarios})
 function calculatedPF(z){return z.kva?z.kw/z.kva:null}
 if(typeof module!=='undefined')module.exports.calculatedPF=calculatedPF
+

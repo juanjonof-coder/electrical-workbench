@@ -45,7 +45,8 @@ function studyTable(p,print=false){
   const cell=r.insertCell()
   cell.style.paddingLeft=10+depth*20+'px'
   const tag=(depth?'↳  ':'')+n.tag
-  cell.append(print?$el('b',tag):btn(tag,()=>editNode(n),'textBtn'),$el('small',[n.kind,n.volts?n.volts+' V':'',n.area].filter(Boolean).join(' · ')))
+  cell.append(print?$el('b',tag):btn(tag,()=>{activeSupply=n.id;drawNetwork(p)},'textBtn'),$el('small',[n.kind,n.volts?n.volts+' V':'',n.area].filter(Boolean).join(' · ')))
+  if(!print)cell.append(btn('Open sheet',()=>{activeSupply=n.id;drawNetwork(p)},'sheetLink'))
   for(const v of [s.rows.length,fmt(s.a.totals.s.kva),fmt(s.a.totals.w.kva),fmt(z.kw),fmt(z.kvar),fmt(z.kva),pfText(z),z.amps==null?'—':fmt(z.amps)])r.insertCell().textContent=v
   const meter=r.insertCell(),end=r.insertCell()
   if(s.limit){
@@ -61,11 +62,12 @@ function studyTable(p,print=false){
  wrap.append(table);return wrap
 }
 function drawNetwork(p){
+ if(schedulePanel(p,$('network')))return
  const box=$('network'),header=$el('div',null,'row')
  header.append($el('h2','Equipment loading'),btn('＋ Add equipment',()=>editNode(),'green'))
  box.replaceChildren(header)
  const open=p.loads.filter(x=>!x.bus).length
- box.append($el('p','Select a tag to edit its supply or rating. Each level includes downstream loads.'))
+ box.append($el('p','Open a sheet to assign devices by tag or edit equipment. This overview includes downstream loads and shows seasonal demand only.'))
  if(p.nodes.length)box.append(studyTable(p))
  if(open||!p.nodes.length)box.append(btn(open?open+' unassigned loads →':'Open load list →',()=>{
   $('find').value='';updateFiltersForNetwork(open);location.hash='loads'

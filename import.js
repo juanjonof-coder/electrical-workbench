@@ -93,17 +93,41 @@ if(typeof module!=='undefined')module.exports={readTable,reviewLoads}
 else {
  const dialog=$('batch'),input=$('sourceRows'),summary=$('batchSummary'),apply=$('commitBatch')
  let batch=[],phases=new Map()
+ let equipment=null
+ $('csvFile').onchange=async e=>{
+  const f=e.target.files[0]
+  if(!f)return
+  try{input.value=await f.text();input.oninput()}catch{summary.textContent='Unable to open the file.'}
+ }
+ $('asNew').onchange=previewBatch
  function previewBatch(){
   const p=project(),list=$('batchRows')
   $('overlap').hidden=true;apply.disabled=true;list.replaceChildren();summary.replaceChildren();batch=[]
+  equipment=null;$('asNewLabel').hidden=true;$('clearLabel').hidden=false
   if(!input.value.trim())return
   try{
-   const {loads,issues,flags,skipped,overlaps}=reviewLoads(input.value,p,$('clearBus').checked,$('omit').checked)
+   const [header,first]=readTable(input.value)
+   const meta=k=>first?.[header.indexOf(k)]||''
+   const special=meta('Sheet basis')==='workbook'&&!!meta('Supply')
+   $('asNewLabel').hidden=!special
+   const separate=special&&$('asNew').checked
+   $('clearLabel').hidden=separate
+   const target=separate?{loads:[],nodes:[],factors:{...serviceDefaults,_workbook:true}}:p
+   const {loads,issues,flags,skipped,overlaps}=reviewLoads(input.value,target,!separate&&$('clearBus').checked,$('omit').checked)
+   if(separate){
+    const positive=k=>{const v=Number(meta(k));if(!Number.isFinite(v)||v<=0)throw Error('Check '+k);return v}
+    const growth=Number(meta('Growth %')),spare=Number(meta('Spare %'))
+    if(![growth,spare].every(x=>Number.isFinite(x)&&x>=0&&x<=1000))throw Error('Check project allowances.')
+    if(loads.some(x=>x.bus!==meta('Supply')))throw Error('Use one supply per equipment study.')
+    const n={tag:meta('Supply'),kind:meta('Equipment'),area:meta('Area'),notes:meta('Equipment notes'),volts:positive('Voltage'),rating:positive('Trip A'),frame:positive('Frame A'),busAmps:positive('Bus A'),phases:3}
+    equipment={name:n.tag,v:n.volts,factors:target.factors,growth,spare,loads,nodes:[n],links:[]}
+    summary.append($el('b',n.tag+' · Workbook comparison · '+growth+'% growth · '+spare+'% spare'))
+   }
    $('overlap').hidden=!overlaps.length
    $('panelNames').textContent='Exclude these supply totals and keep their individual loads · '+overlaps.join(', ')
    for(const x of loads)if(phases.has(x.tag))x.phase=phases.get(x.tag)
    batch=loads
-   const total=k=>fmt(demand(loads,k,null,null,p.factors).kva)
+   const total=k=>fmt(demand(loads,k,null,null,target.factors).kva)
    summary.append($el('b',loads.length+' ready · '+loads.filter(x=>!x.bus).length+' unassigned · '+skipped+' headings or notes skipped'))
    if(loads.length)summary.append($el('div','Batch only · Winter '+total('w')+' kVA / Summer '+total('s')+' kVA'))
    if(issues.length)summary.append($el('div',issues.length+' errors · Correct the source before adding any rows.','bad'))
@@ -119,16 +143,24 @@ else {
     for(const v of [x.service,x.w+'%',x.s+'%',x.notes])r.insertCell().textContent=v
    }
    apply.disabled=!!issues.length||!loads.length
-   apply.textContent='Add '+loads.length+(loads.length===1?' load':' loads')
+   apply.textContent=separate?'Create separate study':'Add '+loads.length+(loads.length===1?' load':' loads')
   }catch(e){summary.append($el('div',e.message,'bad'))}
  }
- $('importLoads').onclick=()=>{phases.clear();$('omit').checked=false;input.value='';$('clearBus').checked=false;apply.textContent='Add loads';previewBatch();dialog.showModal();input.focus()}
+ $('importLoads').onclick=()=>{$('csvFile').value='';$('asNew').checked=true;phases.clear();$('omit').checked=false;input.value='';$('clearBus').checked=false;apply.textContent='Add loads';previewBatch();dialog.showModal();input.focus()}
  $('closeBatch').onclick=()=>dialog.close()
  input.oninput=()=>{phases.clear();$('omit').checked=false;previewBatch()}
  $('omit').onchange=$('clearBus').onchange=previewBatch
  apply.onclick=()=>{
   if(apply.disabled)return
   $('busFilter').value=''
+  if(equipment){
+   const base=equipment.name
+   let suffix=1
+   while(data.items.some(x=>x.name.toLowerCase()===equipment.name.toLowerCase()))equipment.name=base+' ('+(++suffix)+')'
+   identify(equipment);activeSupply=equipment.nodes[0].id
+   change(()=>{data.idx=data.items.push(equipment)-1})
+   dialog.close();location.hash='distribution';return
+  }
   change(()=>{project().loads.push(...batch)})
   dialog.close();location.hash='loads'
  }

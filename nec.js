@@ -3,11 +3,11 @@ const induction460=new Map([[.5,1.1],[.75,1.6],[1,2.1],[1.5,3],[2,3.4],[3,4.8],[
 function suggestedFLC(r){
  if(r.unit==='HP' && +r.phase===3 && [460,480].includes(+r.voltage) && String(r.type).toUpperCase()==='MOTOR')return induction460.get(+r.kw)
 }
-function necStudy(rows){
+function necStudy(rows,factors){
  const groups=new Map(),values=[]
  for(const [i,r] of rows.entries()){
   if(!r)continue
-  const bus=r.bus||'',base=rowPower(r).installed,motor=r.split===100
+  const bus=r.bus||'',base=rowPower(r,factors).installed,motor=r.split===100
   const table=motor?suggestedFLC(r):null
   const current=motor?(r.flc||table||base.amps):base.amps
   const source=motor&&r.flc?'Entered FLC':table?'Table 430.250 · 460 V induction assumption':'Connected load'
@@ -26,7 +26,7 @@ function necStudy(rows){
    const factor=r.necFactor??auto
    const adj=base.amps?current/base.amps:1
    const scale=adj*factor
-   const v=values[i]={auto,factor,adj,current,base:base.amps,amps:current==null?null:current*factor,
+   const v=values[i]={auto,factor,adj:factors?._workbook&&motor&&r.phase===3?adj*1.732/Math.sqrt(3):adj,current,base:base.amps,amps:current==null?null:current*factor,
     kw:base.kw*scale,kvar:base.kvar*scale,kva:base.kva*scale,
     basis:(r.necFactor!=null?'Manual factor':motor?(auto>1?'Largest automatic motor':'Motor'):r.duration?'Nonmotor duty':'Service '+r.service+' assumption')+' · '+source}
    kw+=v.kw;kvar+=v.kvar;amps+=v.amps??0

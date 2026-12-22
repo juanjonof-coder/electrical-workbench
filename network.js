@@ -33,7 +33,7 @@ function editNode(node,assign=[]){
  for(const n of p.nodes)if(!node||!ancestors(p.nodes,n.tag).includes(node.tag))parent.add(new Option(n.tag,n.tag))
  form.elements.phases.value=node?.phases||'3'
  form.querySelector('.green').textContent=assign.length?'Create and assign '+assign.length:'Save equipment'
- for(const k of ['tag','kind','notes','parent','volts','rating','area','inlet','capacity','service'])form.elements[k].value=node?.[k]||''
+ for(const k of ['tag','kind','notes','parent','volts','rating','area','inlet','capacity','service','busAmps','frame'])form.elements[k].value=node?.[k]||''
  $('deleteNode').hidden=!node
  $('deleteNode').onclick=()=>{
   if(!confirm('Remove this item and its connections? Assigned loads will return to Unassigned.'))return
@@ -114,3 +114,4 @@ function references(p,box){
  }
  box.append($el('p','An unlabeled connection from equipment to an unassigned load sets its primary supply. Other links document topology only. Select a neighbor to follow a path. No power flow or switching validation.'))
 }
+

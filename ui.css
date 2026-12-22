@@ -174,3 +174,21 @@ dialog p,dialog label,dialog form>button{margin-top:12px}#fields{grid-template-c
  #sheet th:nth-child(n+10):not(.nec){min-width:174px}
  #sheet .number small{font-size:10.5px}
 }
+#network .sheetLink{display:block;font-size:12px;padding:3px 8px;margin-top:6px;color:#075b52;border-color:#bcded7;background:#ecf8f4}
+#network select{max-width:min(100%,360px)}
+#network>.row+h2{margin:18px 0 4px;overflow-wrap:anywhere}
+#network .tagEntry{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:18px 0 10px}
+.tagEntry input{flex:1 1 245px;max-width:420px}
+.scheduleRows{max-height:42vh;border:1px solid #dae4ed;border-radius:8px}
+.scheduleRows td,.caseTable td,.scheduleRows th,.caseTable th{text-align:right}
+.scheduleRows small{display:block;color:#637689}
+.scheduleRows td:first-child,.caseTable td:first-child,.scheduleRows th:first-child,.caseTable th:first-child{position:sticky;left:0;text-align:left;background:#f4f8fb}
+.scheduleRows td:nth-child(2){max-width:215px;white-space:normal;min-width:145px;text-align:left}
+.scheduleRows td:nth-child(n+15){background:#f2fbf8}
+#network h3{margin:20px 0 8px}
+.caseTable .governing td{background:#def4ec;color:#075a4d;font-weight:650}
+.caseTable tbody tr:last-child td{border-top:1px solid #bccfdc;font-weight:600}
+#network .bad{color:#a03c28}
+#component select{max-width:100%}
+#batch #csvFile{max-width:100%}
+#batch #asNewLabel{color:#075b52}

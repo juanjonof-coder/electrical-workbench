@@ -30,7 +30,7 @@ function explainValue(line,key){
  const label=output[key],motor=Number(r.split)>0
  const info=[label+' · '+fmt(t.kw)+' kW · '+fmt(t.kvar)+' kvar · '+fmt(t.kva)+' kVA']
  info.push('Rating '+r.kw+' '+r.unit+' at '+(r.voltage||'unknown')+' V. Motor share '+r.split+'.')
- if(motor)info.push('Motor input = '+r.kw+(r.unit==='HP'?' × 0.74569987':'')+' × '+r.split+' × '+(key==='installed'?1:r.km)+' ÷ '+r.eff+' kW. Motor PF '+r.mpf+'.')
+ if(motor)info.push('Motor input = '+r.kw+(r.unit==='HP'?' × '+(project().factors._workbook?'0.746':'0.74569987'):'')+' × '+r.split+' × '+(key==='installed'?1:r.km)+' ÷ '+r.eff+' kW. Motor PF '+r.mpf+'.')
  if(r.split<1)info.push('Static electrical input '+fmt(z.stat)+' kW at PF '+r.pf+'. '+({A:'kVA = A × V × √phases ÷ 1000. kW = kVA × PF.',kVA:'kW = kVA × PF.',kvar:'kW = kvar ÷ tan(acos(PF)).',kW:'Static kW is already electrical input.'}[r.unit]||''))
  if(key!=='installed'){
   const season=key[0],duty=Number(r[season+'u']??1),peak=key.endsWith('p')
@@ -344,7 +344,7 @@ function renderRows(){
 function exportCSV(){
  const p=project(),columns={tag:'Tag',description:'Description',kw:'Rating',unit:'Unit',voltage:'Voltage',phase:'Phase',bus:'Supply',service:'Service',type:'Type',pf:'Static PF',mpf:'Motor PF',eff:'Eff. %',split:'Motor %',km:'km %',s:'Summer %',su:'Summer duty',w:'Winter %',wu:'Winter duty',flc:'Motor FLC',duration:'Duration',old:'Old bus',location:'Location',rev:'Rev',group:'Class',notes:'Notes'}
  const keys=['installed','s','sp','w','wp']
- const study=necStudy(p.loads.map(x=>loadRow(x,p.v)))
+ const study=necStudy(p.loads.map(x=>loadRow(x,p.v)),p.factors)
  const rows=[[...Object.values(columns),...keys.flatMap(k=>['kW','kvar','kVA','A','Calculated PF'].map(u=>names[k]+' '+u)),...necTitles,'NEC mode','Current basis']]
  for(const [i,item] of p.loads.entries()){
   const x=loadRow(item,p.v),z=rowPower(x,p.factors)
@@ -382,7 +382,7 @@ function addNEC(l){
    if(!n)return
    explain(l.raw.tag+' · NEC load estimate',[
     n.basis+'. Seasonal multipliers are excluded.',
-    n.base==null?'Voltage unavailable. Power uses connected load.':fmt(n.base)+' A connected × '+n.adj.toFixed(4)+' adjustment × '+String(n.factor)+' factor = '+fmt(n.amps)+' A.',
+    n.base==null?'Voltage unavailable. Power uses connected load.':fmt(n.current)+' A basis × '+String(n.factor)+' factor = '+fmt(n.amps)+' A.',
     'Connected kW and kvar × current adjustment × factor = '+primaryPower(n)+'.',
     'Estimates use entered motor FLC first, then a matching induction table value, otherwise connected current. Verify before sizing.'
    ])
@@ -394,7 +394,7 @@ function necFields(n){
  return n?[n.factor,n.adj,n.kw,n.kvar,n.amps]:Array(5).fill(null)
 }
 function showNEC(checked){
- const box=$('necTotals'),study=necStudy(checked.map(c=>c.error?null:c.x))
+ const box=$('necTotals'),study=necStudy(checked.map(c=>c.error?null:c.x),project().factors)
  box.replaceChildren()
  for(const [i,l] of grid.entries()){
   const n=l.necValue=study.values[i]

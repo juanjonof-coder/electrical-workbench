@@ -55,11 +55,13 @@ function edit(kind,i){
   el.required=key==='name'||key in serviceDefaults
   label.append(el);$('fields').append(label)
  }
+ $('form').elements.sheetBasis.value=!fresh&&p.factors._workbook?'workbook':''
  $('form').onsubmit=e=>{
   e.preventDefault()
   const obj={factors:{}}
   for(const [k,v] of new FormData(e.target)){
-   if(k in serviceDefaults)obj.factors[k]=Number(v)
+   if(k==='sheetBasis'){if(v==='workbook')obj.factors._workbook=true}
+   else if(k in serviceDefaults)obj.factors[k]=Number(v)
    else obj[k]=['name','brief'].includes(k)?v.trim():v===''?null:Number(v)
   }
   if(!obj.name||data.items.some(x=>(fresh||x!==p)&&x.name.toLowerCase()===obj.name.toLowerCase()))return alert('Use a unique project name.')
@@ -119,7 +121,7 @@ function buildResults(box,report=false){
  const first=panel(report?p.name+' · Load report':'Project demand')
  first.append(tableFor(['Case','kW','kvar','kVA','PF'],Object.entries(a.totals).map(([k,z])=>[names[k],fmt(z.kw),fmt(z.kvar),fmt(z.kva),pfText(z)])))
  text.forEach(t=>first.append($el('p',t)))
- first.append($el('p','Service multipliers · '+Object.entries(p.factors).map(([k,v])=>k+' × '+v).join('   /   ')))
+ first.append($el('p','Service multipliers · '+Object.entries(p.factors).filter(([k])=>k in serviceDefaults).map(([k,v])=>k+' × '+v).join('   /   ')))
  if(p.kva)first.append($el('p','Capacity '+fmt(p.kva)+' kVA · Nameplate spare '+fmt(p.kva-a.design)+' kVA'+(p.limit?' · Design margin '+fmt(p.kva*p.limit/100-a.design)+' kVA':'')))
  const groups=new Map()
  for(const r of p.loads){const tag=r.bus||'Unassigned';if(!groups.has(tag))groups.set(tag,[]);groups.get(tag).push(loadRow(r,p.v))}
