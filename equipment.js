@@ -83,7 +83,7 @@ function schedulePanel(p,box){
  if(n.notes)box.append($el('p',n.notes))
 
  }
- if(n.parent){
+ if(distributionView&&n.parent){
   const parent=p.nodes.find(c=>c.tag===n.parent)
   if(parent)box.append(btn('↑ '+parent.tag,()=>openRecord(parent,distributionView),'textBtn'))
  }
@@ -180,11 +180,17 @@ function schedulePanel(p,box){
 
 
 function equipmentHeader(p,box,n){
+ $('crumb').textContent='Equipment / '+n.tag
+ $('byline').textContent=n.tag
  const row=$el('div',null,'row'),label=$el('label','Direct feeders from '),picker=$el('select')
  picker.setAttribute('aria-label','Direct feeders from')
  for(const item of p.nodes)picker.add(new Option(item.tag,item.id,false,item===n))
  picker.onchange=()=>openRecord(p.nodes.find(item=>item.id===picker.value),false)
  label.append(picker)
  row.append(label,btn('Equipment settings',()=>editNode(n),'textBtn'))
+ row.style.justifyContent='flex-start'
+ label.style.cssText='display:flex;align-items:center;gap:10px;flex-wrap:wrap'
+ const upstream=p.nodes.find(item=>item.tag===n.parent)
+ if(upstream)row.append(btn('Supplied by '+upstream.tag,()=>openRecord(upstream,false),'textBtn'))
  box.replaceChildren($el('h2','Equipment schedules'),row)
 }
