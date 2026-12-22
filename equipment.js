@@ -175,13 +175,54 @@ function equipmentHeader(p,box,n){
  bar.append(label,actions)
  box.replaceChildren(bar)
  const upstream=p.nodes.find(item=>item.tag===n.parent)
+ const supply=$el('div',null,'supplyLine')
  if(upstream){
-  const supply=$el('div',null,'supplyLine')
   supply.append($el('span','Supplied by'),btn(upstream.tag,()=>openRecord(upstream,false)))
   const bus=upstream.buses?.find(b=>b.id===upstream.sections?.[n.id])
   if(bus)supply.append($el('span',bus.name,'busName'))
-  box.append(supply)
+ }else supply.append($el('span','No upstream supply assigned'))
+ supply.append(btn(upstream?'Manage supply':'＋ Add supply',()=>supplyMenu(p,n,upstream),'supplyAction'))
+ box.append(supply)
+}
+function supplyMenu(p,n,old){
+ const dlg=$el('dialog',null,'loadMenu'),top=$el('div',null,'row')
+ const close=btn('×',()=>dlg.close());close.setAttribute('aria-label','Close')
+ top.append($el('h2','Upstream supply'),close)
+ dlg.append(top,$el('p','Feeds '+n.tag))
+ const create=btn('',()=>{dlg.close();editNode(null,[],true,null,null,n)},'loadOption')
+ create.append($el('strong','Create upstream equipment'),$el('span',old?'Insert equipment between '+old.tag+' and '+n.tag+'.':'Connect a new switchboard, transformer, utility or other source.'))
+ dlg.append(create)
+ const candidates=p.nodes.filter(x=>!ancestors(p.nodes,x.tag).includes(n.tag))
+ if(candidates.length){
+  const form=$el('form'),label=$el('label','Existing supply'),pick=$el('select'),bus=$el('select'),section=$el('label','Bus section'),msg=$el('small',null,'bad')
+  pick.required=true;pick.add(new Option('Choose equipment…',''))
+  for(const x of candidates)pick.add(new Option(x.tag,x.id,false,x===old))
+  const source=()=>candidates.find(x=>x.id===pick.value)
+  function refresh(){
+   const x=source(),buses=x?.buses||[]
+   bus.replaceChildren();section.hidden=!buses.length;bus.required=!!buses.length
+   if(buses.length>1)bus.add(new Option('Choose bus…',''))
+   for(const b of buses)bus.add(new Option(b.name,b.id,false,b.id===x.sections?.[n.id]))
+   msg.textContent=''
+  }
+  pick.onchange=refresh;refresh()
+  label.append(pick);section.append(bus)
+  label.style.gridColumn=msg.style.gridColumn='1/-1'
+  form.append(label,section,$el('button','Connect'),msg)
+  form.onsubmit=e=>{
+   e.preventDefault()
+   const x=source()
+   if(!x||ancestors(p.nodes,x.tag).includes(n.tag))return
+   const input=n.inlet||(/transformer|xfmr/i.test(n.kind)?null:n.volts)
+   if(input&&x.volts&&+input!==+x.volts){msg.textContent='Voltage mismatch. '+n.tag+' needs '+input+' V and '+x.tag+' supplies '+x.volts+' V.';return}
+   if(old&&old!==x&&!confirm('Move '+n.tag+' from '+old.tag+' to '+x.tag+'?'))return
+   dlg.close()
+   change(()=>{makeParent(x);placeChild(p,x,n,bus.value||x.buses[0].id);activeSupply='';activeParent=x.id})
+  }
+  dlg.append(form)
  }
+ dlg.onclose=()=>dlg.remove()
+ document.body.append(dlg);dlg.showModal()
 }
 function loadMenu(p,n){
  const dlg=$el('dialog',null,'loadMenu'),top=$el('div',null,'row')

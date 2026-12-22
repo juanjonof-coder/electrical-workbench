@@ -34,12 +34,12 @@ let focusTag=''
 function btn(text,fn,cls=''){
  const b=$el('button',text,cls);b.type='button';b.onclick=fn;return b
 }
-function editNode(node,assign=[],asParent=false,busId=null,gear=null){
+function editNode(node,assign=[],asParent=false,busId=null,gear=null,child=null){
  const p=project(),dlg=$('component'),form=$('componentForm')
  $('nodeTitle').textContent=node?'Equipment details':asParent?'Add parent equipment':'Add equipment'
  const parent=form.elements.parent
  parent.replaceChildren(new Option('Design boundary',''))
- for(const n of p.nodes)if((!node||!ancestors(p.nodes,n.tag).includes(node.tag)))parent.add(new Option(n.tag,n.tag))
+ for(const n of p.nodes)if(!(node||child)||!ancestors(p.nodes,n.tag).includes((node||child).tag))parent.add(new Option(n.tag,n.tag))
  form.elements.phases.value=node?.phases||'3'
  form.querySelector('.green').textContent=assign.length?'Create and assign '+assign.length:'Save equipment'
  for(const k of ['tag','kind','notes','parent','volts','rating','area','inlet','capacity','service','busAmps','frame'])form.elements[k].value=node?.[k]||''
@@ -50,7 +50,14 @@ function editNode(node,assign=[],asParent=false,busId=null,gear=null){
  }
  form.querySelector('.mccChoice')?.remove()
  parent.disabled=false
- form.elements.kind.required=!!gear
+ form.elements.kind.required=!!gear||!!child
+ if(child){
+  $('nodeTitle').textContent='New supply for '+child.tag
+  form.elements.volts.value=child.inlet||(/transformer|xfmr/i.test(child.kind)?'':child.volts||'')
+  form.elements.phases.value=child.phases||3
+  parent.value=child.parent||''
+  form.querySelector('.green').textContent='Create and connect'
+ }
  if(gear){
   $('nodeTitle').textContent='Connect equipment to '+gear.tag
   parent.value=gear.tag
@@ -93,7 +100,7 @@ function editNode(node,assign=[],asParent=false,busId=null,gear=null){
   section.required=!!buses.length
   if(buses.length>1)section.add(new Option('Choose bus…',''))
   for(const b of buses)section.add(new Option(b.name,b.id))
-  const previous=source?.sections?.[node?.id]||busId
+  const previous=source?.sections?.[(node||child)?.id]||busId
   if(buses.some(b=>b.id===previous))section.value=previous
  }
  parent.onchange=refreshSections
@@ -126,6 +133,15 @@ function editNode(node,assign=[],asParent=false,busId=null,gear=null){
    }
    x.parent=gear.tag
   }
+  if(child){
+   if(!x.kind)return alert('Enter an equipment type.')
+   if(x.parent&&ancestors(p.nodes,x.parent).includes(child.tag))return alert('That connection would create a supply loop.')
+   const need=child.inlet||(/transformer|xfmr/i.test(child.kind)?null:child.volts)
+   const input=x.inlet||(/transformer|xfmr/i.test(x.kind)?null:x.volts)
+   const source=p.nodes.find(y=>y.tag===x.parent)
+   if(x.volts&&need&&+x.volts!==+need)return alert('Check output voltage. '+child.tag+' requires '+need+' V at its input.')
+   if(input&&source?.volts&&+input!==+source.volts)return alert('Check input voltage. '+source.tag+' supplies '+source.volts+' V.')
+  }
   if(gear&&!x.kind)return alert('Choose or enter an equipment type.')
   if(!x.tag||x.tag.toLowerCase()==='unassigned'||[...p.nodes,...p.loads].some(y=>y!==node&&y.tag.toLowerCase()===x.tag.toLowerCase()))return alert('Choose a unique equipment tag.')
   if(x.rating&&x.capacity)return alert('Enter either kVA or A so the limiting rating is clear.')
@@ -147,6 +163,10 @@ function editNode(node,assign=[],asParent=false,busId=null,gear=null){
    if(source){
     makeParent(source)
     source.sections[(node||x).id]=section.value||source.buses[0].id
+   }
+   if(child){
+    placeChild(p,x,child,x.buses[0].id)
+    activeSupply='';activeParent=x.id
    }
    for(const row of assign)row.bus=x.tag
   })
