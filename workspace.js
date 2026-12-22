@@ -158,7 +158,7 @@ function render(){
  const p=project()
  page=Object.hasOwn(sections,location.hash.slice(1))?location.hash.slice(1):'loads'
  $('projects').replaceChildren(...data.items.map((x,i)=>new Option(x.name,i,false,i===data.idx)),new Option('＋ New project','new'))
- $('crumb').textContent=p.name+'    /    '+sections[page]
+ $('crumb').textContent=(page==='loads'?'Project':p.name)+'    /    '+sections[page]
  $('heading').textContent=sections[page]
  $('byline').textContent=p.demoVersion===24?'Archived synthetic example':page==='loads'?'Select one or more devices to assign an upstream supply.':p.name
  for(const a of $('nav').children)a.classList.toggle('active',a.hash===location.hash)
