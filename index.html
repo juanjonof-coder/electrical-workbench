@@ -1,10 +1,32 @@
 <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Electrical Workbench</title><link rel=stylesheet href=ui.css?v=31>
 <link rel=stylesheet href=schedules.css?v=31><link rel=stylesheet href=mcc.css?v=30><style>
-#equipmentActions{display:flex;gap:8px;align-items:center;margin-left:auto;flex-wrap:wrap}
-#equipmentActions button{display:inline-flex;align-items:center;justify-content:center;border:1px solid #cdd0d4;background:#fff;color:#34373c;padding:0 12px;height:32px;min-height:32px;font-size:13px;font-weight:600;line-height:1;border-radius:5px;white-space:nowrap;box-shadow:0 1px 2px #17223409}
-#equipmentActions button:hover,#equipmentActions button:focus-visible{color:#a11225;border-color:#b33a49;background:#fff7f8}
-#equipmentActions button::first-letter{color:#ae1529}
-@media print{#equipmentActions{display:none}}
+.intro[hidden]{display:none}
+#equipment #network{margin-top:20px;padding:0 22px 18px}
+.scheduleBar,.scheduleActions,.scheduleBar label,.supplyLine{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.scheduleBar{justify-content:space-between;padding:15px 0;border-bottom:1px solid #e4e6ea}
+.scheduleBar label,.supplyLine{font-size:13px;color:#566170;font-weight:500}
+.scheduleBar select,.scheduleBar button,.loadMenu button:not(.loadOption){font-size:13px;font-weight:600;line-height:1.2;border-radius:6px;padding:0 12px;height:34px;color:#293340;background:white;border:1px solid #d3d8df;white-space:nowrap}
+.scheduleBar select{min-width:205px;max-width:100%;padding-right:6px}
+.scheduleBar button.connectLoad,.loadMenu form button{background:#263649;color:white;border-color:#263649}
+.scheduleBar button:hover,.loadMenu button:hover{border-color:#7587a0;background:#eff3f7;color:#1c3049}
+.supplyLine{margin-top:12px;gap:8px}
+.supplyLine button{padding:0;border:none;background:none;color:#334e69;font-weight:650;font-size:13px}
+.supplyLine button:hover{text-decoration:underline}
+.busName{border-left:1px solid #cfd5de;padding-left:10px;font-size:12px}
+#equipment .gearBook{margin:14px 0 0}
+#equipment .gearBook h2{font-size:18px;line-height:1.4;margin:0 0 10px}
+#equipment .mccInfo{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:12px;padding:10px 14px;background:#f5f7f9;border-radius:6px}
+#equipment .mccInfo small{margin-bottom:3px}
+.loadMenu{width:min(460px,94vw);padding:22px;border:none;border-radius:14px}
+.loadMenu .loadOption{display:grid;width:100%;text-align:left;gap:3px;background:white;padding:14px;margin-top:12px;color:#253141;white-space:normal}
+.loadOption span{font-size:13px;font-weight:400;color:#596779}
+.loadMenu form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px;margin:18px 0 6px}
+.loadMenu form input{width:100%;height:34px;margin-top:4px}
+.loadMenu form small{grid-column:1/-1}
+@media(max-width:720px){#equipment #network{padding:0 12px 12px}.scheduleBar label,.scheduleBar select{width:100%}.scheduleActions{margin-left:auto}}
+@media print{.scheduleBar,.loadMenu{display:none}}
+@media(min-width:1240px){#equipment .mccInfo{grid-template-columns:1.55fr 1.2fr .85fr .95fr .8fr .95fr 1.1fr 1fr}}
+#equipment .gearBook + h3{margin-top:24px;border-top:1px solid #dfe4ea;padding-top:18px}
 </style><body>
 <aside><div class=brand><svg viewBox="0 0 36 36" width=36><rect width="36" height="36" rx="10" fill="#e82127"/><path d="M19 5L8 21h9l-1 10 12-17h-9z" fill="#ffffff"/></svg>Electrical<br>Workbench</div>
 <label class=eyebrow for=projects>Project</label><select id=projects></select>
@@ -53,7 +75,7 @@
 <label>Notes and constraints<input name=notes maxlength=500></label>
 <div class=row><button type=button id=deleteNode>Remove</button><button class=green>Save equipment</button></div></form></dialog>
 <datalist id=nodeTags></datalist>
-<script src=topology.js?v=22></script><script src=network.js?v=36></script><dialog id=historyBox>
+<script src=topology.js?v=22></script><script src=network.js?v=38></script><dialog id=historyBox>
 <div class=row><h2>Project revisions</h2><button id=historyClose>Close</button></div>
 <p id=historyTitle></p>
 <form id=revisionForm><input aria-label="Revision name" id=revisionLabel maxlength=70 required placeholder="Revision name, e.g. Received load list"><button class=green>Save revision</button></form>
@@ -78,7 +100,7 @@
 <div id=overlap hidden><label><input type=checkbox id=omit><span id=panelNames></span></label></div><div id=batchSummary role=status></div>
 <div class=scroll><table><thead><tr><th>Tag</th><th>Supply</th><th>Rating</th><th>V</th><th>Ph</th><th>Svc</th><th>Winter</th><th>Summer</th><th>Notes</th></tr></thead><tbody id=batchRows></tbody></table></div>
 <div class=row><span>Append to current project · Undo as one batch</span><button id=commitBatch class=green disabled>Add loads</button></div>
-</dialog><script src=nec.js?v=17></script><script src=register.js?v=32></script><script src=equipment.js?v=37></script><script src=feeders.js?v=22></script><script src=schedules.js?v=29></script><script src=mcc.js?v=32></script><script src=distribution.js?v=33></script><script src=gear.js?v=27></script><script src=workspace.js?v=37></script><script src=import.js?v=23></script><script src=records.js></script><script src=study.js?v=31></script></body></html>
+</dialog><script src=nec.js?v=17></script><script src=register.js?v=32></script><script src=equipment.js?v=38></script><script src=feeders.js?v=22></script><script src=schedules.js?v=29></script><script src=mcc.js?v=38></script><script src=distribution.js?v=38></script><script src=gear.js?v=27></script><script src=workspace.js?v=38></script><script src=import.js?v=23></script><script src=records.js></script><script src=study.js?v=31></script></body></html>
 
 
 

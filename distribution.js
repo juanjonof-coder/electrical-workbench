@@ -101,6 +101,7 @@ function drawNetwork(p){
  const parent=page==='distribution'
  header.append($el('h2',parent?'Parent equipment':'Equipment schedules'))
  if(parent)header.append(btn('＋ Add parent',()=>editNode(null,[],true),'green'))
+ if(!parent&&!p.nodes.length)header.append(btn('Create first equipment',()=>editNode()))
  box.replaceChildren(header)
  const open=p.loads.filter(x=>!x.bus).length
  if(parent){
@@ -122,15 +123,10 @@ function drawNetwork(p){
   source=sources.find(n=>n.id===activeParent)||sources.find(n=>n.buses&&!n.parent)||sources.find(n=>n.buses)||sources[0]
   if(!source.buses){activeSupply=source.id;schedulePanel(p,box);return}
   equipmentHeader(p,box,source)
-  const standalone=p.nodes.filter(n=>!n.parent&&!n.buses)
-  if(standalone.length){
-   const other=$el('details')
-   other.append($el('summary','Standalone equipment ('+standalone.length+')'))
-   for(const item of standalone)other.append(btn(item.tag,()=>openRecord(item,false),'textBtn'))
-   box.append(other)
-  }
+
  }
  if(source){
+  if(p.loads.some(l=>l.bus===source.tag))box.append($el('p','Feeder totals cover downstream equipment only. Direct loads are listed and totaled separately below.'))
   renderGearSchedule(p,source,box)
   if(p.loads.some(l=>l.bus===source.tag)){
    box.append($el('h3','Individual loads on this supply'))

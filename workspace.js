@@ -164,13 +164,8 @@ function render(){
  for(const a of $('nav').children)a.classList.toggle('active',a.hash===location.hash)
  for(const k in sections)$(k).hidden=k!==page
  $('actions').hidden=page!=='loads'
- $('equipmentActions')?.remove()
- if(page==='equipment'&&!hasDraft()){
-  const group=$el('div');group.id='equipmentActions'
-  const add=btn('＋ Add equipment',()=>editNode())
-  add.id='newEquipment'
-  group.append(add);$('actions').after(group)
- }
+ $('heading').closest('.intro').hidden=page==='equipment'&&!!p.nodes.length&&!hasDraft()
+ if(page==='equipment')$('crumb').textContent='Project / Equipment schedules'
  $('nodeTags').replaceChildren(...p.nodes.map(x=>new Option(x.tag,x.tag)))
  $('undo').disabled=!prev
  summary()
@@ -202,10 +197,13 @@ function render(){
 $('report').onclick=()=>window.print()
 window.onhashchange=()=>{render();window.scrollTo(0,0)}
 write();render()
-$('add').onclick=()=>{
+$('add').onclick=()=>newLoadRow()
+function newLoadRow(source){
  prev=structuredClone(data);$('busFilter').value=$('find').value=''
  if(!grid.length)$('rows').replaceChildren()
- const line=makeLine(freshRow());updateFilters();filterRows();validateGrid(true)
+ const raw=freshRow()
+ if(source){raw.bus=source.tag;raw.voltage=source.volts||raw.voltage;raw.phase=source.phases||raw.phase}
+ const line=makeLine(raw);updateFilters();filterRows();validateGrid(true)
  $('sheet').scrollLeft=0;line.cells.tag.focus()
 }
 $('export').onclick=exportCSV

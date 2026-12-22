@@ -38,8 +38,8 @@ function mccSheet(p,n,a,box){
  for(const [k,v] of [['Area',n.area],['Room Number',n.room||(n.tag==='16-MCC/1N-10C-01'?'16-15-300':'—')],['Voltage',n.volts?n.volts+' V':'—'],['Frequency',n.frequency?n.frequency+' Hz':a.match?'60 Hz':'—'],['AIC',String(n.notes||'').match(/[\d.]+ kA/)?.[0]||'—'],['Bus Rating',n.busAmps?n.busAmps+' A':'—'],['Breaker Frame',n.frame?n.frame+' A':'—'],['Breaker Trip',n.rating?n.rating+' A':'—']]){
   const b=$el('div');b.append($el('small',k),$el('strong',v));info.append(b)
  }
- wrap.append($el('small','Enter a fixed NEC factor per load. Clear it to restore Auto.'))
- wrap.append($el('h2',n.tag+' · '+String(n.notes||n.kind).split(' · ')[0]),info)
+
+ if(a.partial)wrap.append(info);else wrap.append($el('h2',n.tag+' · '+String(n.notes||n.kind).split(' · ')[0]),info)
  for(const msg of a.issues)wrap.append($el('p',msg,'bad'))
  const head=t.createTHead(),top=head.insertRow(),sub=head.insertRow()
  const title=(tr,label,w=1,h=1,cls='')=>{
@@ -98,7 +98,7 @@ function mccSheet(p,n,a,box){
  line('Worst Case Load · '+names[cases.indexOf(peak)],peak,'metric')
  line('Worst Case Load × Contingency Factor × Spare Capacity',design,'subTotal')
  const footer=$el('div',null,'scroll');footer.append(summary)
- wrap.append(scroll,$el('p','Contingency factor for unknown loads & auxiliaries (growth factor) '+growth+'%  ·  Spare capacity '+spare+'%  ·  Loading basis '+(a.limit?a.limit+' A':'unrated')),footer)
+ wrap.append(scroll,$el('small','NEC factor · Enter a fixed value or clear it to restore Auto.'),$el('p','Contingency factor for unknown loads & auxiliaries (growth factor) '+growth+'%  ·  Spare capacity '+spare+'%  ·  Loading basis '+(a.limit?a.limit+' A':'unrated')),footer)
  box.append(wrap)
 }
 

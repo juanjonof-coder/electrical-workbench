@@ -90,21 +90,6 @@ function schedulePanel(p,box){
  if(distributionView){
   distributionSheet(p,n,a,box)
  }else{
- const form=$el('form',null,'tagEntry'),input=$el('input'),list=$el('datalist'),message=$el('div',null,'bad')
- list.id='availableLoads';input.setAttribute('list',list.id);input.placeholder='Type or select a master load tag';input.setAttribute('aria-label','Master load tag')
- input.required=true;message.setAttribute('role','status')
- for(const x of p.loads)if(x.bus!==n.tag)list.append(new Option([x.description,x.bus||'Unassigned'].filter(Boolean).join(' · '),x.tag))
- form.append(input,list,$el('button','Add load','green'),btn('Master load list ↗',()=>{$('find').value=$('busFilter').value='';location.hash='loads'},'textBtn'))
- form.onsubmit=e=>{
-  e.preventDefault()
-  const x=p.loads.find(x=>x.tag.toLowerCase()===input.value.trim().toLowerCase())
-  if(!x){message.textContent='Tag not found. Add this device to the master load list first.';return}
-  if(x.bus===n.tag){message.textContent='Already assigned to this equipment.';return}
-  if(x.bus&&!confirm('Move '+x.tag+' from '+x.bus+' to '+n.tag+'?'))return
-  change(()=>{x.bus=n.tag})
-  box.querySelector('.tagEntry input')?.focus()
- }
- box.append(form,message)
  if(workbookMcc){mccSheet(p,n,a,box);return true}
  const wrap=$el('div',null,'scroll scheduleRows'),table=$el('table'),head=table.createTHead().insertRow()
  for(const title of ['Load tag','Description','Rating','Service','Ph','V','PF','Eff.','Summer factors','Summer','Peak summer','Winter factors','Winter','Peak winter','Factor','Adj.','NEC kW','NEC kvar','NEC A',''])head.append($el('th',title))
@@ -123,7 +108,7 @@ function schedulePanel(p,box){
  }
  wrap.append(table)
  if(!a.rows.length&&a.partial)box.append($el('p','No direct loads. Open the distribution sheet to see downstream feeders and totals.'))
- else if(!a.rows.length)box.append($el('p','Choose a tag above or assign several devices in the master load list.'))
+ else if(!a.rows.length)box.append($el('p','Use Add Load to connect a load or downstream equipment.'))
  else box.append(wrap)
  }
  for(const warning of a.issues)box.append($el('p',warning,'bad'))
@@ -180,23 +165,53 @@ function schedulePanel(p,box){
 
 
 function equipmentHeader(p,box,n){
- $('crumb').textContent='Equipment / '+n.tag
- $('byline').textContent=n.tag
- const row=$el('div',null,'row'),label=$el('label','Direct feeders from '),picker=$el('select')
+ const bar=$el('div',null,'scheduleBar'),label=$el('label','Direct feeders from'),picker=$el('select')
  picker.setAttribute('aria-label','Direct feeders from')
  for(const item of p.nodes)picker.add(new Option(item.tag,item.id,false,item===n))
  picker.onchange=()=>openRecord(p.nodes.find(item=>item.id===picker.value),false)
  label.append(picker)
- row.append(label,btn('Equipment settings',()=>editNode(n),'textBtn'))
- row.style.justifyContent='flex-start'
- label.style.cssText='display:flex;align-items:center;gap:10px;flex-wrap:wrap'
- $('addMcc')?.remove()
- if(/switchgear|SWG/i.test(n.kind||'')||/SWG/i.test(n.tag)){
-  const add=btn('＋ Add MCC',()=>editNode(null,[],false,null,n))
-  add.id='addMcc';add.title='Add MCC to '+n.tag
-  $('equipmentActions')?.append(add)
- }
+ const actions=$el('div',null,'scheduleActions')
+ actions.append(btn('Settings',()=>editNode(n)),btn('＋ Add Load',()=>loadMenu(p,n),'connectLoad'))
+ bar.append(label,actions)
+ box.replaceChildren(bar)
  const upstream=p.nodes.find(item=>item.tag===n.parent)
- if(upstream)row.append(btn('Supplied by '+upstream.tag,()=>openRecord(upstream,false),'textBtn'))
- box.replaceChildren($el('h2','Equipment schedules'),row)
+ if(upstream){
+  const supply=$el('div',null,'supplyLine')
+  supply.append($el('span','Supplied by'),btn(upstream.tag,()=>openRecord(upstream,false)))
+  const bus=upstream.buses?.find(b=>b.id===upstream.sections?.[n.id])
+  if(bus)supply.append($el('span',bus.name,'busName'))
+  box.append(supply)
+ }
+}
+function loadMenu(p,n){
+ const dlg=$el('dialog',null,'loadMenu'),top=$el('div',null,'row')
+ const close=btn('×',()=>dlg.close());close.setAttribute('aria-label','Close')
+ top.append($el('h2','Add Load'),close)
+ dlg.append(top,$el('p','Supply · '+n.tag))
+ function action(title,subtitle,fn){
+  const b=btn('',()=>{dlg.close();fn()},'loadOption')
+  b.append($el('strong',title),$el('span',subtitle))
+  dlg.append(b)
+ }
+ action('Downstream equipment','Create or connect an MCC, PDP, switchgear or other equipment.',()=>editNode(null,[],false,null,n))
+ action('New individual load','Open a new Load List row with this supply selected.',()=>{
+  $('find').value=$('busFilter').value=''
+  window.addEventListener('hashchange',()=>{if(page==='loads')newLoadRow(n)},{once:true})
+  location.hash='loads'
+ })
+ const form=$el('form'),label=$el('label','Existing load'),input=$el('input'),list=$el('datalist'),error=$el('small',null,'bad')
+ list.id='loadOptions';input.setAttribute('list',list.id);input.placeholder='Search by load tag';input.required=true
+ for(const x of p.loads)if(x.bus!==n.tag)list.append(new Option([x.description,x.bus||'Unassigned'].filter(Boolean).join(' · '),x.tag))
+ label.append(input)
+ form.append(label,list,$el('button','Connect'),error)
+ form.onsubmit=e=>{
+  e.preventDefault()
+  const x=p.loads.find(l=>l.tag.toLowerCase()===input.value.trim().toLowerCase())
+  if(!x||x.bus===n.tag){error.textContent=x?'Already assigned here.':'Select a tag from the Load List.';return}
+  if(x.bus&&!confirm('Move '+x.tag+' from '+x.bus+' to '+n.tag+'?'))return
+  dlg.close();change(()=>{x.bus=n.tag})
+ }
+ dlg.append(form,btn('Open master Load List ↗',()=>{dlg.close();$('find').value=$('busFilter').value='';location.hash='loads'},'textBtn'))
+ dlg.onclose=()=>dlg.remove()
+ document.body.append(dlg);dlg.showModal()
 }
