@@ -12,10 +12,10 @@
 <div id=warning role=status hidden></div>
 <div id=summary></div>
 <section id=loads>
-<div class=panel><div class="row tools"><input id=find type=search placeholder="Search loads…" aria-label="Search loads"><select id=busFilter aria-label="Filter by supply"></select><span id=count></span><div id=jump role=group aria-label="Jump to columns"><button data-at="0">Devices</button><button data-at="16">Connected</button><button data-at="21">Summer</button><button data-at="31">Winter</button><button data-at="41">NEC</button></div></div>
+<div class=panel><div class="row tools"><input id=find type=search placeholder="Search loads…" aria-label="Search loads"><select id=busFilter aria-label="Filter by supply"></select><span id=count></span><div id=jump role=group aria-label="Jump to columns"><button data-at="0">Devices</button><button data-at="16">Connected</button><button data-at="21">Summer</button><button data-at="31">Winter</button></div></div>
 <div id=allocation hidden></div><div class=scroll id=sheet><table><thead id=titles></thead><tbody id=rows></tbody><tfoot id=loadTotals></tfoot></table></div>
-<details class=necBar><summary>NEC estimates by direct supply</summary><div id=necTotals></div></details>
-<details class=sheetHelp><summary>Calculation notes</summary><div class=help>Seasonal peaks use full duty for operating loads. Zero duty stays off. Amber inputs use default values. Select any result for its calculation. Clear a manual NEC factor to restore Auto. Verify estimates separately before sizing.</div></details></div>
+
+<details class=sheetHelp><summary>Calculation notes</summary><div class=help>Seasonal peaks use full duty for operating loads. Zero duty stays off. Amber inputs use default values. Select any result for its calculation.</div></details></div>
 </section>
 <section id=single hidden></section><section id=overview hidden><div class=panel id=projectOverview></div><div class=panel id=balances></div></section>
 <section id=equipment hidden></section><section id=distribution hidden><div class=panel id=network></div></section>
@@ -30,7 +30,7 @@
 <div class=row><h2 id=nodeTitle></h2><button type=button id=closeNode>Close</button></div>
 <div class=pair><label>Equipment tag<input name=tag maxlength=80 required></label>
 <label>Equipment type<input name=kind list=kinds placeholder="Any type"></label>
-<datalist id=kinds><option>MCC</option><option>Switchboard</option><option>Switchgear</option><option>Panelboard</option><option>Transformer</option><option>UPS</option><option>ATS</option></datalist>
+<datalist id=kinds><option>MCC</option><option>PDP</option><option>Switchboard</option><option>Switchgear</option><option>Panelboard</option><option>Transformer</option><option>UPS</option><option>ATS</option></datalist>
 <label>Primary supply<select name=parent></select></label>
 <label>Area<input name=area placeholder="Room or building"></label>
 <label>Output voltage (V)<input type=number min=1 step=any name=volts></label>
@@ -47,7 +47,7 @@
 <label>Notes and constraints<input name=notes maxlength=500></label>
 <div class=row><button type=button id=deleteNode>Remove</button><button class=green>Save equipment</button></div></form></dialog>
 <datalist id=nodeTags></datalist>
-<script src=topology.js?v=22></script><script src=network.js?v=22></script><dialog id=historyBox>
+<script src=topology.js?v=22></script><script src=network.js?v=32></script><dialog id=historyBox>
 <div class=row><h2>Project revisions</h2><button id=historyClose>Close</button></div>
 <p id=historyTitle></p>
 <form id=revisionForm><input aria-label="Revision name" id=revisionLabel maxlength=70 required placeholder="Revision name, e.g. Received load list"><button class=green>Save revision</button></form>
@@ -72,6 +72,7 @@
 <div id=overlap hidden><label><input type=checkbox id=omit><span id=panelNames></span></label></div><div id=batchSummary role=status></div>
 <div class=scroll><table><thead><tr><th>Tag</th><th>Supply</th><th>Rating</th><th>V</th><th>Ph</th><th>Svc</th><th>Winter</th><th>Summer</th><th>Notes</th></tr></thead><tbody id=batchRows></tbody></table></div>
 <div class=row><span>Append to current project · Undo as one batch</span><button id=commitBatch class=green disabled>Add loads</button></div>
-</dialog><script src=nec.js?v=17></script><script src=register.js?v=31></script><script src=equipment.js?v=31></script><script src=feeders.js?v=22></script><script src=schedules.js?v=29></script><script src=mcc.js?v=31></script><script src=distribution.js?v=29></script><script src=gear.js?v=27></script><script src=workspace.js?v=27></script><script src=import.js?v=23></script><script src=records.js></script><script src=study.js?v=31></script></body></html>
+</dialog><script src=nec.js?v=17></script><script src=register.js?v=32></script><script src=equipment.js?v=32></script><script src=feeders.js?v=22></script><script src=schedules.js?v=29></script><script src=mcc.js?v=32></script><script src=distribution.js?v=32></script><script src=gear.js?v=27></script><script src=workspace.js?v=27></script><script src=import.js?v=23></script><script src=records.js></script><script src=study.js?v=31></script></body></html>
+
 
 

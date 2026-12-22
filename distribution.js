@@ -116,13 +116,14 @@ function drawNetwork(p){
   box.append($el('p','Create a parent, then connect child equipment to its bus sections.'))
  }
  let source=null
- if(!parent&&p.nodes.some(n=>n.buses)){
-  const sources=p.nodes.filter(n=>n.buses)
-  source=sources.find(n=>n.id===activeParent)||sources.find(n=>!n.parent)||sources[0]
+ if(!parent&&p.nodes.length){
+  const sources=p.nodes
+  source=sources.find(n=>n.id===activeParent)||sources.find(n=>n.buses&&!n.parent)||sources.find(n=>n.buses)||sources[0]
+  if(!source.buses){activeSupply=source.id;schedulePanel(p,box);return}
   const label=$el('label','Direct feeders from '),picker=$el('select')
   picker.setAttribute('aria-label','Direct feeders from')
   for(const s of sources)picker.add(new Option(s.tag,s.id,false,s===source))
-  picker.onchange=()=>{activeParent=picker.value;drawNetwork(p)}
+  picker.onchange=()=>openRecord(sources.find(n=>n.id===picker.value),false)
   label.append(picker)
   box.append(label)
   const standalone=p.nodes.filter(n=>!n.parent&&!n.buses)
@@ -133,7 +134,14 @@ function drawNetwork(p){
    box.append(other)
   }
  }
- if(source)renderGearSchedule(p,source,box)
+ if(source){
+  box.append(btn('Equipment settings',()=>editNode(source),'textBtn'))
+  renderGearSchedule(p,source,box)
+  if(p.loads.some(l=>l.bus===source.tag)){
+   box.append($el('h3','Individual loads on this supply'))
+   mccSheet(p,source,equipmentStudy(p,source,true),box)
+  }
+ }
  else if(p.nodes.some(n=>parent?n.buses:!n.buses||p.loads.some(x=>x.bus===n.tag)))box.append(studyTable(p,false,source))
  if(!parent&&(open||!p.nodes.length))box.append(btn(open?open+' unassigned loads →':'Open load list →',()=>{
   $('find').value='';updateFiltersForNetwork(open);location.hash='loads'
@@ -180,5 +188,6 @@ function drawSingle(p){
  }
  if(!panel.children.length)panel.append('Add equipment or enter loads to start a diagram.')
 }
+
 
 

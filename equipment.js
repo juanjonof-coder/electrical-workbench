@@ -49,9 +49,10 @@ if(typeof module!=='undefined'){
  module.exports={equipmentStudy,utilization}
 }
 let activeSupply='',activeParent=''
-function openRecord(n,parent=!!n.buses){
+function openRecord(n,parent=page!=='equipment'&&!!n.buses){
  const target=parent?'distribution':'equipment'
  if(parent)activeParent=n.id
+ else if(n.buses){activeParent=n.id;activeSupply=""}
  else {
   activeSupply=n.id
   activeParent=project().nodes.find(x=>x.tag===n.parent)?.id||''
@@ -61,26 +62,29 @@ function openRecord(n,parent=!!n.buses){
 }
 function schedulePanel(p,box){
  const distributionView=page==='distribution'
- const items=p.nodes.filter(x=>distributionView?x.buses:!x.buses||p.loads.some(l=>l.bus===x.tag))
+ const items=p.nodes.filter(x=>distributionView?x.buses:true)
  const n=items.find(x=>x.id===(distributionView?activeParent:activeSupply))
  if(!n)return false
+ if(!distributionView&&n.buses){activeParent=n.id;activeSupply='';return false}
  const a=equipmentStudy(p,n,!distributionView)
  const header=$el('div',null,'row'),picker=$el('select')
- picker.setAttribute('aria-label',distributionView?'Parent equipment':'Equipment sheet')
- for(const item of items)if(distributionView||item.parent===n.parent)picker.add(new Option(item.tag,item.id,false,item===n))
+ picker.setAttribute('aria-label',distributionView?'Parent equipment':'Direct feeders from')
+ for(const item of items)picker.add(new Option(item.tag,item.id,false,item===n))
  picker.onchange=()=>openRecord(items.find(x=>x.id===picker.value),distributionView)
- header.append(btn(distributionView?'‹ All parents':'‹ All equipment',()=>{if(distributionView)activeParent='';else activeSupply='';drawNetwork(p)},'textBtn'),picker,btn('Equipment settings',()=>editNode(n)))
+ header.append(btn(distributionView?'‹ All parents':'‹ All equipment',()=>{if(distributionView)activeParent='';else activeSupply='';drawNetwork(p)},'textBtn'),distributionView?'Parent equipment':'Direct feeders from',picker,btn('Equipment settings',()=>editNode(n)))
+ if(!distributionView)header.append(btn('＋ Add equipment',()=>editNode(),'green'))
  box.replaceChildren(header)
- const workbookMcc=!distributionView&&(n.kind==='MCC'||n.kind==='Panelboard'||a.match&&!n.buses)
+ const workbookMcc=!distributionView&&(n.kind==='MCC'||n.kind==='Panelboard'||n.kind==='PDP'||a.match&&!n.buses)
+ const val=(x,d=2)=>x==null?"—":x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d})
  if(!workbookMcc){
  const meta=[n.kind,n.area,n.parent?'From '+n.parent:'',n.volts?n.volts+' V':'',(n.phases||3)+'φ',n.buses?n.buses.length+' bus sections':n.busAmps?'Bus '+n.busAmps+' A':'',n.frame?'Frame '+n.frame+' A':'',n.rating?(a.trip?'Main trip ':'Limit ')+n.rating+' A':n.capacity?n.capacity+' kVA':'Unrated']
  box.append($el('h2',n.tag+' · '+(distributionView?p.nodes.filter(c=>c.parent===n.tag).length+' child equipment':a.rows.length+' direct loads')),$el('p',meta.filter(Boolean).join('  ·  ')))
  if(n.notes)box.append($el('p',n.notes))
- const val=(x,d=2)=>x==null?"—":x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d})
+
  }
  if(n.parent){
   const parent=p.nodes.find(c=>c.tag===n.parent)
-  if(parent)box.append(btn('↑ '+parent.tag,()=>openRecord(parent,true),'textBtn'))
+  if(parent)box.append(btn('↑ '+parent.tag,()=>openRecord(parent,distributionView),'textBtn'))
  }
  if(distributionView){
   distributionSheet(p,n,a,box)
@@ -112,7 +116,8 @@ function schedulePanel(p,box){
    if(key==='s'||key==='w')tr.insertCell().append($el('b',String(x[key]/100)),$el('small','Duty '+x[key+'u']))
    tr.insertCell().append($el('b',fmt(r[key].kw)+' kW'),$el('small',fmt(r[key].kvar)+' kvar'))
   }
-  for(const t of [String(r.nec.factor),val(r.nec.adj),fmt(r.nec.kw),fmt(r.nec.kvar),val(r.nec.amps,1)])tr.insertCell().textContent=t
+  tr.insertCell().append(factorInput(p,x,r.nec.factor,wrap))
+  for(const t of [val(r.nec.adj),fmt(r.nec.kw),fmt(r.nec.kvar),val(r.nec.amps,1)])tr.insertCell().textContent=t
   tr.insertCell().append(btn('Unassign',()=>change(()=>{p.loads.find(y=>y.id===x.id).bus=''}),'textBtn'))
  }
  wrap.append(table)
@@ -170,4 +175,5 @@ function schedulePanel(p,box){
  if(!distributionView)box.append($el('p',(a.match?'Workbook comparison · 0.746 kW/HP and 1.732 for three-phase totals.':'Standard · 0.74569987 kW/HP and √3 for three-phase totals.')+' NEC values are preliminary. Verify applicable drive input currents separately.'))
  return true
 }
+
 

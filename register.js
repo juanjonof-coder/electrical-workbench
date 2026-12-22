@@ -89,7 +89,6 @@ function validateGrid(commit){
   }
   for(const [k,el] of Object.entries(line.cells))el.classList.toggle('error',k===field)
  }
- showNEC(checked)
  loadTotals()
  if(commit){
   if(errors)p.pending=grid.map(l=>l.raw)
@@ -192,7 +191,7 @@ function inputCell(l,k,title){
   if(e.key==='Enter'||(!choices[k]&&['ArrowDown','ArrowUp'].includes(e.key))){
    e.preventDefault();const dir=e.shiftKey||e.key==='ArrowUp'?-1:1
    let j=i+dir;while(grid[j]?.tr.hidden)j+=dir
-   if(grid[j]&&(k in mainFields||k==='necFactor'))grid[j].cells[k].focus()
+   if(grid[j]&&(k in mainFields))grid[j].cells[k].focus()
    else el.blur()
   }
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&k!=='tag'&&i){
@@ -223,7 +222,6 @@ function makeLine(raw){
    l.out[k][m]=b;tr.insertCell().append(b)
   }
  }
- addNEC(l)
  return l
 }
 function rowIcon(path){
@@ -314,7 +312,6 @@ function filterRows(){
  }
  allocation()
  loadTotals()
- if(grid.every(l=>l.nec))showNEC(gridCheck(grid.map(l=>l.raw),project()))
  $('count').textContent=(count===grid.length?'':count+' of ')+grid.length+' loads'
 }
 function renderRows(){
@@ -327,7 +324,6 @@ function renderRows(){
  for(const [k,label] of Object.entries(output))for(const unit of Object.values(measures)){
   const h=$el('th',label,'resultHead '+k);h.append($el('small',unit));tr.append(h)
  }
- for(const title of necTitles)tr.append($el('th',title,'nec'))
  $('titles').replaceChildren(tr)
  for(const raw of p.pending||p.loads.map(x=>sheetInputs(x,p.v)))makeLine(raw)
  if(!grid.length){
@@ -347,18 +343,16 @@ function renderRows(){
 function exportCSV(){
  const p=project(),columns={tag:'Tag',description:'Description',kw:'Rating',unit:'Unit',voltage:'Voltage',phase:'Phase',bus:'Supply',service:'Service',type:'Type',pf:'Static PF',mpf:'Motor PF',eff:'Eff. %',split:'Motor %',km:'km %',s:'Summer %',su:'Summer duty',w:'Winter %',wu:'Winter duty',flc:'Motor FLC',duration:'Duration',old:'Old bus',location:'Location',rev:'Rev',group:'Class',notes:'Notes'}
  const keys=['installed','s','sp','w','wp']
- const study=registerStudy(p.loads.map(x=>loadRow(x,p.v)),p.factors)
- const rows=[[...Object.values(columns),...keys.flatMap(k=>['kW','kvar','kVA','A','Calculated PF'].map(u=>names[k]+' '+u)),...necTitles,'NEC mode','Current basis']]
+ const rows=[[...Object.values(columns),...keys.flatMap(k=>['kW','kvar','kVA','A','Calculated PF'].map(u=>names[k]+' '+u))]]
  for(const [i,item] of p.loads.entries()){
   const x=loadRow(item,p.v),z=rowPower(x,p.factors)
-  rows.push([...Object.keys(columns).map(k=>x[k]),...keys.flatMap(k=>[...Object.values(z[k]),calculatedPF(z[k])]),...necFields(study.values[i]),x.necFactor==null?'Auto':'Manual',study.values[i].basis])
+  rows.push([...Object.keys(columns).map(k=>x[k]),...keys.flatMap(k=>[...Object.values(z[k]),calculatedPF(z[k])])])
  }
  const out=rows.map(r=>r.map(v=>'"'+(typeof v==='string'&&/^\s*[=+@-]/.test(v)?"'":'')+String(v??"").replaceAll('"','""')+'"').join(',')).join('\r\n')
  const a=$el('a');a.href=URL.createObjectURL(new Blob(['\ufeff',out],{type:'text/csv'}));a.download='load-list.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }
 
 
-const necTitles=['NEC factor','Current adj.','NEC kW','NEC kvar','NEC A']
 function closeDetails(){
  if(expanded<0)return
  const l=grid[expanded]
@@ -370,64 +364,6 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();closeDetails()
  }
 })
-function addNEC(l){
- l.nec=necTitles.map((name,j)=>{
-  const td=l.tr.insertCell();td.className='nec'
-  if(!j){
-   const el=inputCell(l,'necFactor','NEC factor')
-   el.inputMode='decimal'
-   el.autocomplete='off'
-   el.onpaste=null
-   td.append(el);return el
-  }
-  const b=btn('—',()=>{
-   const n=l.necValue
-   if(!n)return
-   explain(l.raw.tag+' · NEC load estimate',[
-    n.basis+'. Seasonal multipliers are excluded.',
-    n.base==null?'Voltage unavailable. Power uses connected load.':fmt(n.current)+' A basis × '+String(n.factor)+' factor = '+fmt(n.amps)+' A.',
-    'Connected kW and kvar × current adjustment × factor = '+primaryPower(n)+'.',
-    'Estimates use entered motor FLC first, then a matching induction table value, otherwise connected current. Verify before sizing.'
-   ])
-  })
-  b.title=name+' · Show calculation';td.append(b);return b
- })
-}
-function necFields(n){
- return n?[n.factor,n.adj,n.kw,n.kvar,n.amps]:Array(5).fill(null)
-}
-function showNEC(checked){
- const box=$('necTotals'),study=registerStudy(checked.map(c=>c.error?null:c.x),project().factors)
- box.replaceChildren()
- for(const [i,l] of grid.entries()){
-  const n=l.necValue=study.values[i]
-  necFields(n).forEach((v,j)=>{
-   const b=l.nec[j]
-   if(!j){
-    b.placeholder=n?'Auto · '+fmt(n.auto):'Auto'
-    b.title=(n?.basis||'NEC factor')+' · Clear to restore Auto'
-    return
-   }
-   b.disabled=!n
-   b.textContent=v==null?'—':j===4?v.toFixed(1):fmt(v)
-   b.title=(n?.basis||necTitles[j])+' · Show calculation'
-  })
- }
- if(checked.some(c=>c.error)){box.textContent='Totals paused until edits are complete.';return}
- for(const g of study.groups){
-  if($('busFilter').value&&$('busFilter').value!==(g.bus||'Unassigned'))continue
-  const label=g.bus||'Unassigned',t=g.total
-  const b=btn('',()=>explain(label+' · NEC load estimate',[
-   'Manual factors override automatic values. Auto assumes 1.25 for continuous duty or service C without duty, otherwise 1.00 for nonmotors.',
-   'Auto applies one 25% motor allowance per group unless a manual motor allowance exists. Standby is included unless set to 0.00. Unassigned loads are grouped for preview.',
-   'Direct loads only. Current sums require a common supply, voltage and phase count. Verify using the separate feeder check.',
-   ...g.items.map(({r,i})=>r.tag+' · '+String(study.values[i].factor)+' × · '+study.values[i].basis)
-  ]))
-  b.append($el('strong',label),$el('span',primaryPower(t)+' · '+fmt(t.kva)+' kVA'+(t.amps==null?'':' · '+fmt(t.amps)+' A')))
-  box.append(b)
- }
-}
-
 function loadTotals(){
  const footer=$('loadTotals'),visible=grid.filter(l=>!l.tr.hidden)
  footer.replaceChildren()
@@ -444,25 +380,6 @@ function loadTotals(){
   if(first&&visible.every(l=>l.raw.bus===first.bus&&l.raw.voltage==first.voltage&&l.raw.phase==first.phase))z.amps=power(kw,kvar,first.voltage,first.phase).amps
   for(const m of Object.keys(measures))row.insertCell().append($el('strong',metricText(z,m)))
  }
- const nec=row.insertCell()
- nec.colSpan=2
- for(const m of ['kw','kvar','amps']){
-  const a=visible.map(l=>l.necValue?.[m])
-  let total=a.reduce((a,b)=>a+b,0)
-  if(m==='amps'){
-   const first=visible[0]?.raw
-   const supply=project().nodes.find(n=>n.tag===first?.bus)
-   const voltage=Number(supply?.volts||first?.voltage),phase=Number(supply?.phases||first?.phase)
-   const same=first&&first.bus&&voltage&&visible.every(l=>l.raw.bus===first.bus&&l.raw.voltage==voltage&&l.raw.phase==phase)
-   const sum=k=>visible.reduce((s,l)=>s+(l.necValue?.[k]||0),0)
-   total=same?Math.hypot(sum('kw'),sum('kvar'))*1000/voltage/(phase===3&&project().factors._workbook?1.732:Math.sqrt(phase)):NaN
-  }
-  row.insertCell().textContent=a.every(Number.isFinite)&&Number.isFinite(total)?fmt(total):'—'
- }
- nec.append(btn('View NEC totals by supply ↓',()=>{
-  const box=$('necTotals').parentElement
-  box.open=true;box.scrollIntoView({block:'nearest'})
- },'textBtn'))
 }
 document.getElementById('jump').onclick=e=>{
  const at=e.target.dataset.at
@@ -471,19 +388,3 @@ document.getElementById('jump').onclick=e=>{
  $('sheet').scrollLeft=Number(at)?cells[at].offsetLeft-cells[2].offsetLeft:0
 }
 
-
-function registerStudy(rows,factors){
- const study=necStudy(rows,factors)
- if(!factors?._workbook||typeof bookMotorA==='undefined')return study
- for(const group of study.groups){
-  for(const {r,i,base} of group.items){
-   if(r.flc||r.phase!==3||r.voltage!==480||!base.amps)continue
-   const current=(r.unit==='HP'?bookMotorA[r.kw]:null)??base.amps*Math.sqrt(3)/1.732
-   const n=study.values[i],scale=current/base.amps
-   Object.assign(n,{current,adj:scale*1.732/Math.sqrt(3),amps:current*n.factor,kw:base.kw*scale*n.factor,kvar:base.kvar*scale*n.factor,kva:base.kva*scale*n.factor,basis:'Workbook schedule · '+(r.necFactor==null?'Auto':'Entered factor')})
-  }
-  for(const k of ['kw','kvar','amps'])if(group.total[k]!=null)group.total[k]=group.items.reduce((s,t)=>s+study.values[t.i][k],0)
-  group.total.kva=Math.hypot(group.total.kw,group.total.kvar)
- }
- return study
-}

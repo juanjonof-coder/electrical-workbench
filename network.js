@@ -39,10 +39,29 @@ function editNode(node,assign=[],asParent=false,busId=null){
  $('nodeTitle').textContent=node?'Equipment details':asParent?'Add parent equipment':'Add equipment'
  const parent=form.elements.parent
  parent.replaceChildren(new Option('Design boundary',''))
- for(const n of p.nodes)if(n.buses&&(!node||!ancestors(p.nodes,n.tag).includes(node.tag)))parent.add(new Option(n.tag,n.tag))
+ for(const n of p.nodes)if((n.buses||/switchgear|switchboard|swg/i.test(n.kind||"")||/SWG/i.test(n.tag))&&(!node||!ancestors(p.nodes,n.tag).includes(node.tag)))parent.add(new Option(n.tag,n.tag))
  form.elements.phases.value=node?.phases||'3'
  form.querySelector('.green').textContent=assign.length?'Create and assign '+assign.length:'Save equipment'
  for(const k of ['tag','kind','notes','parent','volts','rating','area','inlet','capacity','service','busAmps','frame'])form.elements[k].value=node?.[k]||''
+ const section=document.createElement('select')
+ const label=document.createElement('label')
+ label.append('Bus section',section)
+ form.querySelector('.busChoice')?.remove()
+ label.className='busChoice'
+ parent.closest('label').after(label)
+ function refreshSections(){
+  const source=p.nodes.find(n=>n.tag===parent.value)
+  const buses=source?.buses||[]
+  section.replaceChildren()
+  label.hidden=!buses.length
+  section.required=!!buses.length
+  if(buses.length>1)section.add(new Option('Choose bus…',''))
+  for(const b of buses)section.add(new Option(b.name,b.id))
+  const previous=source?.sections?.[node?.id]||busId
+  if(buses.some(b=>b.id===previous))section.value=previous
+ }
+ parent.onchange=refreshSections
+ refreshSections()
  form.elements.ratingRole.value=node&&hasMainTrip(p,node)?'trip':'limit'
  const busLabel=form.elements.busAmps.closest('label')
  busLabel.hidden=!!node?.buses
@@ -69,8 +88,11 @@ function editNode(node,assign=[],asParent=false,busId=null){
     if(asParent){makeParent(x);activeParent=x.id}
     else if(page==='equipment')activeSupply=x.id
     p.nodes.push(x)
-    const source=p.nodes.find(c=>c.tag===x.parent)
-    if(source?.buses?.some(b=>b.id===busId))source.sections[x.id]=busId
+   }
+   const source=p.nodes.find(c=>c.tag===x.parent)
+   if(source){
+    makeParent(source)
+    source.sections[(node||x).id]=section.value||source.buses[0].id
    }
    for(const row of assign)row.bus=x.tag
   })
@@ -140,4 +162,5 @@ function references(p,box){
  }
  box.append($el('p','An unlabeled connection from equipment to an unassigned load sets its primary supply. Other links document topology only. Select a neighbor to follow a path. No power flow or switching validation.'))
 }
+
 
