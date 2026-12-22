@@ -8,27 +8,30 @@ function necStudy(rows,factors){
  for(const [i,r] of rows.entries()){
   if(!r)continue
   const bus=r.bus||'',base=rowPower(r,factors).installed,motor=r.split===100
-  const table=motor?suggestedFLC(r):null
+  const bookA=factors?._workbook&&motor&&r.unit==='HP'&&+r.phase===3&&+r.voltage===480&&typeof bookMotorA!=='undefined'?bookMotorA[r.kw]:null
+  const table=bookA|| (motor?suggestedFLC(r):null)
   const current=motor?(r.flc||table||base.amps):base.amps
-  const source=motor&&r.flc?'Entered FLC':table?'Table 430.250 · 460 V induction assumption':'Connected load'
+  const source=motor&&r.flc?'Entered FLC':bookA?'Workbook motor current':table?'Table 430.250 · 460 V induction assumption':'Connected load'
   if(!groups.has(bus))groups.set(bus,{bus,items:[]})
   groups.get(bus).items.push({r,i,motor,current,base,source})
  }
  for(const g of groups.values()){
-  const largest=g.items.reduce((best,t)=>t.motor&&t.r.necFactor==null&&(!best||t.current>best.current)?t:best,null)
-  const hasAllowance=g.items.some(t=>t.motor&&t.r.necFactor>1)
+  const standby=t=>factors?._workbook&&t.r.service==='S'
+  const largest=g.items.reduce((best,t)=>t.motor&&!standby(t)&&t.current>0&&(!best||t.current>best.current)?t:best,null)
   let kw=0,kvar=0,amps=0
   const supplies=new Set()
   for(const t of g.items){
    const {r,i,motor,current,base,source}=t
    const continuous=r.duration==='continuous'||(!r.duration&&r.service==='C')
-   const auto=motor?(!hasAllowance&&t===largest?1.25:1):continuous?1.25:1
-   const factor=r.necFactor??auto
+   const auto=standby(t)?0:motor?(t===largest?1.25:1):continuous?1.25:1
+   const factor=auto
    const adj=base.amps?current/base.amps:1
    const scale=adj*factor
    const v=values[i]={auto,factor,adj:factors?._workbook&&motor&&r.phase===3?adj*1.732/Math.sqrt(3):adj,current,base:base.amps,amps:current==null?null:current*factor,
     kw:base.kw*scale,kvar:base.kvar*scale,kva:base.kva*scale,
-    basis:(r.necFactor!=null?'Manual factor':motor?(auto>1?'Largest automatic motor':'Motor'):r.duration?'Nonmotor duty':'Service '+r.service+' assumption')+' · '+source}
+    basis:standby(t)?'Standby excluded by workbook scenario. Verify operating conditions.':
+      (motor?(t===largest?'Highest motor current on this supply':'Other motor on this supply')+' · '+source:
+      (continuous?'Continuous':'Noncontinuous')+(r.duration?' · Entered duty':' · Based on service '+r.service))}
    kw+=v.kw;kvar+=v.kvar;amps+=v.amps??0
    supplies.add(r.voltage+':'+r.phase)
   }
@@ -40,3 +43,4 @@ if(typeof module!=='undefined'){
  var {rowPower}=require('./engine.js')
  module.exports={necStudy,suggestedFLC}
 }
+

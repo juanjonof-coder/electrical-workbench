@@ -46,24 +46,21 @@ function renderGearSchedule(p,n,box){
   cell(h,name,4,'season'+i,'th')
   for(const field of ['PF','kW','kVAR','Amps'])cell(sub,field,1,'season'+i,'th')
  })
- cell(h,'Comments',1,'','th').rowSpan=2
  for(const g of groups){
   const b=t.createTBody()
-  cell(b.insertRow(),g.name+'  ·  '+(g.rating?g.rating+' A  ·  ':'')+g.lines.length+' feeders',23,'busBand','th')
+  cell(b.insertRow(),g.name+'  ·  '+(g.rating?g.rating+' A  ·  ':'')+g.lines.length+' feeders',22,'busBand','th')
   for(const l of g.lines){
    const r=b.insertRow(),item=l.item
    cell(r,l.slot,1,'slot')
    cell(r,'',1,'tagCell').append(btn(item.tag,()=>openRecord(item),'textBtn'))
    for(const s of [l.description,l.duty,item.phases,item.volts])cell(r,s??'—')
    for(const z of l.cases)for(const k of ['pf','kw','kvar','amps'])cell(r,number(z[k]))
-   cell(r,l.comment,1,'remarks')
   }
   for(const slot of g.spares){
-   const r=b.insertRow();cell(r,slot,1,'slot');cell(r,'SPARE',1,'tagCell');cell(r,'',21)
+   const r=b.insertRow();cell(r,slot,1,'slot');cell(r,'SPARE',1,'tagCell');cell(r,'',20)
   }
   const r=b.insertRow();r.className='subTotal';cell(r,'Total',6)
   for(const z of g.cases)for(const k of ['pf','kw','kvar','amps'])cell(r,number(z[k]))
-  cell(r,'')
   for(const [label,format] of [
    ['Apparent power',z=>number(z.kva)+' kVA'],['Power factor',z=>percent(z.pf==null?null:z.pf*100)],
    ['Bus loading',z=>g.rating&&z.amps!=null?percent(z.amps/g.rating*100):'—'],
@@ -71,7 +68,6 @@ function renderGearSchedule(p,n,box){
    ['Total amps',z=>number(z.amps,1)+' A']]){
     const r=b.insertRow();r.className='metric';cell(r,label,6)
     for(const z of g.cases)cell(r,format(z),4)
-    cell(r,'')
    }
  }
  scroll.append(t);wrap.append(scroll)
@@ -93,3 +89,4 @@ function renderGearSchedule(p,n,box){
  if(groups.some(g=>g.pending)||p.loads.some(r=>r.bus===n.tag))wrap.prepend($el('p','Review bus assignments. Totals cover the feeders shown only.','bad'))
  box.append(wrap)
 }
+

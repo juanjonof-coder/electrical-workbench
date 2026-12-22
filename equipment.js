@@ -102,7 +102,7 @@ function schedulePanel(p,box){
    if(key==='s'||key==='w')tr.insertCell().append($el('b',String(x[key]/100)),$el('small','Duty '+x[key+'u']))
    tr.insertCell().append($el('b',fmt(r[key].kw)+' kW'),$el('small',fmt(r[key].kvar)+' kvar'))
   }
-  tr.insertCell().append(factorInput(p,x,r.nec.factor,wrap))
+  tr.insertCell().append(factorDisplay(x,r.nec))
   for(const t of [val(r.nec.adj),fmt(r.nec.kw),fmt(r.nec.kvar),val(r.nec.amps,1)])tr.insertCell().textContent=t
   tr.insertCell().append(btn('Unassign',()=>change(()=>{p.loads.find(y=>y.id===x.id).bus=''}),'textBtn'))
  }

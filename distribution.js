@@ -150,7 +150,7 @@ function drawSingle(p){
  const box=$('single');box.replaceChildren()
  if(hasDraft()){box.append('Complete the highlighted load rows to refresh the drawing.');return}
  const bar=$el('div',null,'row'),title=$el('h2','Primary distribution'),panel=$el('div',null,'diagram')
- bar.append(title,btn('＋ Add equipment',()=>editNode(),'green'))
+ bar.append(title);if(!p.nodes.length)bar.append(btn('Create first equipment',()=>editNode()))
  box.append(bar,$el('p','Select a symbol to edit. Primary supplies only · design demand · conceptual, not for construction.'),panel)
  function draw(item,load=false){
   const branch=$el('div',null,'branch'),body=btn('',()=>load?edit('load',p.loads.indexOf(item)):editNode(item),'device')

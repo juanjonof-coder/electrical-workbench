@@ -41,6 +41,15 @@ function mccSheet(p,n,a,box){
 
  if(a.partial)wrap.append(info);else wrap.append($el('h2',n.tag+' · '+String(n.notes||n.kind).split(' · ')[0]),info)
  for(const msg of a.issues)wrap.append($el('p',msg,'bad'))
+ const changed=rows.filter(({x,nec})=>x.necFactor!=null&&Number(x.necFactor)!==nec.factor)
+ const excluded=rows.filter(({nec})=>nec.factor===0)
+ if(changed.length||excluded.length){
+  const review=$el('details',null,'factorReview')
+  review.append($el('summary','Factor review · '+[changed.length?changed.length+' different from saved values':'',excluded.length?excluded.length+' standby excluded':''].filter(Boolean).join(' · ')))
+  if(excluded.length)review.append($el('p','Workbook scenario excludes standby loads. Verify that these loads cannot run concurrently before using the estimate.'))
+  for(const {x,nec} of changed)review.append($el('p',x.tag+' · '+num(+x.necFactor)+' → '+num(nec.factor)))
+  wrap.append(review)
+ }
  const head=t.createTHead(),top=head.insertRow(),sub=head.insertRow()
  const title=(tr,label,w=1,h=1,cls='')=>{
   const th=$el('th',label,cls);th.colSpan=w;th.rowSpan=h;tr.append(th)
@@ -58,7 +67,7 @@ function mccSheet(p,n,a,box){
  }
  title(top,'NEC\nFactor',1,2,'necBand');title(top,'Current\nAdjustment\nFactor',1,2,'necBand')
  group(names[4],['kW','kVAR','Amps'],'necBand')
- for(const label of ['Comments','Rev No.',''])title(top,label,1,2)
+ for(const label of ['Rev No.',''])title(top,label,1,2)
  const body=t.createTBody()
  rows.forEach(({x,cells},i)=>{
   const tr=body.insertRow()
@@ -66,10 +75,10 @@ function mccSheet(p,n,a,box){
   const tag=tr.insertCell();tag.className='tagCell'
   tag.append(btn(x.tag,()=>edit('load',p.loads.findIndex(y=>y.id===x.id)),'textBtn'))
   cells.forEach((v,j)=>{
-   if(!j)return
+   if(!j||j===29)return
    const td=tr.insertCell()
-   if(j===24){td.append(factorInput(p,x,v,scroll));return}
-   if(j===1||j===29)td.className='mccDesc'
+   if(j===24){td.append(factorDisplay(x,a.rows[i].nec));return}
+   if(j===1)td.className='mccDesc'
    td.textContent=v==null?'':j===9?percent(v):typeof v==='number'&&j>=8?num(v):v
    if(![ 'HP','kW','kVA' ].includes(x.unit)&&j===5)td.textContent=x.kw+' '+x.unit
   })
@@ -82,10 +91,10 @@ function mccSheet(p,n,a,box){
   if(i===2)cell(totals,'')
   cell(totals,'Total',i===4?2:1);cell(totals,num(z.kw));cell(totals,num(z.kvar))
  })
- cell(totals,'',4)
+ cell(totals,'',3)
  for(const [label,output] of [['kVA',z=>num(z.kva)],['PF',z=>percent(z.pf)],['% Bus Loading',z=>percent(z.pct)],['% Bus Spare',z=>percent(z.pct==null?null:1-z.pct)],['Total Amps',z=>num(z.amps,1)]]){
   const tr=body.insertRow();tr.className='metric';cell(tr,'',12)
-  cases.forEach((z,i)=>{if(i===2)cell(tr,'');cell(tr,label,i===4?3:2);cell(tr,output(z))});cell(tr,'',4)
+  cases.forEach((z,i)=>{if(i===2)cell(tr,'');cell(tr,label,i===4?3:2);cell(tr,output(z))});cell(tr,'',3)
  }
  scroll.append(t)
  const summary=$el('table',null,'gearSummary'),h=summary.createTHead().insertRow(),b=summary.createTBody()
@@ -98,28 +107,24 @@ function mccSheet(p,n,a,box){
  line('Worst Case Load · '+names[cases.indexOf(peak)],peak,'metric')
  line('Worst Case Load × Contingency Factor × Spare Capacity',design,'subTotal')
  const footer=$el('div',null,'scroll');footer.append(summary)
- wrap.append(scroll,$el('small','NEC factor · Enter a fixed value or clear it to restore Auto.'),$el('p','Contingency factor for unknown loads & auxiliaries (growth factor) '+growth+'%  ·  Spare capacity '+spare+'%  ·  Loading basis '+(a.limit?a.limit+' A':'unrated')),footer)
+ wrap.append(scroll,$el('small','Calculated factors by direct supply. Select a factor for its basis.'),$el('p','Contingency factor for unknown loads & auxiliaries (growth factor) '+growth+'%  ·  Spare capacity '+spare+'%  ·  Loading basis '+(a.limit?a.limit+' A':'unrated')),footer)
  box.append(wrap)
 }
 
 
-function factorInput(p,x,valueNow,wrap){
- const factor=$el('input')
-  factor.type='text';factor.inputMode='decimal';factor.style.width='8em'
-  factor.setAttribute('aria-label','NEC factor for '+x.tag)
-  factor.value=x.necFactor??'';factor.placeholder='Auto · '+fmt(valueNow)
-  factor.title="Manual override"+' · Clear to restore Auto'
-  factor.oninput=()=>factor.setCustomValidity('')
-  factor.onkeydown=e=>{if(e.key==='Enter')factor.blur()}
-  factor.onchange=()=>{
-   const value=factor.value.trim()
-   if(value&&(!/^(?:[0-9]+[.]?[0-9]*|[.][0-9]+)$/.test(value)||!Number.isFinite(+value))){
-    factor.setCustomValidity('Enter a nonnegative number or clear for Auto.');factor.reportValidity();return
-   }
-   const load=p.loads.find(y=>y.id===x.id),left=wrap.scrollLeft,top=wrap.scrollTop
-   change(()=>{if(value)load.necFactor=+value;else delete load.necFactor})
-   const next=document.querySelector('#network .mccBook .gearScroll, #network .scheduleRows')
-   if(next){next.scrollLeft=left;next.scrollTop=top}
-  }
- return factor
+
+function factorDisplay(x,n){
+ const text=n.factor.toFixed(2)
+ const changed=x.necFactor!=null&&Number(x.necFactor)!==n.factor
+ const b=btn(text,()=>explain(x.tag+' · Calculated factor',[
+  n.basis,
+  'Direct supply · '+(x.bus||'Unassigned'),
+  n.current==null?'Current unavailable':fmt(n.current)+' A × '+text+' = '+fmt(n.amps)+' A',
+  ...(x.necFactor!=null&&Number(x.necFactor)!==n.factor?['Previous saved value '+fmt(+x.necFactor)+' is ignored. Verify service and duty.']:[]),
+  'Preliminary load estimate. Verify motor current, duty, standby operation and feeder requirements separately.'
+ ]),'calculatedFactor')
+ if(changed)b.classList.add('factorChanged')
+ b.title=n.basis+(changed?' · Previous '+fmt(+x.necFactor):'')
+ b.setAttribute('aria-label','Calculated factor for '+x.tag+' · '+text)
+ return b
 }

@@ -73,11 +73,6 @@ function reviewLoads(raw,p,clear=false,exclude=false){
    for(const k of ['description','rev','location','old','notes'])x[k]=get(k)
    x.su=number('summer duty',0,1,1);x.wu=number('winter duty',0,1,1)
    x.flc=number('motor flc',.001,1e6,null);x.duration=get('duration')
-   if(lower(get('nec mode'))!=='auto'&&get('nec factor')){
-    const factor=get('nec factor')
-    if(!/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(factor)||!Number.isFinite(Number(factor)))throw Error('Check NEC factor.')
-    x.necFactor=Number(factor)
-   }
    const result=rowPower(x,p.factors)
    if(!Number.isFinite(result.c.kva))throw Error('Check nameplate inputs.')
    if(x.notes)flags.push(line+' · '+x.notes)
@@ -237,4 +232,5 @@ else {
   dialog.close();location.hash='loads'
  }
 }
+
 
