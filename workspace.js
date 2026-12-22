@@ -164,6 +164,12 @@ function render(){
  for(const a of $('nav').children)a.classList.toggle('active',a.hash===location.hash)
  for(const k in sections)$(k).hidden=k!==page
  $('actions').hidden=page!=='loads'
+ $('newEquipment')?.remove()
+ if(page==='equipment'&&!hasDraft()){
+  const add=btn('＋ Add equipment',()=>editNode(),'green')
+  add.id='newEquipment'
+  $('actions').after(add)
+ }
  $('nodeTags').replaceChildren(...p.nodes.map(x=>new Option(x.tag,x.tag)))
  $('undo').disabled=!prev
  summary()
@@ -203,5 +209,6 @@ $('add').onclick=()=>{
 }
 $('export').onclick=exportCSV
 $('find').oninput=filterRows;$('busFilter').onchange=filterRows
+
 
 

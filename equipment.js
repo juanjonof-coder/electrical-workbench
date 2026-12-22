@@ -67,13 +67,14 @@ function schedulePanel(p,box){
  if(!n)return false
  if(!distributionView&&n.buses){activeParent=n.id;activeSupply='';return false}
  const a=equipmentStudy(p,n,!distributionView)
- const header=$el('div',null,'row'),picker=$el('select')
- picker.setAttribute('aria-label',distributionView?'Parent equipment':'Direct feeders from')
- for(const item of items)picker.add(new Option(item.tag,item.id,false,item===n))
- picker.onchange=()=>openRecord(items.find(x=>x.id===picker.value),distributionView)
- header.append(btn(distributionView?'‹ All parents':'‹ All equipment',()=>{if(distributionView)activeParent='';else activeSupply='';drawNetwork(p)},'textBtn'),distributionView?'Parent equipment':'Direct feeders from',picker,btn('Equipment settings',()=>editNode(n)))
- if(!distributionView)header.append(btn('＋ Add equipment',()=>editNode(),'green'))
- box.replaceChildren(header)
+ if(distributionView){
+  const header=$el('div',null,'row'),picker=$el('select')
+  picker.setAttribute('aria-label','Parent equipment')
+  for(const item of items)picker.add(new Option(item.tag,item.id,false,item===n))
+  picker.onchange=()=>openRecord(items.find(x=>x.id===picker.value),true)
+  header.append(btn('‹ All parents',()=>{activeParent='';drawNetwork(p)},'textBtn'),'Parent equipment',picker,btn('Equipment settings',()=>editNode(n)))
+  box.replaceChildren(header)
+ }else equipmentHeader(p,box,n)
  const workbookMcc=!distributionView&&(n.kind==='MCC'||n.kind==='Panelboard'||n.kind==='PDP'||a.match&&!n.buses)
  const val=(x,d=2)=>x==null?"—":x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d})
  if(!workbookMcc){
@@ -177,3 +178,13 @@ function schedulePanel(p,box){
 }
 
 
+
+function equipmentHeader(p,box,n){
+ const row=$el('div',null,'row'),label=$el('label','Direct feeders from '),picker=$el('select')
+ picker.setAttribute('aria-label','Direct feeders from')
+ for(const item of p.nodes)picker.add(new Option(item.tag,item.id,false,item===n))
+ picker.onchange=()=>openRecord(p.nodes.find(item=>item.id===picker.value),false)
+ label.append(picker)
+ row.append(label,btn('Equipment settings',()=>editNode(n),'textBtn'))
+ box.replaceChildren($el('h2','Equipment schedules'),row)
+}

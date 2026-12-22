@@ -99,7 +99,8 @@ function drawNetwork(p){
  if(schedulePanel(p,$('network')))return
  const box=$('network'),header=$el('div',null,'row')
  const parent=page==='distribution'
- header.append($el('h2',parent?'Parent equipment':'Equipment schedules'),btn(parent?'＋ Add parent':'＋ Add equipment',()=>editNode(null,[],parent),'green'))
+ header.append($el('h2',parent?'Parent equipment':'Equipment schedules'))
+ if(parent)header.append(btn('＋ Add parent',()=>editNode(null,[],true),'green'))
  box.replaceChildren(header)
  const open=p.loads.filter(x=>!x.bus).length
  if(parent){
@@ -120,12 +121,7 @@ function drawNetwork(p){
   const sources=p.nodes
   source=sources.find(n=>n.id===activeParent)||sources.find(n=>n.buses&&!n.parent)||sources.find(n=>n.buses)||sources[0]
   if(!source.buses){activeSupply=source.id;schedulePanel(p,box);return}
-  const label=$el('label','Direct feeders from '),picker=$el('select')
-  picker.setAttribute('aria-label','Direct feeders from')
-  for(const s of sources)picker.add(new Option(s.tag,s.id,false,s===source))
-  picker.onchange=()=>openRecord(sources.find(n=>n.id===picker.value),false)
-  label.append(picker)
-  box.append(label)
+  equipmentHeader(p,box,source)
   const standalone=p.nodes.filter(n=>!n.parent&&!n.buses)
   if(standalone.length){
    const other=$el('details')
@@ -135,7 +131,6 @@ function drawNetwork(p){
   }
  }
  if(source){
-  box.append(btn('Equipment settings',()=>editNode(source),'textBtn'))
   renderGearSchedule(p,source,box)
   if(p.loads.some(l=>l.bus===source.tag)){
    box.append($el('h3','Individual loads on this supply'))
