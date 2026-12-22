@@ -4,7 +4,7 @@ const extra={type:'Equipment type',phase:'Phases',service:'Service',split:'Motor
 const serviceLabels={C:'Continuous',S:'Standby',I:'Intermittent',WR:'Welding'}
 const typeLabels={MOTOR:'Motor',HEATER:'Heater',STATIC:'Static load',VFD:'Variable frequency drive',LUMPED:'Lumped load',XFMR:'Transformer'}
 const choices={type:Object.keys(typeLabels),unit:['kW','HP','kVA','A','kvar'],service:['C','S','I','WR'],phase:['3','1'],duration:['','continuous','other']}
-const output={installed:'Connected',s:'Summer',w:'Winter'}
+const output={installed:'Connected',s:'Summer',sp:'Peak summer',w:'Winter',wp:'Peak winter'}
 let grid=[],expanded=-1
 function relevant(line){
  const m=Number(line.raw.split)
@@ -32,7 +32,11 @@ function explainValue(line,key){
  info.push('Rating '+r.kw+' '+r.unit+' at '+(r.voltage||'unknown')+' V. Motor share '+r.split+'.')
  if(motor)info.push('Motor input = '+r.kw+(r.unit==='HP'?' × 0.74569987':'')+' × '+r.split+' × '+(key==='installed'?1:r.km)+' ÷ '+r.eff+' kW. Motor PF '+r.mpf+'.')
  if(r.split<1)info.push('Static electrical input '+fmt(z.stat)+' kW at PF '+r.pf+'. '+({A:'kVA = A × V × √phases ÷ 1000. kW = kVA × PF.',kVA:'kW = kVA × PF.',kvar:'kW = kvar ÷ tan(acos(PF)).',kW:'Static kW is already electrical input.'}[r.unit]||''))
- if(key!=='installed')info.push('Operating base × service × season × duty = '+fmt(z.c.kw)+' × '+z.md+' × '+r[key]+' × '+r[key+'u']+' = '+fmt(t.kw)+' kW.')
+ if(key!=='installed'){
+  const season=key[0],duty=Number(r[season+'u']??1),peak=key.endsWith('p')
+  if(peak)info.push('Peak duty is 1 for any positive duty and 0 otherwise. Entered duty = '+duty+'.')
+  info.push('Operating base × service × season × duty = '+fmt(z.c.kw)+' × '+z.md+' × '+r[season]+' × '+(peak?Number(duty>0):duty)+' = '+fmt(t.kw)+' kW.')
+ }
  info.push(powerExplanation(t),'Each component contributes kW × tan(acos(PF)) in kvar. Combine real and reactive power using √(kW² + kvar²).',t.amps==null?'Enter voltage to calculate current.':'Current = kVA × 1000 ÷ ('+r.voltage+' × √'+r.phase+') = '+fmt(t.amps)+' A.')
  explain(r.tag+' · '+label,info)
 }
@@ -84,6 +88,7 @@ function validateGrid(commit){
   for(const [k,el] of Object.entries(line.cells))el.classList.toggle('error',k===field)
  }
  showNEC(checked)
+ loadTotals()
  if(commit){
   if(errors)p.pending=grid.map(l=>l.raw)
   else{
@@ -234,7 +239,7 @@ function expandLine(i){
  expanded=i
  const l=grid[i];if(!l)return
  l.open.setAttribute('aria-expanded','true');l.tr.classList.add('selected')
- const tr=$el('tr'),td=tr.insertCell();td.colSpan=17;l.tr.after(tr);l.detail=tr
+ const tr=$el('tr'),td=tr.insertCell();td.colSpan=$('titles').rows[0].cells.length;l.tr.after(tr);l.detail=tr
  const detail=$el('div',null,'detail')
  const info=$el('div',null,'detailHead')
  info.append($el('b',null,'detailTag'),$el('span',null,'detailName'))
@@ -307,6 +312,7 @@ function filterRows(){
   if(!hide)count++;else {l.pick.checked=false;if(l.i===expanded)expandLine(l.i)}
  }
  allocation()
+ loadTotals()
  if(grid.every(l=>l.nec))showNEC(gridCheck(grid.map(l=>l.raw),project()))
  $('count').textContent=(count===grid.length?'':count+' of ')+grid.length+' loads'
 }
@@ -322,7 +328,7 @@ function renderRows(){
  $('titles').replaceChildren(tr)
  for(const raw of p.pending||p.loads.map(x=>sheetInputs(x,p.v)))makeLine(raw)
  if(!grid.length){
-  const cell=$('rows').insertRow().insertCell();cell.colSpan=17;cell.className='empty';cell.textContent='Add your first row or import a load list from Excel.'
+  const cell=$('rows').insertRow().insertCell();cell.colSpan=$('titles').rows[0].cells.length;cell.className='empty';cell.textContent='Add your first row or import a load list from Excel.'
  }
  updateFilters();filterRows();validateGrid(false)
  if(data.drafts?.[p.id]&&!hasDraft()){
@@ -417,4 +423,32 @@ function showNEC(checked){
   b.append($el('strong',label),$el('span',primaryPower(t)+' · '+fmt(t.kva)+' kVA'+(t.amps==null?'':' · '+fmt(t.amps)+' A')))
   box.append(b)
  }
+}
+
+function loadTotals(){
+ const footer=$('loadTotals'),visible=grid.filter(l=>!l.tr.hidden)
+ footer.replaceChildren()
+ if(!visible.length||grid.some(l=>!l.result))return
+ const row=footer.insertRow(),title=row.insertCell()
+ title.colSpan=2
+ title.append($el('b',visible.length===grid.length?'Total':'Filtered total'))
+ row.insertCell().colSpan=Object.keys(mainFields).length-1
+ for(const k of Object.keys(output)){
+  let kw=0,kvar=0
+  for(const l of visible){kw+=l.result[k].kw;kvar+=l.result[k].kvar}
+  const z=power(kw,kvar)
+  row.insertCell().append($el('strong',primaryPower(z)),$el('small',secondaryPower(z)))
+ }
+ const nec=row.insertCell()
+ nec.colSpan=necTitles.length
+ nec.append(btn('View NEC totals by supply ↓',()=>{
+  const box=$('necTotals').parentElement
+  box.open=true;box.scrollIntoView({block:'nearest'})
+ },'textBtn'))
+}
+document.getElementById('jump').onclick=e=>{
+ const at=e.target.dataset.at
+ if(at==null)return
+ const cells=$('titles').rows[0].cells
+ $('sheet').scrollLeft=Number(at)?cells[at].offsetLeft-cells[2].offsetLeft:0
 }

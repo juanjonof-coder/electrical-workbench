@@ -153,3 +153,24 @@ dialog p,dialog label,dialog form>button{margin-top:12px}#fields{grid-template-c
 #sheet .currentNote{color:#365369}
 #sheet .field-service{grid-column:1/-1}
 #sheet .detail .field-type select{padding-left:6px}
+#sheet{max-height:max(52vh,calc(100dvh - 276px));scroll-padding-bottom:56px}
+#sheet tfoot{position:sticky;bottom:0;z-index:2}
+#sheet tfoot tr td{background:#edf3f8;border-top:1px solid #b9cbd9;color:#173c59;font-size:13px;text-align:right;padding:8px 10px}
+#sheet tfoot td:first-child{position:sticky;left:0;text-align:left;z-index:1}
+#sheet tfoot small{display:block;font-size:11.5px;color:#40586c}
+#sheet tfoot td:last-child{text-align:left;background:#e4f3ed}
+#sheet tfoot .textBtn{width:auto;height:auto;padding:4px}
+#jump{display:flex;flex-wrap:wrap;gap:3px}
+#jump button{border:none;background:#f1f5f8;color:#36556b;font-size:12px;padding:7px 10px}
+#jump button:hover,#jump button:focus{background:#d4eee3;color:#075b47}
+#loads .necBar,#loads .sheetHelp{margin:0;padding:10px 15px;border-top:1px solid #e0e8ee;font-size:13px}
+#loads summary{font-weight:600}
+#loads .sheetHelp{color:#577085}
+#sheet th.nec{min-width:86px}
+@media(max-width:640px){
+ #jump{width:100%;justify-content:space-between}
+ #jump button{padding:7px 5px;font-size:11px}
+ #sheet .tag,#sheet th:nth-child(2){width:84px;max-width:84px;min-width:84px}
+ #sheet th:nth-child(n+10):not(.nec){min-width:174px}
+ #sheet .number small{font-size:10.5px}
+}

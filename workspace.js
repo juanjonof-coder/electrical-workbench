@@ -87,11 +87,13 @@ function designPower(a){
  return power(z.kw*f,z.kvar*f)
 }
 function summary(){
- const p=project(),{a,text}=results(p),box=$('summary')
- box.hidden=!['overview','loads'].includes(page);box.replaceChildren()
+ const p=project(),box=$('summary')
+ box.hidden=page!=='overview';box.replaceChildren()
  const incomplete=hasDraft()
  $('warning').hidden=!incomplete
  $('warning').textContent='Incomplete edits saved separately. Project totals are paused until the highlighted rows are complete.'
+ if(box.hidden)return
+ const {a,text}=results(p)
  for(const k of ['installed','s','w','design']){
   const z=k==='design'?designPower(a):a.totals[k]
   const title=k==='design'?'Design demand':names[k]
@@ -141,7 +143,7 @@ function render(){
  $('projects').replaceChildren(...data.items.map((x,i)=>new Option(x.name,i,false,i===data.idx)),new Option('＋ New project','new'))
  $('crumb').textContent=p.name+'    /    '+sections[page]
  $('heading').textContent=sections[page]
- $('byline').textContent=page==='loads'?'Select rows to assign equipment. Expand a row for seasonal factors.':p.name
+ $('byline').textContent=page==='loads'?'Select one or more devices to assign an upstream supply.':p.name
  for(const a of $('nav').children)a.classList.toggle('active',a.hash===location.hash)
  for(const k in sections)$(k).hidden=k!==page
  $('actions').hidden=page!=='loads'
@@ -183,3 +185,4 @@ $('add').onclick=()=>{
 }
 $('export').onclick=exportCSV
 $('find').oninput=filterRows;$('busFilter').onchange=filterRows
+

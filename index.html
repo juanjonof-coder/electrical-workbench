@@ -1,19 +1,19 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Electrical Workbench</title><link rel=stylesheet href=ui.css?v=15>
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Electrical Workbench</title><link rel=stylesheet href=ui.css?v=16>
 <body>
 <aside><div class=brand><svg viewBox="0 0 36 36" width=36><rect width="36" height="36" rx="10" fill="#93ead7"/><path d="M19 5L8 21h9l-1 10 12-17h-9z" fill="#102c3d"/></svg>Electrical<br>Workbench</div>
 <label class=eyebrow for=projects>Project</label><select id=projects></select>
 <nav id=nav></nav>
-<div class=bottom><button id=criteria>⚙　Project settings</button><span>Local workspace　·　1.5</span></div>
+<div class=bottom><button id=criteria>⚙　Project settings</button><span>Local workspace　·　1.6</span></div>
 </aside><main>
 <header class=row><span id=crumb></span><div><span id=storage role=status></span> <button id=undo title="Undo last edit">↶ Undo</button></div></header>
 <div class="row intro"><div><h1 id=heading></h1><p id=byline></p></div><div id=actions><button id=importLoads>↓　Import</button> <button id=export>↑　Export</button> <button id=add class=green>＋ Add row</button></div></div>
 <div id=warning role=status hidden></div>
 <div id=summary></div>
 <section id=loads>
-<div class=panel><div class="row tools"><input id=find type=search placeholder="Search loads…" aria-label="Search loads"><select id=busFilter aria-label="Filter by supply"></select><span id=count></span></div>
-<div id=allocation hidden></div><div class=scroll id=sheet><table><thead id=titles></thead><tbody id=rows></tbody></table></div>
-<div class=necBar><strong>NEC load estimates · By direct supply</strong><div id=necTotals></div></div>
-<div class=help>Type any nonnegative NEC factor. Clear for Auto. Auto uses existing ratings and service. Estimates only. Verify separately for feeder sizing. Amber inputs match defaults. Check PF and efficiency (0.91 = 91%). Use › for seasonal factors. Select a blue result to see the calculation.</div></div>
+<div class=panel><div class="row tools"><input id=find type=search placeholder="Search loads…" aria-label="Search loads"><select id=busFilter aria-label="Filter by supply"></select><span id=count></span><div id=jump role=group aria-label="Jump to columns"><button data-at="0">Devices</button><button data-at="9">Connected</button><button data-at="10">Summer</button><button data-at="12">Winter</button><button data-at="14">NEC</button></div></div>
+<div id=allocation hidden></div><div class=scroll id=sheet><table><thead id=titles></thead><tbody id=rows></tbody><tfoot id=loadTotals></tfoot></table></div>
+<details class=necBar><summary>NEC estimates by direct supply</summary><div id=necTotals></div></details>
+<details class=sheetHelp><summary>Calculation notes</summary><div class=help>Seasonal peaks use full duty for operating loads. Zero duty stays off. Amber inputs use default values. Select any result for its calculation. Clear a manual NEC factor to restore Auto. Verify estimates separately before sizing.</div></details></div>
 </section>
 <section id=single hidden></section><section id=overview hidden><div class=panel id=projectOverview></div><div class=panel id=balances></div></section>
 <section id=distribution hidden><div class=panel id=network></div></section>
@@ -24,7 +24,7 @@
 <dialog id=editor><form id=form><div class=row><h2 id=title></h2><button type=button id=cancel>Close</button></div><div id=fields></div><p>Capacity, growth and spare apply to the whole project. Use a shared capacity only where applicable. Service multipliers are editable assumptions.</p><button class=green>Save project</button></form></dialog>
 <dialog id=explain><div class=row><h2 id=exTitle></h2><button id=exClose>Close</button></div><div id=exBody></div></dialog>
 <datalist id=types></datalist>
-<script src=engine.js></script><script src=worksheet.js?v=15></script><dialog id=component><form id=componentForm>
+<script src=engine.js></script><script src=worksheet.js?v=16></script><dialog id=component><form id=componentForm>
 <div class=row><h2 id=nodeTitle></h2><button type=button id=closeNode>Close</button></div>
 <div class=pair><label>Equipment tag<input name=tag maxlength=80 required></label>
 <label>Equipment type<input name=kind list=kinds placeholder="Any type"></label>
@@ -64,4 +64,4 @@
 <div id=overlap hidden><label><input type=checkbox id=omit><span id=panelNames></span></label></div><div id=batchSummary role=status></div>
 <div class=scroll><table><thead><tr><th>Tag</th><th>Supply</th><th>Rating</th><th>V</th><th>Ph</th><th>Svc</th><th>Winter</th><th>Summer</th><th>Notes</th></tr></thead><tbody id=batchRows></tbody></table></div>
 <div class=row><span>Append to current project · Undo as one batch</span><button id=commitBatch class=green disabled>Add loads</button></div>
-</dialog><script src=nec.js?v=15></script><script src=register.js?v=15></script><script src=distribution.js></script><script src=workspace.js></script><script src=import.js?v=15></script><script src=records.js></script></body></html>
+</dialog><script src=nec.js?v=16></script><script src=register.js?v=16></script><script src=distribution.js?v=16></script><script src=workspace.js?v=16></script><script src=import.js?v=16></script><script src=records.js></script></body></html>

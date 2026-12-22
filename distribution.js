@@ -10,8 +10,7 @@ function allocation(){
  const ids=new Set(chosen.map(l=>l.raw.id)),rows=p.loads.filter(x=>ids.has(x.id))
  const picker=$el('select');picker.setAttribute('aria-label','Assign selected loads')
  picker.add(new Option('Choose supply…',''))
- const best=rankSupplies(p,rows)[0]
- for(const n of p.nodes)picker.add(new Option(n.tag+(best?.tag===n.tag?' · Suggested':''),n.id))
+ for(const n of p.nodes)picker.add(new Option([n.tag,n.volts?n.volts+' V':'',n.area].filter(Boolean).join(' · '),n.id))
  picker.add(new Option('Unassigned','none'))
  const hint=$el('span',null,'hint'),apply=btn('Assign',()=>{
   const n=p.nodes.find(n=>n.id===picker.value)
@@ -23,15 +22,10 @@ function allocation(){
  picker.onchange=()=>{
   apply.disabled=!picker.value
   const n=p.nodes.find(n=>n.id===picker.value)
-  if(!n){
-   hint.textContent=picker.value?'Remove primary supply':best?'Suggested · '+best.tag+' · '+best.local+' area matches · '+(best.verified?'Voltage and capacity checked':'Verify voltage or capacity'):'No candidate found. Check ratings, voltage and service.'
-   return
-  }
-  const next={...p,loads:p.loads.map(x=>ids.has(x.id)?{...x,bus:n.tag}:x)}
-  hint.textContent=ancestors(p.nodes,n.tag).map(tag=>{
-   const s=studyNode(next,p.nodes.find(x=>x.tag===tag))
-   return [tag,fmt(s.z.kva)+' kVA',headroom(s),...s.warnings].join(' · ')
-  }).join('  →  ')
+  const conflicts=n?rows.filter(x=>(n.volts&&x.voltage&&+n.volts!==+x.voltage)||(+n.phases===1&&+x.phase===3)):[]
+  hint.textContent=conflicts.length?'Check voltage or phases for '+conflicts.map(x=>x.tag).join(', '):picker.value==='none'?'Remove primary supply':''
+  hint.hidden=!hint.textContent
+  hint.classList.toggle('bad',!!conflicts.length)
  }
  picker.onchange()
  box.append(picker,apply,btn('＋ New equipment',()=>editNode(null,rows)),hint)
@@ -118,3 +112,4 @@ function drawSingle(p){
  }
  if(!panel.children.length)panel.append('Add equipment or enter loads to start a diagram.')
 }
+
