@@ -164,11 +164,12 @@ function render(){
  for(const a of $('nav').children)a.classList.toggle('active',a.hash===location.hash)
  for(const k in sections)$(k).hidden=k!==page
  $('actions').hidden=page!=='loads'
- $('newEquipment')?.remove()
+ $('equipmentActions')?.remove()
  if(page==='equipment'&&!hasDraft()){
-  const add=btn('＋ Add equipment',()=>editNode(),'green')
+  const group=$el('div');group.id='equipmentActions'
+  const add=btn('＋ Add equipment',()=>editNode())
   add.id='newEquipment'
-  $('actions').after(add)
+  group.append(add);$('actions').after(group)
  }
  $('nodeTags').replaceChildren(...p.nodes.map(x=>new Option(x.tag,x.tag)))
  $('undo').disabled=!prev

@@ -190,8 +190,11 @@ function equipmentHeader(p,box,n){
  row.append(label,btn('Equipment settings',()=>editNode(n),'textBtn'))
  row.style.justifyContent='flex-start'
  label.style.cssText='display:flex;align-items:center;gap:10px;flex-wrap:wrap'
+ $('addMcc')?.remove()
  if(/switchgear|SWG/i.test(n.kind||'')||/SWG/i.test(n.tag)){
-  row.append(btn('＋ Add MCC',()=>editNode(null,[],false,null,n),'green'))
+  const add=btn('＋ Add MCC',()=>editNode(null,[],false,null,n))
+  add.id='addMcc';add.title='Add MCC to '+n.tag
+  $('equipmentActions')?.append(add)
  }
  const upstream=p.nodes.find(item=>item.tag===n.parent)
  if(upstream)row.append(btn('Supplied by '+upstream.tag,()=>openRecord(upstream,false),'textBtn'))
