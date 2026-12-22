@@ -159,7 +159,7 @@ else {
    while(data.items.some(x=>x.name.toLowerCase()===equipment.name.toLowerCase()))equipment.name=base+' ('+(++suffix)+')'
    identify(equipment);activeSupply=equipment.nodes[0].id
    change(()=>{data.idx=data.items.push(equipment)-1})
-   dialog.close();location.hash='distribution';return
+   dialog.close();location.hash='equipment';return
   }
   change(()=>{project().loads.push(...batch)})
   dialog.close();location.hash='loads'

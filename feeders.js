@@ -1,6 +1,15 @@
-// Each immediate feeder contributes its downstream rows once, without local margins.
+function clearBus(p,child){
+ const old=p.nodes.find(n=>n.tag===child.parent)
+ if(old?.sections)delete old.sections[child.id]
+}
+function placeChild(p,n,child,bus){
+ clearBus(p,child)
+ child.parent=bus?n.tag:''
+ if(bus)n.sections[child.id]=bus
+}
 function feederGroups(p,n,a){
- const groups=(n.splitBus?['Left','Right','Pending']:['Main']).map(side=>({side,items:[],rating:Number(side==='Main'?n.busAmps:n[side+'Rating'])||null}))
+ const groups=n.buses.map(bus=>({...bus,items:[]}))
+ const pending={pending:true,name:'Choose a bus',items:[]}
  const div=Number(n.phases||3)===3&&a.match?1.732:Math.sqrt(Number(n.phases||3))
  function values(rows){
   const {totals}=scenarios(p,rows)
@@ -9,19 +18,64 @@ function feederGroups(p,n,a){
    return {...t,amps:amps==null?null:t.kva*1000/n.volts/div}
   })
  }
- function add(item,rows,child){
-  const group=groups.find(g=>g.side===n.sections?.[item.id])||groups.at(-1)
-  group.items.push({item,child,rows,values:values(rows)})
+ for(const item of p.nodes.filter(c=>c.parent===n.tag)){
+  const rows=studyNode(p,item).rows
+  const group=groups.find(b=>b.id===n.sections[item.id])||(groups.length===1?groups[0]:pending)
+  group.items.push({item,rows,values:values(rows)})
  }
- for(const child of p.nodes.filter(c=>c.parent===n.tag))add(child,studyNode(p,child).rows,true)
- for(const x of p.loads.filter(x=>x.bus===n.tag))add(x,[x],false)
+ if(pending.items.length)groups.push(pending)
  for(const g of groups){
   g.values=values(g.items.flatMap(i=>i.rows))
   g.peak=g.values[0].amps==null?null:Math.max(...g.values.map(v=>v.amps))
  }
- return groups.filter(g=>g.side!=='Pending'||g.items.length)
+ return groups
 }
-function distributionSheet(p,n,a,box){
+function busEditor(p,n,bus){
+ const dlg=$el('dialog'),form=$el('form'),head=$el('div',null,'row')
+ head.append($el('h2',bus?'Edit bus section':'Add bus section'),btn('Close',()=>dlg.close()))
+ form.append(head)
+ function field(label,type,value){
+  const l=$el('label',label),input=$el('input')
+  Object.assign(input,{type,value});l.append(input);form.append(l);return input
+ }
+ let i=n.buses.length
+ const next=()=> 'Bus '+(i<26?String.fromCharCode(65+i):String(i+1))
+ while(n.buses.some(b=>b.name===next()))i++
+ const name=field('Section name','text',bus?.name||next())
+ name.required=true;name.maxLength=60
+ const rating=field('Bus rating (A)','number',bus?.rating||'')
+ rating.min='0.001';rating.step='any'
+ const error=$el('p','','bad'),actions=$el('div',null,'row')
+ if(bus&&n.buses.length>1)actions.append(btn('Remove section',()=>{
+  if(p.nodes.some(c=>c.parent===n.tag&&n.sections[c.id]===bus.id)){
+   error.textContent='Move or disconnect the child equipment before removing this section.';return
+  }
+  change(()=>{n.buses=n.buses.filter(b=>b!==bus);syncBusRating(n)})
+  dlg.close()
+ }))
+ actions.append($el('button',bus?'Save section':'Add section','green'))
+ form.append(error,actions)
+ form.onsubmit=e=>{
+  e.preventDefault()
+  const title=name.value.trim()
+  if(!title||n.buses.some(b=>b!==bus&&b.name.toLowerCase()===title.toLowerCase())){
+   error.textContent='Enter a unique section name.';return
+  }
+  change(()=>{
+   if(!bus&&n.buses.length===1)for(const c of p.nodes.filter(c=>c.parent===n.tag))n.sections[c.id]=n.buses[0].id
+   const fields={name:title,rating:+rating.value||null}
+   if(bus)Object.assign(bus,fields)
+   else n.buses.push({id:crypto.randomUUID(),...fields})
+   syncBusRating(n)
+  })
+  dlg.close()
+ }
+ dlg.append(form);document.body.append(dlg);dlg.onclose=()=>dlg.remove();dlg.showModal();name.select()
+}
+function syncBusRating(n){
+ n.busAmps=n.buses.length===1?n.buses[0].rating:null
+}
+function allowanceForm(p,n,box){
  const controls=$el('form',null,'allowances')
  function field(title,el){
   const label=$el('label',title);label.append(el);controls.append(label)
@@ -41,16 +95,13 @@ function distributionSheet(p,n,a,box){
  const local=localAllowances(p,n)
  const mode=choice('Design allowances',[['auto',n.parent?'Auto · Off':'Auto · Project'],['off','Off'],['project','Project defaults'],['custom','Custom']],n.allowanceMode||'auto')
  const growth=number('Growth (%)',local.growth),spare=number('Spare (%)',local.spare)
- const split=choice('Bus layout',[['single','Single bus'],['split','Left / right']],n.splitBus?'split':'single')
- const left=number('Left bus (A)',n.LeftRating,.001),right=number('Right bus (A)',n.RightRating,.001)
  function refresh(){
   const custom=mode.value==='custom'
   const source=custom?{growth:n.growth??p.growth,spare:n.spare??p.spare}:localAllowances(p,{...n,allowanceMode:mode.value})
   growth.disabled=spare.disabled=!custom
   growth.value=source.growth||0;spare.value=source.spare||0
  }
- function layout(){for(const el of [left,right])el.parentElement.hidden=el.disabled=split.value!=='split'}
- mode.onchange=refresh;split.onchange=layout;refresh();layout()
+ mode.onchange=refresh;refresh()
  const save=$el('button','Apply','green')
  save.disabled=true
  controls.oninput=controls.onchange=()=>{save.disabled=false}
@@ -60,35 +111,49 @@ function distributionSheet(p,n,a,box){
   change(()=>{
    n.allowanceMode=mode.value
    if(mode.value==='custom'){n.growth=+growth.value;n.spare=+spare.value}
-   n.splitBus=split.value==='split'
-   if(n.splitBus){n.LeftRating=+left.value;n.RightRating=+right.value}
   })
  }
  box.append(controls)
  box.append($el('p','Auto uses project defaults at the top of each supply chain and zero below it. Custom values apply only to this sheet.'))
+}
+function distributionSheet(p,n,a,box){
  const actions=$el('div',null,'row')
- actions.append($el('h3','Outgoing feeders & direct loads'))
- const connect=$el('select')
- connect.setAttribute('aria-label','Connect downstream equipment')
- connect.add(new Option('Connect equipment…',''))
- for(const c of p.nodes)if(!c.parent&&!ancestors(p.nodes,n.tag).includes(c.tag))connect.add(new Option(c.tag,c.id))
- connect.onchange=()=>{
-  const child=p.nodes.find(c=>c.id===connect.value)
-  if(child)change(()=>{child.parent=n.tag})
- }
- if(connect.options.length>1)actions.append(connect)
- actions.append(btn('＋ New feeder',()=>{editNode();$('componentForm').elements.parent.value=n.tag}))
+ actions.append($el('h3','Bus sections'),btn('＋ Add bus section',()=>busEditor(p,n),'green'))
  box.append(actions)
- box.append($el('p','Each row uses this supply’s voltage and excludes downstream allowances. Open a feeder tag to inspect its distribution sheet.'))
+ if(a.rows.length){
+  const direct=$el('p','Combined demand also includes '+a.rows.length+' direct loads outside the bus totals. ')
+  direct.append(btn('View equipment sheet',()=>openRecord(n,false),'textBtn'))
+  box.append(direct)
+ }
  const one=x=>x==null?'—':x.toFixed(1)
+ const available=p.nodes.filter(c=>!c.parent&&!ancestors(p.nodes,n.tag).includes(c.tag))
  for(const g of feederGroups(p,n,a)){
-  const pending=g.side==='Pending'
-  if(n.splitBus)box.append($el('h3',pending?'Assign a bus · included in combined demand only':g.side+' bus · '+g.rating+' A',pending?'bad':''))
-  if(!g.items.length){box.append($el('p','No feeders or direct loads assigned.'));continue}
-  const groupIndex=box.querySelectorAll('.feeders').length
+  const pending=g.pending,header=$el('div',null,'row busHead')
+  header.append($el('h3',g.name+(pending?'':g.rating?' · '+g.rating+' A':' · Unrated'),pending?'bad':''))
+  if(!pending){
+   const connect=$el('select')
+   connect.setAttribute('aria-label','Connect to '+g.name)
+   connect.add(new Option('Connect equipment…',''))
+   for(const c of available)connect.add(new Option(c.tag,c.id))
+   connect.add(new Option('＋ New equipment','new'))
+   connect.onchange=()=>{
+    if(connect.value==='new'){
+     connect.value=''
+     editNode(null,[],false,g.id)
+     $('componentForm').elements.parent.value=n.tag
+     return
+    }
+    const child=available.find(c=>c.id===connect.value)
+    if(child)change(()=>placeChild(p,n,child,g.id))
+   }
+   header.append(connect,btn('Edit section',()=>busEditor(p,n,n.buses.find(b=>b.id===g.id))))
+  }
+  box.append(header)
+  if(pending)box.append($el('p','Included in combined demand only. Select a section for each child.','bad'))
+  if(!g.items.length){box.append($el('p','No equipment connected.'));continue}
   const scroller=$el('div',null,'scroll feeders'),table=$el('table'),h=table.createTHead().insertRow(),body=table.createTBody()
   scroller.append(table);box.append(scroller)
-  for(const title of ['Tag / description',...(n.splitBus?['Bus']:[]),...a.results.map(x=>x.label)])h.append($el('th',title))
+  for(const title of ['Tag / description','Bus',...a.results.map(x=>x.label)])h.append($el('th',title))
   function appendValues(row,values,total=false){
    for(const t of values){
     const td=row.insertCell()
@@ -100,26 +165,26 @@ function distributionSheet(p,n,a,box){
     }
    }
   }
-  for(const {item,child,values} of g.items){
+  for(const {item,values} of g.items){
    const row=body.insertRow(),cell=row.insertCell()
-   cell.append(child?btn(item.tag,()=>{activeSupply=item.id;drawNetwork(p)},'textBtn'):$el('b',item.tag),$el('small',child?item.kind||'Equipment':item.description||'Direct load'))
-   if(n.splitBus){
-    const pick=$el('select')
-    pick.setAttribute('aria-label','Bus for '+item.tag)
-    for(const side of ['Pending','Left','Right'])pick.add(new Option(side,side,false,side===g.side))
-    pick.onchange=()=>{
-     const pos=scroller.scrollTop
-     change(()=>{n.sections??={};n.sections[item.id]=pick.value})
-     const same=box.querySelectorAll('.feeders')[groupIndex]
-     if(same)same.scrollTop=pos
-    }
-    row.insertCell().append(pick)
-   }
+   cell.append(btn(item.tag,()=>openRecord(item),'textBtn'),$el('small',item.kind||'Equipment'))
+   const pick=$el('select')
+   pick.setAttribute('aria-label','Bus for '+item.tag)
+   if(pending)pick.add(new Option('Choose…',''))
+   for(const b of n.buses)pick.add(new Option(b.name,b.id,false,b.id===g.id))
+   pick.add(new Option('Disconnect',''))
+   pick.onchange=()=>change(()=>placeChild(p,n,item,pick.value))
+   row.insertCell().append(pick)
    appendValues(row,values)
   }
   const total=table.createTFoot().insertRow()
-  total.insertCell().textContent=pending?'Unassigned total':g.side+' bus total'
-  if(n.splitBus)total.insertCell()
+  total.insertCell().textContent=pending?'Unassigned total':g.name+' total'
+  total.insertCell()
   appendValues(total,g.values,true)
  }
+ allowanceForm(p,n,box)
+}
+if(typeof module!=='undefined'){
+ var {scenarios}=require('./engine.js'),{studyNode}=require('./topology.js')
+ module.exports={feederGroups}
 }

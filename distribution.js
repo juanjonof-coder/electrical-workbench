@@ -10,7 +10,7 @@ function allocation(){
  const ids=new Set(chosen.map(l=>l.raw.id)),rows=p.loads.filter(x=>ids.has(x.id))
  const picker=$el('select');picker.setAttribute('aria-label','Assign selected loads')
  picker.add(new Option('Choose supply…',''))
- for(const n of p.nodes)picker.add(new Option([n.tag,n.volts?n.volts+' V':'',n.area].filter(Boolean).join(' · '),n.id))
+ for(const n of p.nodes.filter(n=>!n.buses))picker.add(new Option([n.tag,n.volts?n.volts+' V':'',n.area].filter(Boolean).join(' · '),n.id))
  picker.add(new Option('Unassigned','none'))
  const hint=$el('span',null,'hint'),apply=btn('Assign',()=>{
   const n=p.nodes.find(n=>n.id===picker.value)
@@ -42,13 +42,15 @@ function studyTable(p,print=false){
  const body=table.createTBody()
  const num=v=>v==null?'—':v.toLocaleString('en-US',{maximumFractionDigits:1,minimumFractionDigits:1})
  for(const {n,depth} of orderedNodes(p)){
-  const r=body.insertRow(),a=equipmentStudy(p,n),s=a.study
+  const parent=page==='distribution'
+  if(!print&&(parent?!n.buses:n.buses&&!p.loads.some(x=>x.bus===n.tag)))continue
+  const r=body.insertRow(),a=equipmentStudy(p,n,!print&&!parent),s=a.study
   const cell=r.insertCell()
   cell.style.paddingLeft=10+Math.min(depth,4)*12+'px'
   const tag=(depth?'↳  ':'')+n.tag
-  const open=()=>{activeSupply=n.id;distributionView=a.partial;drawNetwork(p)}
+  const open=()=>openRecord(n,parent)
   cell.append(print?$el('b',tag):btn(tag,open,'textBtn'),$el('small',[n.kind,n.area].filter(Boolean).join(' · ')))
-  if(!print)for(const [title,mode] of [['Equipment',false],['Distribution',true]])cell.append(btn(title,()=>{activeSupply=n.id;distributionView=mode;drawNetwork(p)},'sheetLink'))
+  if(!print)cell.append(btn(parent?'Open buses':'Open sheet',open,'sheetLink'))
   function pair(top,bottom){
    const td=r.insertCell()
    td.append($el('b',top),$el('small',bottom))
@@ -64,7 +66,7 @@ function studyTable(p,print=false){
   demandCell(peak&&a.results[2])
   demandCell(peak)
   const u=n.capacity&&peak?utilization(peak.kva,n.capacity):peak?.busUse
-  if(n.splitBus)pair('Split bus','See distribution')
+  if(n.buses)pair(n.buses.length+' section'+(n.buses.length===1?'':'s'),'View bus totals')
   else if(u){
    const td=pair(num(u.used)+'%',num(Math.abs(u.free))+(u.free<0?'% over':'% spare'))
    td.append($el('small',n.capacity?n.capacity+' kVA':n.busAmps+' A bus'))
@@ -76,11 +78,11 @@ function studyTable(p,print=false){
   const local=localAllowances(p,n)
   if(adjusted)end.append($el('small',local.growth||local.spare?local.growth+'% growth · '+local.spare+'% spare':'No allowances'))
   const alerts=new Set(s.warnings)
-  if(n.splitBus)for(const group of feederGroups(p,n,a)){
-   if(group.side==='Pending')alerts.add('Assign bus sections')
-   else if(group.peak>group.rating&&group.rating)alerts.add(group.side+' bus overloaded')
+  if(n.buses)for(const group of feederGroups(p,n,a)){
+   if(group.pending)alerts.add('Assign bus sections')
+   else if(group.peak>group.rating&&group.rating)alerts.add(group.name+' overloaded')
   }
-  for(const [label,rating] of [['Bus',n.splitBus?null:n.busAmps],['Trip',a.trip],['Limit',a.trip?null:n.rating]]){
+  for(const [label,rating] of [['Bus',n.buses?null:n.busAmps],['Trip',a.trip],['Limit',a.trip?null:n.rating]]){
    const u=utilization(adjusted?.amps,rating)
    if(u&&u.remaining<0)alerts.add(label+' over by '+num(-u.remaining)+' A')
   }
@@ -95,15 +97,27 @@ function studyTable(p,print=false){
 function drawNetwork(p){
  if(schedulePanel(p,$('network')))return
  const box=$('network'),header=$el('div',null,'row')
- header.append($el('h2','Equipment loading'),btn('＋ Add equipment',()=>editNode(),'green'))
+ const parent=page==='distribution'
+ header.append($el('h2',parent?'Parent equipment':'Equipment schedules'),btn(parent?'＋ Add parent':'＋ Add equipment',()=>editNode(null,[],parent),'green'))
  box.replaceChildren(header)
  const open=p.loads.filter(x=>!x.bus).length
- box.append($el('p','Peak loading uses seasonal peak demand against the kVA or bus rating. Open a sheet for NEC sizing and breaker details.'))
- if(p.nodes.length)box.append(studyTable(p))
- if(open||!p.nodes.length)box.append(btn(open?open+' unassigned loads →':'Open load list →',()=>{
+ if(parent){
+  const select=$el('select')
+  select.setAttribute('aria-label','Use existing equipment as parent')
+  select.add(new Option('Use existing equipment as parent…',''))
+  for(const n of p.nodes)if(!n.buses)select.add(new Option(n.tag,n.id))
+  select.onchange=()=>{
+   const n=p.nodes.find(x=>x.id===select.value)
+   if(n)change(()=>{makeParent(n);activeParent=n.id})
+  }
+  if(select.options.length>1)box.append(select)
+  box.append($el('p','Create a parent, then connect child equipment to its bus sections.'))
+ }else box.append($el('p','Open a schedule to assign devices and review seasonal demand and NEC estimates.'))
+ if(p.nodes.some(n=>parent?n.buses:!n.buses||p.loads.some(x=>x.bus===n.tag)))box.append(studyTable(p))
+ if(!parent&&(open||!p.nodes.length))box.append(btn(open?open+' unassigned loads →':'Open load list →',()=>{
   $('find').value='';updateFiltersForNetwork(open);location.hash='loads'
  },'textBtn'))
- box.append($el('p','Distribution sheets combine downstream loads by season. By default, only equipment without a primary supply uses project allowances.'))
+ if(!parent)return
  const d=$el('details'),content=$el('div')
  d.append($el('summary','Reference links & alternate paths ('+p.links.length+')'),content)
  d.ontoggle=()=>{if(d.open)references(p,content)}

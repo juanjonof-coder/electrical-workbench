@@ -17,7 +17,7 @@ function equipmentStudy(p,n,direct=false){
  const trip=hasMainTrip(p,n)&&+n.rating>0?+n.rating:null
  const issues=[]
  if(!v)issues.push('Set output voltage to calculate current.')
- if(!limit&&!n.busAmps&&!n.splitBus)issues.push('Set a current limit or capacity to calculate loading.')
+ if(!limit&&!n.busAmps&&!n.buses)issues.push('Set a current limit or capacity to calculate loading.')
  const study=studyNode(direct?{...p,loads:p.loads.filter(x=>x.bus===n.tag)}:p,n)
  const incompatible=loads.filter(x=>!x.voltage||v&&+x.voltage!==v||x.phase!==phases)
  if(incompatible.length)issues.push('Check voltage and phase for '+incompatible.map(x=>x.tag).join(', ')+'. Current and loading are withheld.')
@@ -41,34 +41,41 @@ function equipmentStudy(p,n,direct=false){
  const sizing=rows.length&&!downstream.length?totals(rows.reduce((sum,r)=>sum+r.nec.kw,0),rows.reduce((sum,r)=>sum+r.nec.kvar,0)):null
  const gap=trip&&sizing?.amps!=null?trip-sizing.amps:null
  if(trip&&n.frame&&trip>+n.frame)issues.push('Entered trip exceeds breaker frame. Check equipment data.')
- if(!n.splitBus&&trip&&n.busAmps&&trip>+n.busAmps)issues.push('Entered trip exceeds bus rating. Check equipment data.')
+ if(!n.buses&&trip&&n.busAmps&&trip>+n.busAmps)issues.push('Entered trip exceeds bus rating. Check equipment data.')
  return {rows,results,sizing,study,adjusted,issues,limit,match,trip,operating,gap,partial:!!downstream.length}
 }
 if(typeof module!=='undefined'){
  var {studyNode}=require('./topology.js'),{loadRow,rowPower}=require('./engine.js'),{necStudy,suggestedFLC}=require('./nec.js')
  module.exports={equipmentStudy,utilization}
 }
-let activeSupply='',distributionView=false
+let activeSupply='',activeParent=''
+function openRecord(n,parent=!!n.buses){
+ const target=parent?'distribution':'equipment'
+ if(parent)activeParent=n.id
+ else activeSupply=n.id
+ if(page===target){drawNetwork(project());window.scrollTo(0,0)}
+ else location.hash=target
+}
 function schedulePanel(p,box){
- const n=p.nodes.find(x=>x.id===activeSupply)
+ const distributionView=page==='distribution'
+ const items=p.nodes.filter(x=>distributionView?x.buses:!x.buses||p.loads.some(l=>l.bus===x.tag))
+ const n=items.find(x=>x.id===(distributionView?activeParent:activeSupply))
  if(!n)return false
  const a=equipmentStudy(p,n,!distributionView)
  const header=$el('div',null,'row'),picker=$el('select')
- picker.setAttribute('aria-label','Equipment sheet')
- for(const item of p.nodes)picker.add(new Option(item.tag,item.id,false,item===n))
- picker.onchange=()=>{activeSupply=picker.value;drawNetwork(p)}
- header.append(btn('‹ All equipment',()=>{activeSupply='';drawNetwork(p)},'textBtn'),picker,btn('Equipment settings',()=>editNode(n)))
+ picker.setAttribute('aria-label',distributionView?'Parent equipment':'Equipment sheet')
+ for(const item of items)picker.add(new Option(item.tag,item.id,false,item===n))
+ picker.onchange=()=>openRecord(items.find(x=>x.id===picker.value),distributionView)
+ header.append(btn(distributionView?'‹ All parents':'‹ All equipment',()=>{if(distributionView)activeParent='';else activeSupply='';drawNetwork(p)},'textBtn'),picker,btn('Equipment settings',()=>editNode(n)))
  box.replaceChildren(header)
- const meta=[n.kind,n.area,n.parent?'From '+n.parent:'',n.volts?n.volts+' V':'',(n.phases||3)+'φ',n.splitBus?'Split bus':n.busAmps?'Bus '+n.busAmps+' A':'',n.frame?'Frame '+n.frame+' A':'',n.rating?(a.trip?'Main trip ':'Limit ')+n.rating+' A':n.capacity?n.capacity+' kVA':'Unrated']
- box.append($el('h2',n.tag+' · '+a.rows.length+' direct loads'),$el('p',meta.filter(Boolean).join('  ·  ')))
+ const meta=[n.kind,n.area,n.parent?'From '+n.parent:'',n.volts?n.volts+' V':'',(n.phases||3)+'φ',n.buses?n.buses.length+' bus sections':n.busAmps?'Bus '+n.busAmps+' A':'',n.frame?'Frame '+n.frame+' A':'',n.rating?(a.trip?'Main trip ':'Limit ')+n.rating+' A':n.capacity?n.capacity+' kVA':'Unrated']
+ box.append($el('h2',n.tag+' · '+(distributionView?p.nodes.filter(c=>c.parent===n.tag).length+' child equipment':a.rows.length+' direct loads')),$el('p',meta.filter(Boolean).join('  ·  ')))
  if(n.notes)box.append($el('p',n.notes))
  const val=(x,d=2)=>x==null?"—":x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d})
- const tabs=$el('div',null,'sheetTabs')
- for(const [name,mode] of [['Equipment sheet',false],['Distribution sheet',true]]){
-  const b=btn(name,()=>{distributionView=mode;drawNetwork(p)})
-  b.setAttribute('aria-pressed',mode===distributionView);tabs.append(b)
+ if(n.parent){
+  const parent=p.nodes.find(c=>c.tag===n.parent)
+  if(parent)box.append(btn('↑ '+parent.tag,()=>openRecord(parent,true),'textBtn'))
  }
- box.append(tabs)
  if(distributionView){
   distributionSheet(p,n,a,box)
  }else{
@@ -108,21 +115,21 @@ function schedulePanel(p,box){
  }
  for(const warning of a.issues)box.append($el('p',warning,'bad'))
  if(a.operating){
-  const cases=distributionView?[...a.results,a.adjusted]:a.results
+  const cases=distributionView||!n.parent&&!n.buses?[...a.results,a.adjusted]:a.results
   const percent=v=>v==null?'—':val(v,1)+'%'
   const lines=[['Real power · kW',t=>fmt(t.kw)],['Reactive · kvar',t=>fmt(t.kvar)],['Apparent · kVA',t=>fmt(t.kva)],['Power factor',t=>percent(t.kva?100*t.kw/t.kva:null)],['Current · A',t=>val(t.amps,1)]]
   function addPair(label,rating,key){
    const suffix=rating?' · '+Number(rating).toLocaleString('en-US')+' A':''
    lines.push([label+' loading'+suffix,t=>percent(t[key]?.used),key],[label+' spare',t=>percent(t[key]?.free),key])
   }
-  if(!n.splitBus)addPair('Bus',n.busAmps,'busUse')
+  if(!n.buses)addPair('Bus',n.busAmps,'busUse')
 
   if(n.capacity){
    lines.push(['Capacity loading · '+n.capacity+' kVA',t=>percent(100*t.kva/n.capacity)],['Capacity spare',t=>percent(100-100*t.kva/n.capacity)])
   }else if(!a.trip&&a.limit){
    lines.push(['Limit loading',t=>percent(t.pct)],['Limit spare',t=>percent(t.spare)])
   }
-  const summary=tableFor(['Parameter',...a.results.map(t=>t.label),...(distributionView?['Design demand']:[])],lines.map(([label,fn])=>[label,...cases.map(fn)]))
+  const summary=tableFor(['Parameter',...a.results.map(t=>t.label),...(cases.length>4?['Design demand']:[])],lines.map(([label,fn])=>[label,...cases.map(fn)]))
   summary.classList.add('caseTable')
   const ix=a.results.indexOf(a.operating)+1
   for(const row of summary.querySelectorAll('tr'))row.cells[ix].classList.add('governing')
@@ -137,16 +144,17 @@ function schedulePanel(p,box){
    cell.append($el('small',title),$el('b',value),$el('span',detail));metrics.append(cell)
    return cell
   }
-  box.append($el('h3',(distributionView?'Combined demand':'Direct demand')+' · '+a.study.rows.length+' loads'),summary)
+  box.append($el('h3',distributionView?'Combined demand':'Direct demand · '+a.study.rows.length+' loads'),summary)
   if(distributionView){
    box.append($el('p','Design demand uses the highest combined seasonal kVA. Growth and spare apply once at this equipment.'))
    return true
   }
+  if(!n.parent&&!n.buses)allowanceForm(p,n,box)
   box.append($el('h3','Electrical sizing'))
   if(a.sizing){
    metric('NEC load estimate',fmt(a.sizing.kva)+' kVA',fmt(a.sizing.kw)+' kW · '+fmt(a.sizing.kvar)+' kvar')
    metric('NEC current',amps(a.sizing.amps),'Before project allowances')
-   metric('Bus rating',n.splitBus?'Split bus':amps(n.busAmps||null),'Equipment rating')
+   metric('Bus rating',n.buses?n.buses.length+' bus sections':amps(n.busAmps||null),'Equipment rating')
    const main=metric('Main breaker trip',amps(a.trip),a.gap==null?(a.trip?'Check voltage and phase':'Set in Equipment settings'):amps(Math.abs(a.gap))+(a.gap<0?' above trip':' below trip'))
    if(a.gap<0)main.classList.add('exceeded')
    box.append(metrics,$el('p','The NEC estimate does not select or verify the breaker setting. Review feeder and protection requirements separately.'))

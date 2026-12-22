@@ -271,3 +271,8 @@ nav .active svg{color:#ff525c}
 .feeders tfoot td,.feeders tfoot td:first-child{background:#f3f4f5;font-weight:600}
 .feeders .textBtn{white-space:normal;text-align:left}
 @media(max-width:600px){.feeders :is(td,th):first-child{max-width:117px;min-width:96px}.feeders .textBtn{overflow-wrap:anywhere}}
+.busHead{display:flex;flex-wrap:wrap;gap:9px;border-top:1px solid var(--line);padding-top:15px;margin:20px 0 8px}
+.busHead h3{margin:0 auto 0 0}
+.busHead select,.feeders select{max-width:180px}
+.feeders td:first-child{min-width:130px}
+#network .busHead button{font-size:12px}

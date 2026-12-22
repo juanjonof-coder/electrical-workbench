@@ -2,10 +2,19 @@
 function setup(p){
  p.nodes??=[]
  p.links??=[]
+ for(const n of p.nodes){
+  if(n.buses)n.sections??={}
+  if(!n.buses&&(n.splitBus||p.nodes.some(c=>c.parent===n.tag)))makeParent(n)
+ }
  for(const x of p.loads){
   if(!x.bus||x.bus==='Unassigned')x.bus=''
   if(x.bus&&!p.nodes.some(n=>n.tag===x.bus))p.nodes.push({tag:x.bus,kind:'Distribution point',notes:''})
  }
+}
+function makeParent(n){
+ if(n.buses)return
+ n.buses=n.splitBus?['Left','Right'].map(id=>({id,name:id+' bus',rating:+n[id+'Rating']||null})):[{id:'Main',name:'Bus A',rating:+n.busAmps||null}]
+ n.sections??={}
 }
 function changeTag(p,tag,next){
  for(const n of p.nodes)if(n.parent===tag)n.parent=next
@@ -25,16 +34,19 @@ let focusTag=''
 function btn(text,fn,cls=''){
  const b=$el('button',text,cls);b.type='button';b.onclick=fn;return b
 }
-function editNode(node,assign=[]){
+function editNode(node,assign=[],asParent=false,busId=null){
  const p=project(),dlg=$('component'),form=$('componentForm')
- $('nodeTitle').textContent=node?'Equipment details':'Add equipment'
+ $('nodeTitle').textContent=node?'Equipment details':asParent?'Add parent equipment':'Add equipment'
  const parent=form.elements.parent
  parent.replaceChildren(new Option('Design boundary',''))
- for(const n of p.nodes)if(!node||!ancestors(p.nodes,n.tag).includes(node.tag))parent.add(new Option(n.tag,n.tag))
+ for(const n of p.nodes)if(n.buses&&(!node||!ancestors(p.nodes,n.tag).includes(node.tag)))parent.add(new Option(n.tag,n.tag))
  form.elements.phases.value=node?.phases||'3'
  form.querySelector('.green').textContent=assign.length?'Create and assign '+assign.length:'Save equipment'
  for(const k of ['tag','kind','notes','parent','volts','rating','area','inlet','capacity','service','busAmps','frame'])form.elements[k].value=node?.[k]||''
  form.elements.ratingRole.value=node&&hasMainTrip(p,node)?'trip':'limit'
+ const busLabel=form.elements.busAmps.closest('label')
+ busLabel.hidden=!!node?.buses
+ busLabel.firstChild.textContent=asParent?'First bus rating (A)':'Bus rating (A)'
  $('deleteNode').hidden=!node
  $('deleteNode').onclick=()=>{
   if(!confirm('Remove this item and its connections? Assigned loads will return to Unassigned.'))return
@@ -48,7 +60,20 @@ function editNode(node,assign=[]){
   if(x.rating&&!x.volts)return alert('Enter output voltage to convert current to kVA.')
   if(assign.length)$('busFilter').value=''
   focusTag=x.tag
-  change(()=>{if(node){changeTag(p,node.tag,x.tag);Object.assign(node,x)}else p.nodes.push(x);for(const row of assign)row.bus=x.tag})
+  change(()=>{
+   if(node){
+    if(node.parent!==x.parent)clearBus(p,node)
+    changeTag(p,node.tag,x.tag);Object.assign(node,x)
+   }else{
+    x.id=crypto.randomUUID()
+    if(asParent){makeParent(x);activeParent=x.id}
+    else if(page==='equipment')activeSupply=x.id
+    p.nodes.push(x)
+    const source=p.nodes.find(c=>c.tag===x.parent)
+    if(source?.buses?.some(b=>b.id===busId))source.sections[x.id]=busId
+   }
+   for(const row of assign)row.bus=x.tag
+  })
   dlg.close()
  }
  dlg.showModal()

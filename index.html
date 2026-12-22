@@ -1,9 +1,9 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Electrical Workbench</title><link rel=stylesheet href=ui.css?v=21>
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Electrical Workbench</title><link rel=stylesheet href=ui.css?v=22>
 <body>
 <aside><div class=brand><svg viewBox="0 0 36 36" width=36><rect width="36" height="36" rx="10" fill="#e82127"/><path d="M19 5L8 21h9l-1 10 12-17h-9z" fill="#ffffff"/></svg>Electrical<br>Workbench</div>
 <label class=eyebrow for=projects>Project</label><select id=projects></select>
 <nav id=nav></nav>
-<div class=bottom><button id=criteria>⚙　Project settings</button><span>Local workspace　·　1.11</span></div>
+<div class=bottom><button id=criteria>⚙　Project settings</button><span>Local workspace　·　1.12</span></div>
 </aside><main>
 <header class=row><span id=crumb></span><div><span id=storage role=status></span> <button id=undo title="Undo last edit">↶ Undo</button></div></header>
 <div class="row intro"><div><h1 id=heading></h1><p id=byline></p></div><div id=actions><button id=importLoads>↓　Import</button> <button id=export>↑　Export</button> <button id=add class=green>＋ Add row</button></div></div>
@@ -16,7 +16,7 @@
 <details class=sheetHelp><summary>Calculation notes</summary><div class=help>Seasonal peaks use full duty for operating loads. Zero duty stays off. Amber inputs use default values. Select any result for its calculation. Clear a manual NEC factor to restore Auto. Verify estimates separately before sizing.</div></details></div>
 </section>
 <section id=single hidden></section><section id=overview hidden><div class=panel id=projectOverview></div><div class=panel id=balances></div></section>
-<section id=distribution hidden><div class=panel id=network></div></section>
+<section id=equipment hidden></section><section id=distribution hidden><div class=panel id=network></div></section>
 <section id=calculations hidden><div id=analysis></div><a class=link href="pump.html">Pump feeder quick check ↗</a></section>
 <section id=deliverables hidden><div class=panel><h2>Project records</h2><p>Save a named baseline or print the current load calculations to PDF.</p><button id=historyButton>Revisions</button> <button class=green id=report>Print technical report</button><details><summary>Local project checkpoints</summary><p>Store a separate copy of this project in this browser. Clearing site data removes checkpoints and local edits.</p><button id=checkpoint>Save checkpoint</button> <select id=checkpoints aria-label="Open checkpoint" hidden></select><p id=archiveStatus role=status></p></details></div><div id=printReport></div></section>
 <footer>Preliminary engineering · Browser storage only · Verify design inputs before use</footer>
@@ -45,7 +45,7 @@
 <label>Notes and constraints<input name=notes maxlength=500></label>
 <div class=row><button type=button id=deleteNode>Remove</button><button class=green>Save equipment</button></div></form></dialog>
 <datalist id=nodeTags></datalist>
-<script src=topology.js?v=21></script><script src=network.js?v=18></script><dialog id=historyBox>
+<script src=topology.js?v=22></script><script src=network.js?v=22></script><dialog id=historyBox>
 <div class=row><h2>Project revisions</h2><button id=historyClose>Close</button></div>
 <p id=historyTitle></p>
 <form id=revisionForm><input aria-label="Revision name" id=revisionLabel maxlength=70 required placeholder="Revision name, e.g. Received load list"><button class=green>Save revision</button></form>
@@ -70,4 +70,4 @@
 <div id=overlap hidden><label><input type=checkbox id=omit><span id=panelNames></span></label></div><div id=batchSummary role=status></div>
 <div class=scroll><table><thead><tr><th>Tag</th><th>Supply</th><th>Rating</th><th>V</th><th>Ph</th><th>Svc</th><th>Winter</th><th>Summer</th><th>Notes</th></tr></thead><tbody id=batchRows></tbody></table></div>
 <div class=row><span>Append to current project · Undo as one batch</span><button id=commitBatch class=green disabled>Add loads</button></div>
-</dialog><script src=nec.js?v=17></script><script src=register.js?v=17></script><script src=equipment.js?v=21></script><script src=feeders.js?v=21></script><script src=distribution.js?v=21></script><script src=workspace.js?v=18></script><script src=import.js?v=18></script><script src=records.js></script></body></html>
+</dialog><script src=nec.js?v=17></script><script src=register.js?v=17></script><script src=equipment.js?v=22></script><script src=feeders.js?v=22></script><script src=distribution.js?v=22></script><script src=workspace.js?v=22></script><script src=import.js?v=22></script><script src=records.js></script></body></html>
