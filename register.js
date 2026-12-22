@@ -161,7 +161,7 @@ function inputCell(l,k,title){
   if(e.key==='Enter'||(!choices[k]&&['ArrowDown','ArrowUp'].includes(e.key))){
    e.preventDefault();const dir=e.shiftKey||e.key==='ArrowUp'?-1:1
    let j=i+dir;while(grid[j]?.tr.hidden)j+=dir
-   if(grid[j]&&k in mainFields)grid[j].cells[k].focus()
+   if(grid[j]&&(k in mainFields||k==='necFactor'))grid[j].cells[k].focus()
    else el.blur()
   }
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&k!=='tag'&&i){
@@ -306,17 +306,10 @@ function addNEC(l){
  l.nec=necTitles.map((name,j)=>{
   const td=l.tr.insertCell();td.className='nec'
   if(!j){
-   const el=$el('select')
-   el.setAttribute('aria-label','NEC factor row '+(l.i+1))
-   el.add(new Option('Auto',''))
-   for(const n of [1,1.25,0])el.add(new Option(fmt(n),String(n)))
-   el.value=l.raw.necFactor??''
-   el.onchange=()=>{
-    prev=structuredClone(data)
-    if(el.value==='')delete l.raw.necFactor
-    else l.raw.necFactor=Number(el.value)
-    validateGrid(true)
-   }
+   const el=inputCell(l,'necFactor','NEC factor')
+   el.inputMode='decimal'
+   el.autocomplete='off'
+   el.onpaste=null
    td.append(el);return el
   }
   const b=btn('—',()=>{
@@ -324,7 +317,7 @@ function addNEC(l){
    if(!n)return
    explain(l.raw.tag+' · NEC load estimate',[
     n.basis+'. Seasonal multipliers are excluded.',
-    n.base==null?'Voltage unavailable. Power uses connected load.':fmt(n.base)+' A connected × '+n.adj.toFixed(4)+' adjustment × '+fmt(n.factor)+' factor = '+fmt(n.amps)+' A.',
+    n.base==null?'Voltage unavailable. Power uses connected load.':fmt(n.base)+' A connected × '+n.adj.toFixed(4)+' adjustment × '+String(n.factor)+' factor = '+fmt(n.amps)+' A.',
     'Connected kW and kvar × current adjustment × factor = '+primaryPower(n)+'.',
     'Estimates use entered motor FLC first, then a matching induction table value, otherwise connected current. Verify before sizing.'
    ])
@@ -343,8 +336,8 @@ function showNEC(checked){
   necFields(n).forEach((v,j)=>{
    const b=l.nec[j]
    if(!j){
-    b.options[0].textContent=n&&b.value===''?'Auto · '+fmt(n.auto):'Auto'
-    b.title=n?.basis||'NEC factor'
+    b.placeholder=n?'Auto · '+fmt(n.auto):'Auto'
+    b.title=(n?.basis||'NEC factor')+' · Clear to restore Auto'
     return
    }
    b.disabled=!n
@@ -360,7 +353,7 @@ function showNEC(checked){
    'Manual factors override automatic values. Auto assumes 1.25 for continuous duty or service C without duty, otherwise 1.00 for nonmotors.',
    'Auto applies one 25% motor allowance per group unless a manual motor allowance exists. Standby is included unless set to 0.00. Unassigned loads are grouped for preview.',
    'Direct loads only. Current sums require a common supply, voltage and phase count. Verify using the separate feeder check.',
-   ...g.items.map(({r,i})=>r.tag+' · '+fmt(study.values[i].factor)+' × · '+study.values[i].basis)
+   ...g.items.map(({r,i})=>r.tag+' · '+String(study.values[i].factor)+' × · '+study.values[i].basis)
   ]))
   b.append($el('strong',label),$el('span',primaryPower(t)+' · '+fmt(t.kva)+' kVA'+(t.amps==null?'':' · '+fmt(t.amps)+' A')))
   box.append(b)

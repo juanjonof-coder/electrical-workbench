@@ -74,8 +74,9 @@ function reviewLoads(raw,p,clear=false,exclude=false){
    x.su=number('summer duty',0,1,1);x.wu=number('winter duty',0,1,1)
    x.flc=number('motor flc',.001,1e6,null);x.duration=get('duration')
    if(lower(get('nec mode'))!=='auto'&&get('nec factor')){
-    x.necFactor=number('nec factor',0,1.25)
-    if(![0,1,1.25].includes(x.necFactor))throw Error('Use 0, 1 or 1.25 for NEC factor.')
+    const factor=get('nec factor')
+    if(!/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(factor)||!Number.isFinite(Number(factor)))throw Error('Check NEC factor.')
+    x.necFactor=Number(factor)
    }
    const result=rowPower(x,p.factors)
    if(!Number.isFinite(result.c.kva))throw Error('Check nameplate inputs.')

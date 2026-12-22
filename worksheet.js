@@ -41,6 +41,12 @@ function checkInputs(raw,p){
  for(const k of ['su','wu'])number(k,k==='su'?'Summer duty':'Winter duty',0,1)
  if(r.flc===''||r.flc==null)r.flc=null
  else number('flc','Motor full-load current',.001,1e6)
+ if(r.necFactor==null||r.necFactor==='')delete r.necFactor
+ else{
+  const factor=String(r.necFactor)
+  if(!/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(factor)||!Number.isFinite(Number(factor)))cellError('necFactor','Enter a nonnegative NEC factor or clear for Auto')
+  r.necFactor=Number(factor)
+ }
  number('w','Winter factor',0,1);number('s','Summer factor',0,1)
  for(const k of puFields)r[k]=Number((r[k]*100).toPrecision(14))
  if(r.bus.toLowerCase()==='unassigned')r.bus=''
@@ -84,3 +90,4 @@ function applySheet(p,loads){
  p.loads=loads
 }
 if(typeof module!=='undefined')module.exports={sheetInputs,gridCheck,applySheet,draftChanges,draftRows}
+

@@ -90,7 +90,7 @@ dialog p,dialog label,dialog form>button{margin-top:12px}#fields{grid-template-c
 .necBar{margin:14px 0 6px;font-size:13px;color:#09634d}
 #necTotals{display:flex;flex-wrap:wrap;gap:7px;margin-top:7px}
 #necTotals button{display:grid;gap:4px;text-align:left;background:#edf9f3;color:#095541;border-color:#c2e6d7;white-space:normal;font-size:12px}
-#sheet .nec select{min-width:116px;background:#e6f7ef;color:#075b47;border:1px solid #86bfae;border-radius:6px;font-weight:650;cursor:pointer}
+#sheet .nec input{min-width:116px;background:#e6f7ef;color:#075b47;border:1px solid #86bfae;border-radius:6px;font-weight:650;cursor:text;text-align:right}
 #sheet .detail .closeDetails{background:#07624e;color:white;font-weight:650;border-radius:7px;width:auto;padding:8px 16px;min-height:40px}
 #sheet .detail .row{justify-content:flex-start;flex-wrap:wrap;gap:12px}
 #sheet .detail .remove{order:5;margin-left:auto}
@@ -105,3 +105,5 @@ dialog p,dialog label,dialog form>button{margin-top:12px}#fields{grid-template-c
  #sheet .detail .row b{max-width:115px;overflow-wrap:anywhere}
  #sheet .detail .row .remove{margin-left:0}
 }
+
+#sheet .nec input.error{background:#fff1dc;border-color:#ba4a15}
