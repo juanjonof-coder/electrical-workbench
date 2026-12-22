@@ -1,0 +1,14 @@
+.mccBook .mccInfo{display:flex;flex-wrap:wrap;gap:6px 23px;font-size:13px}
+.mccInfo small{display:block;color:#5a6471;font-size:11px}
+.mccBook .gearScroll table{border-collapse:separate;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mccBook .gearScroll th{white-space:pre;vertical-align:middle}
+.mccBook .gearScroll th.necBand{background:#cce6da;color:#123f36;border-color:#9bc7b6}
+.mccBook .gearScroll :is(td,th){padding:4px 6px}
+.mccBook .gearScroll td.mccDesc{white-space:normal;min-width:230px;text-align:left}
+.mccBook .gearScroll tr:hover td{background:#eef6fb}
+.mccBook .gearScroll tbody td:nth-child(3){text-align:left}
+.mccBook .gearScroll .metric td{text-align:right}
+.mccBook .gearScroll td:nth-child(4n+7){border-left:0}
+.mccBook .gearScroll tr:not(.metric,.subTotal) td:is(:nth-child(12),:nth-child(16),:nth-child(19),:nth-child(23),:nth-child(26)){border-left:2px solid #becbd4}
+.mccBook .gearScroll .textBtn{font-size:12px;padding:1px}
+.mccBook .gearSummary td:first-child{white-space:normal}

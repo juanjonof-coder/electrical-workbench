@@ -71,10 +71,13 @@ function schedulePanel(p,box){
  picker.onchange=()=>openRecord(items.find(x=>x.id===picker.value),distributionView)
  header.append(btn(distributionView?'‹ All parents':'‹ All equipment',()=>{if(distributionView)activeParent='';else activeSupply='';drawNetwork(p)},'textBtn'),picker,btn('Equipment settings',()=>editNode(n)))
  box.replaceChildren(header)
+ const workbookMcc=!distributionView&&a.match&&n.tag==='16-MCC/1N-10C-01'&&n.kind==='MCC'
+ if(!workbookMcc){
  const meta=[n.kind,n.area,n.parent?'From '+n.parent:'',n.volts?n.volts+' V':'',(n.phases||3)+'φ',n.buses?n.buses.length+' bus sections':n.busAmps?'Bus '+n.busAmps+' A':'',n.frame?'Frame '+n.frame+' A':'',n.rating?(a.trip?'Main trip ':'Limit ')+n.rating+' A':n.capacity?n.capacity+' kVA':'Unrated']
  box.append($el('h2',n.tag+' · '+(distributionView?p.nodes.filter(c=>c.parent===n.tag).length+' child equipment':a.rows.length+' direct loads')),$el('p',meta.filter(Boolean).join('  ·  ')))
  if(n.notes)box.append($el('p',n.notes))
  const val=(x,d=2)=>x==null?"—":x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d})
+ }
  if(n.parent){
   const parent=p.nodes.find(c=>c.tag===n.parent)
   if(parent)box.append(btn('↑ '+parent.tag,()=>openRecord(parent,true),'textBtn'))
@@ -97,6 +100,7 @@ function schedulePanel(p,box){
   box.querySelector('.tagEntry input')?.focus()
  }
  box.append(form,message)
+ if(workbookMcc){mccSheet(p,n,a,box);return true}
  const wrap=$el('div',null,'scroll scheduleRows'),table=$el('table'),head=table.createTHead().insertRow()
  for(const title of ['Load tag','Description','Rating','Service','Ph','V','PF','Eff.','Summer factors','Summer','Peak summer','Winter factors','Winter','Peak winter','Factor','Adj.','NEC kW','NEC kvar','NEC A',''])head.append($el('th',title))
  const body=table.createTBody()
@@ -166,3 +170,4 @@ function schedulePanel(p,box){
  if(!distributionView)box.append($el('p',(a.match?'Workbook comparison · 0.746 kW/HP and 1.732 for three-phase totals.':'Standard · 0.74569987 kW/HP and √3 for three-phase totals.')+' NEC values are preliminary. Verify applicable drive input currents separately.'))
  return true
 }
+
