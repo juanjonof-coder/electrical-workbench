@@ -94,7 +94,7 @@ async function excelProject(book,name){
     }
    }
   }else{
-   Object.assign(n,{frame:parseFloat(c.M15),rating:parseFloat(c.O15),ratingRole:'trip',allowanceMode:'custom',growth:100*(c.G121??c.G51),spare:100*(c.G122??c.G52)})
+   Object.assign(n,{room:c.D12,frequency:c.D18,frame:parseFloat(c.M15),rating:parseFloat(c.O15),ratingRole:'trip',allowanceMode:'custom',growth:100*(c.G121??c.G51),spare:100*(c.G122??c.G52)})
    for(let i=21;i<=120;i++){
     const f=k=>c[k+i]
     if(typeof f('B')!=='number'||!f('C'))continue

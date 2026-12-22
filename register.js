@@ -1,10 +1,15 @@
 const $el=(type,text,cls)=>{const e=document.createElement(type);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
-const mainFields={tag:'Tag',description:'Description',kw:'Rating',unit:'Unit',voltage:'V',powerFactor:'Input PF',eff:'Efficiency',bus:'Supply'}
-const extra={type:'Equipment type',phase:'Phases',service:'Service',split:'Motor share',mpf:'Motor PF',pf:'Static PF',km:'Motor loading',s:'Summer factor',su:'Summer duty',w:'Winter factor',wu:'Winter duty',flc:'Motor FLC (A)',duration:'Nonmotor duty',location:'Location',group:'Class',old:'Old bus',rev:'Revision',notes:'Notes'}
+const mainFields={tag:'Tag',description:'Description',kw:'Rating',unit:'Unit',voltage:'V',powerFactor:'Input PF',eff:'Efficiency',bus:'Supply',service:'Service',phase:'Ph',s:'Summer LF',su:'Summer duty',w:'Winter LF',wu:'Winter duty',rev:'Rev'}
+const extra={type:'Equipment type',split:'Motor share',mpf:'Motor PF',pf:'Static PF',km:'Motor loading',flc:'Motor FLC (A)',duration:'Nonmotor duty',location:'Location',group:'Class',old:'Old bus',notes:'Notes'}
 const serviceLabels={C:'Continuous',S:'Standby',I:'Intermittent',WR:'Welding'}
 const typeLabels={MOTOR:'Motor',HEATER:'Heater',STATIC:'Static load',VFD:'Variable frequency drive',LUMPED:'Lumped load',XFMR:'Transformer'}
 const choices={type:Object.keys(typeLabels),unit:['kW','HP','kVA','A','kvar'],service:['C','S','I','WR'],phase:['3','1'],duration:['','continuous','other']}
 const output={installed:'Connected',s:'Summer',sp:'Peak summer',w:'Winter',wp:'Peak winter'}
+const measures={kw:'kW',kvar:'kvar',kva:'kVA',amps:'A',pf:'PF'}
+function metricText(z,m){
+ const value=m==='pf'?calculatedPF(z):z[m]
+ return value==null?'—':fmt(value)
+}
 let grid=[],expanded=-1
 function relevant(line){
  const m=Number(line.raw.split)
@@ -77,12 +82,9 @@ function validateGrid(commit){
   line.issue.hidden=!error
   if(error)errors++
   for(const k of Object.keys(output)){
-   const b=line.out[k]
-   b.disabled=!!error
-   if(error)b.textContent='—'
-   else {
-    const z=line.result[k]
-    b.replaceChildren($el('strong',primaryPower(z)),$el('small',secondaryPower(z)))
+   for(const [m,b] of Object.entries(line.out[k])){
+    b.disabled=!!error
+    b.textContent=error?'—':metricText(line.result[k],m)
    }
   }
   for(const [k,el] of Object.entries(line.cells))el.classList.toggle('error',k===field)
@@ -214,8 +216,12 @@ function makeLine(raw){
   if(k==='tag')td.append(issue)
  }
  for(const k of Object.keys(output)){
-  const b=btn('—',()=>explainValue(l,k),'number');b.title=output[k]+' · Show calculation'
-  l.out[k]=b;tr.insertCell().append(b)
+  l.out[k]={}
+  for(const [m,unit] of Object.entries(measures)){
+   const b=btn('—',()=>explainValue(l,k),'number')
+   b.title=output[k]+' · '+unit+' · Show calculation'
+   l.out[k][m]=b;tr.insertCell().append(b)
+  }
  }
  addNEC(l)
  return l
@@ -260,16 +266,11 @@ function expandLine(i){
   lab.append(inputCell(l,k,extra[k]));return lab
  }
  const equipment=group('Equipment','M4 4h16v16H4z M14 7l-5 6h5l-3 4')
- equipment.append(field('type','Type'),field('phase'),field('service'),field('duration'),field('split'),field('km'),field('mpf'),field('pf'),field('flc','Full-load current (A)'))
+ equipment.append(field('type','Type'),field('duration'),field('split'),field('km'),field('mpf'),field('pf'),field('flc','Full-load current (A)'))
  const season=group('Seasonal demand','M3 19h18 M6 15V9 M12 15V4 M18 15v-3')
- const matrix=$el('div',null,'seasonGrid')
- matrix.append($el('span'),$el('span','Factor'),$el('span','Duty'))
- for(const [k,name] of [['s','Summer'],['w','Winter']]){
-  matrix.append($el('b',name),field(k,''),field(k+'u',''))
- }
- season.append(matrix,$el('small','Use 0–1 for both values. Zero duty excludes the load at peak.'))
+ season.append($el('small','Edit loading factors and duty directly in the schedule. Use 0–1 for both. Zero duty excludes the load at peak.'))
  const records=group('Reference','M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4')
- records.append(field('location'),field('group','Project class'),field('old'),field('rev'),field('notes'),$el('small','Class is a project label only. N is the default and has no effect on calculations.'))
+ records.append(field('location'),field('group','Project class'),field('old'),field('notes'),$el('small','Class is a project label only. N is the default and has no effect on calculations.'))
  season.append($el('small',null,'serviceNote'))
  const use=btn('',()=>{
   const current=suggestedFLC(l.raw)
@@ -323,7 +324,9 @@ function renderRows(){
  all.onchange=()=>{for(const l of grid)if(!l.tr.hidden)l.pick.checked=all.checked;allocation()}
  const th=$el('th');th.append(all);tr.append(th)
  for(const label of Object.values(mainFields))tr.append($el('th',label==='Motor efficiency'?'Motor eff.':label))
- for(const label of Object.values(output)){const th=$el('th',label);tr.append(th)}
+ for(const [k,label] of Object.entries(output))for(const unit of Object.values(measures)){
+  const h=$el('th',label,'resultHead '+k);h.append($el('small',unit));tr.append(h)
+ }
  for(const title of necTitles)tr.append($el('th',title,'nec'))
  $('titles').replaceChildren(tr)
  for(const raw of p.pending||p.loads.map(x=>sheetInputs(x,p.v)))makeLine(raw)
@@ -344,7 +347,7 @@ function renderRows(){
 function exportCSV(){
  const p=project(),columns={tag:'Tag',description:'Description',kw:'Rating',unit:'Unit',voltage:'Voltage',phase:'Phase',bus:'Supply',service:'Service',type:'Type',pf:'Static PF',mpf:'Motor PF',eff:'Eff. %',split:'Motor %',km:'km %',s:'Summer %',su:'Summer duty',w:'Winter %',wu:'Winter duty',flc:'Motor FLC',duration:'Duration',old:'Old bus',location:'Location',rev:'Rev',group:'Class',notes:'Notes'}
  const keys=['installed','s','sp','w','wp']
- const study=necStudy(p.loads.map(x=>loadRow(x,p.v)),p.factors)
+ const study=registerStudy(p.loads.map(x=>loadRow(x,p.v)),p.factors)
  const rows=[[...Object.values(columns),...keys.flatMap(k=>['kW','kvar','kVA','A','Calculated PF'].map(u=>names[k]+' '+u)),...necTitles,'NEC mode','Current basis']]
  for(const [i,item] of p.loads.entries()){
   const x=loadRow(item,p.v),z=rowPower(x,p.factors)
@@ -394,7 +397,7 @@ function necFields(n){
  return n?[n.factor,n.adj,n.kw,n.kvar,n.amps]:Array(5).fill(null)
 }
 function showNEC(checked){
- const box=$('necTotals'),study=necStudy(checked.map(c=>c.error?null:c.x),project().factors)
+ const box=$('necTotals'),study=registerStudy(checked.map(c=>c.error?null:c.x),project().factors)
  box.replaceChildren()
  for(const [i,l] of grid.entries()){
   const n=l.necValue=study.values[i]
@@ -437,10 +440,25 @@ function loadTotals(){
   let kw=0,kvar=0
   for(const l of visible){kw+=l.result[k].kw;kvar+=l.result[k].kvar}
   const z=power(kw,kvar)
-  row.insertCell().append($el('strong',primaryPower(z)),$el('small',secondaryPower(z)))
+  const first=visible[0]?.raw
+  if(first&&visible.every(l=>l.raw.bus===first.bus&&l.raw.voltage==first.voltage&&l.raw.phase==first.phase))z.amps=power(kw,kvar,first.voltage,first.phase).amps
+  for(const m of Object.keys(measures))row.insertCell().append($el('strong',metricText(z,m)))
  }
  const nec=row.insertCell()
- nec.colSpan=necTitles.length
+ nec.colSpan=2
+ for(const m of ['kw','kvar','amps']){
+  const a=visible.map(l=>l.necValue?.[m])
+  let total=a.reduce((a,b)=>a+b,0)
+  if(m==='amps'){
+   const first=visible[0]?.raw
+   const supply=project().nodes.find(n=>n.tag===first?.bus)
+   const voltage=Number(supply?.volts||first?.voltage),phase=Number(supply?.phases||first?.phase)
+   const same=first&&first.bus&&voltage&&visible.every(l=>l.raw.bus===first.bus&&l.raw.voltage==voltage&&l.raw.phase==phase)
+   const sum=k=>visible.reduce((s,l)=>s+(l.necValue?.[k]||0),0)
+   total=same?Math.hypot(sum('kw'),sum('kvar'))*1000/voltage/(phase===3&&project().factors._workbook?1.732:Math.sqrt(phase)):NaN
+  }
+  row.insertCell().textContent=a.every(Number.isFinite)&&Number.isFinite(total)?fmt(total):'—'
+ }
  nec.append(btn('View NEC totals by supply ↓',()=>{
   const box=$('necTotals').parentElement
   box.open=true;box.scrollIntoView({block:'nearest'})
@@ -453,3 +471,19 @@ document.getElementById('jump').onclick=e=>{
  $('sheet').scrollLeft=Number(at)?cells[at].offsetLeft-cells[2].offsetLeft:0
 }
 
+
+function registerStudy(rows,factors){
+ const study=necStudy(rows,factors)
+ if(!factors?._workbook||typeof bookMotorA==='undefined')return study
+ for(const group of study.groups){
+  for(const {r,i,base} of group.items){
+   if(r.flc||r.phase!==3||r.voltage!==480||!base.amps)continue
+   const current=(r.unit==='HP'?bookMotorA[r.kw]:null)??base.amps*Math.sqrt(3)/1.732
+   const n=study.values[i],scale=current/base.amps
+   Object.assign(n,{current,adj:scale*1.732/Math.sqrt(3),amps:current*n.factor,kw:base.kw*scale*n.factor,kvar:base.kvar*scale*n.factor,kva:base.kva*scale*n.factor,basis:'Workbook schedule · '+(r.necFactor==null?'Auto':'Entered factor')})
+  }
+  for(const k of ['kw','kvar','amps'])if(group.total[k]!=null)group.total[k]=group.items.reduce((s,t)=>s+study.values[t.i][k],0)
+  group.total.kva=Math.hypot(group.total.kw,group.total.kvar)
+ }
+ return study
+}

@@ -276,3 +276,33 @@ nav .active svg{color:#ff525c}
 .busHead select,.feeders select{max-width:180px}
 .feeders td:first-child{min-width:130px}
 #network .busHead button{font-size:12px}
+
+/* Compact, editable load schedule */
+#sheet table{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+#sheet thead#titles th{min-width:78px;padding:7px 8px;white-space:nowrap;font-size:12px;border-right:1px solid #ddd}
+#sheet thead#titles th:first-child{min-width:64px;width:64px}
+#sheet .tag,#sheet thead#titles th:nth-child(2){min-width:185px;width:185px;max-width:none;box-shadow:2px 0 3px #1111}
+#sheet .description{min-width:310px}
+#sheet .bus{min-width:175px}
+#sheet .service{min-width:142px}
+#sheet thead#titles th.resultHead{min-width:88px;text-align:right;background:#eff1f3}
+#sheet thead#titles th.s,#sheet thead#titles th.sp{background:#f8f0e5}
+#sheet thead#titles th.w,#sheet thead#titles th.wp{background:#e8f1f8}
+#sheet thead#titles th.nec{background:#f7e9eb}
+#sheet th.resultHead small{font-size:11px;margin-top:3px}
+#sheet #rows>tr>td>input,#sheet #rows>tr>td>select,#sheet #rows>tr>td>button{font-size:12px;height:34px;padding:4px 7px}
+#sheet .kw input,#sheet .voltage input,#sheet .s input,#sheet .su input,#sheet .w input,#sheet .wu input,#sheet .eff input,#sheet .powerFactor input{text-align:right}
+#sheet #rows .number{min-width:70px;font-weight:500}
+#sheet #rows td{border-bottom:1px solid #eee}
+#sheet #rows tr:hover>td{background:#fff7f6}
+#sheet #rows .pick{min-width:64px}
+#sheet #rows .pick input{width:15px}
+#sheet #rows .pick button{width:29px}
+
+#network .caseTable table tr>:is(td,th):not(:first-child),
+#network .feeders table tfoot tr>td:not(:first-child),
+#network .feeders tfoot td:not(:first-child) :is(b,small),
+#sheet #loadTotals tr>td:not(:first-child){text-align:right}
+#network .caseTable table tr>:is(td,th):not(:first-child){font-variant-numeric:tabular-nums;padding-inline:12px}
+#network .scheduleRows td,#network .feeders td{padding-block:7px}
+#network .study tr>:is(td,th):not(:first-child):not(:last-child){text-align:right}

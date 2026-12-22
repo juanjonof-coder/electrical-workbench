@@ -71,7 +71,7 @@ function schedulePanel(p,box){
  picker.onchange=()=>openRecord(items.find(x=>x.id===picker.value),distributionView)
  header.append(btn(distributionView?'‹ All parents':'‹ All equipment',()=>{if(distributionView)activeParent='';else activeSupply='';drawNetwork(p)},'textBtn'),picker,btn('Equipment settings',()=>editNode(n)))
  box.replaceChildren(header)
- const workbookMcc=!distributionView&&a.match&&n.tag==='16-MCC/1N-10C-01'&&n.kind==='MCC'
+ const workbookMcc=!distributionView&&(n.kind==='MCC'||n.kind==='Panelboard'||a.match&&!n.buses)
  if(!workbookMcc){
  const meta=[n.kind,n.area,n.parent?'From '+n.parent:'',n.volts?n.volts+' V':'',(n.phases||3)+'φ',n.buses?n.buses.length+' bus sections':n.busAmps?'Bus '+n.busAmps+' A':'',n.frame?'Frame '+n.frame+' A':'',n.rating?(a.trip?'Main trip ':'Limit ')+n.rating+' A':n.capacity?n.capacity+' kVA':'Unrated']
  box.append($el('h2',n.tag+' · '+(distributionView?p.nodes.filter(c=>c.parent===n.tag).length+' child equipment':a.rows.length+' direct loads')),$el('p',meta.filter(Boolean).join('  ·  ')))

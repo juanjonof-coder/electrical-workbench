@@ -1,5 +1,5 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Electrical Workbench</title><link rel=stylesheet href=ui.css?v=22>
-<link rel=stylesheet href=schedules.css?v=29><link rel=stylesheet href=mcc.css?v=30><body>
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Electrical Workbench</title><link rel=stylesheet href=ui.css?v=31>
+<link rel=stylesheet href=schedules.css?v=31><link rel=stylesheet href=mcc.css?v=30><body>
 <aside><div class=brand><svg viewBox="0 0 36 36" width=36><rect width="36" height="36" rx="10" fill="#e82127"/><path d="M19 5L8 21h9l-1 10 12-17h-9z" fill="#ffffff"/></svg>Electrical<br>Workbench</div>
 <label class=eyebrow for=projects>Project</label><select id=projects></select>
 <button class=green id=excelOpen style="margin-top:10px">Import Excel switchgear</button><input hidden type=file id=excelInput accept=".xlsx,.xlsm">
@@ -12,7 +12,7 @@
 <div id=warning role=status hidden></div>
 <div id=summary></div>
 <section id=loads>
-<div class=panel><div class="row tools"><input id=find type=search placeholder="Search loads…" aria-label="Search loads"><select id=busFilter aria-label="Filter by supply"></select><span id=count></span><div id=jump role=group aria-label="Jump to columns"><button data-at="0">Devices</button><button data-at="9">Connected</button><button data-at="10">Summer</button><button data-at="12">Winter</button><button data-at="14">NEC</button></div></div>
+<div class=panel><div class="row tools"><input id=find type=search placeholder="Search loads…" aria-label="Search loads"><select id=busFilter aria-label="Filter by supply"></select><span id=count></span><div id=jump role=group aria-label="Jump to columns"><button data-at="0">Devices</button><button data-at="16">Connected</button><button data-at="21">Summer</button><button data-at="31">Winter</button><button data-at="41">NEC</button></div></div>
 <div id=allocation hidden></div><div class=scroll id=sheet><table><thead id=titles></thead><tbody id=rows></tbody><tfoot id=loadTotals></tfoot></table></div>
 <details class=necBar><summary>NEC estimates by direct supply</summary><div id=necTotals></div></details>
 <details class=sheetHelp><summary>Calculation notes</summary><div class=help>Seasonal peaks use full duty for operating loads. Zero duty stays off. Amber inputs use default values. Select any result for its calculation. Clear a manual NEC factor to restore Auto. Verify estimates separately before sizing.</div></details></div>
@@ -72,6 +72,6 @@
 <div id=overlap hidden><label><input type=checkbox id=omit><span id=panelNames></span></label></div><div id=batchSummary role=status></div>
 <div class=scroll><table><thead><tr><th>Tag</th><th>Supply</th><th>Rating</th><th>V</th><th>Ph</th><th>Svc</th><th>Winter</th><th>Summer</th><th>Notes</th></tr></thead><tbody id=batchRows></tbody></table></div>
 <div class=row><span>Append to current project · Undo as one batch</span><button id=commitBatch class=green disabled>Add loads</button></div>
-</dialog><script src=nec.js?v=17></script><script src=register.js?v=26></script><script src=equipment.js?v=30></script><script src=feeders.js?v=22></script><script src=schedules.js?v=29></script><script src=mcc.js?v=30></script><script src=distribution.js?v=29></script><script src=gear.js?v=27></script><script src=workspace.js?v=27></script><script src=import.js?v=23></script><script src=records.js></script><script src=study.js?v=26></script></body></html>
+</dialog><script src=nec.js?v=17></script><script src=register.js?v=31></script><script src=equipment.js?v=31></script><script src=feeders.js?v=22></script><script src=schedules.js?v=29></script><script src=mcc.js?v=31></script><script src=distribution.js?v=29></script><script src=gear.js?v=27></script><script src=workspace.js?v=27></script><script src=import.js?v=23></script><script src=records.js></script><script src=study.js?v=31></script></body></html>
 
 

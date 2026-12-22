@@ -23,3 +23,5 @@
 .gearBook .gearSummary td:first-child{min-width:210px}
 .gearBook .gearSummary th:first-child{text-align:left}
 .gearBook .gearScroll td:nth-child(4n+7){border-left:1px solid #bac6cb}
+
+.gearBook tbody tr.metric td:not(:first-child),.gearBook .gearSummary tbody tr td:not(:first-child),.gearBook tbody tr.subTotal td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
