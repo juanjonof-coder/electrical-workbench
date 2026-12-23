@@ -21,7 +21,7 @@ function mccData(p,n,a=equipmentStudy(p,n,true)){
  function total(kw,kvar){
   const kva=Math.hypot(kw,kvar)
   const amps=a.results[0].amps==null?null:kva*1000/n.volts/(+n.phases===1?1:a.match?1.732:Math.sqrt(3))
-  return {kw,kvar,kva,pf:kva?kw/kva:null,amps,pct:a.limit&&amps!=null?amps/a.limit:null}
+  return {kw,kvar,kva,pf:kva?kw/kva:null,amps,pct:+n.busAmps>0&&amps!=null?amps/n.busAmps:null}
  }
  const cases=[...a.results.map(t=>total(t.kw,t.kvar)),total(...['kw','kvar'].map(k=>rows.reduce((s,r)=>s+r.nec[k],0)))]
  const peak=cases.reduce((a,b)=>b.kva>a.kva?b:a)
@@ -35,7 +35,7 @@ function mccSheet(p,n,a,box){
  const num=(v,d=2)=>v==null?'':v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d})
  const percent=v=>v==null?'':num(v*100,1)+'%'
  const info=$el('div',null,'mccInfo')
- for(const [k,v] of [['Area',n.area],['Room Number',n.room||'—'],['Voltage',n.volts?n.volts+' V':'—'],['Frequency',n.frequency?n.frequency+' Hz':a.match?'60 Hz':'—'],['SCCR',n.sccr?n.sccr+' kA':'—'],['AIC',String(n.notes||'').match(/[\d.]+ kA/)?.[0]||'—'],['Bus Rating',n.busAmps?n.busAmps+' A':'—'],['Breaker Frame',n.frame?n.frame+' A':'—'],[hasMainTrip(p,n)?'Breaker Trip':'Current limit',n.rating?n.rating+' A':'—']]){
+ for(const [k,v] of [['Area',n.area||'—'],['Room Number',n.room||'—'],['Voltage',n.volts?n.volts+' V':'—'],['Frequency',n.frequency?n.frequency+' Hz':a.match?'60 Hz (workbook)':'—'],['SCCR',n.sccr?n.sccr+' kA':'—'],['AIC',String(n.notes||'').match(/[\d.]+ kA/)?.[0]||'—'],['Bus Rating',n.busAmps?n.busAmps+' A':'—'],['Breaker Frame',n.frame?n.frame+' A':'—'],[hasMainTrip(p,n)?'Breaker Trip':'Current limit',n.rating?n.rating+' A':'—']]){
   const b=$el('div');b.append($el('small',k),$el('strong',v));info.append(b)
  }
 
@@ -67,6 +67,7 @@ function mccSheet(p,n,a,box){
  }
  title(top,'NEC\nFactor',1,2,'necBand');title(top,'Current\nAdjustment\nFactor',1,2,'necBand')
  group(names[4],['kW','kVAR','Amps'],'necBand')
+ title(top,'Notes',1,2)
  for(const label of ['Rev No.',''])title(top,label,1,2)
  const body=t.createTBody()
  rows.forEach(({x,cells},i)=>{
@@ -75,7 +76,7 @@ function mccSheet(p,n,a,box){
   const tag=tr.insertCell();tag.className='tagCell'
   tag.append(btn(x.tag,()=>edit('load',p.loads.findIndex(y=>y.id===x.id)),'textBtn'))
   cells.forEach((v,j)=>{
-   if(!j||j===29)return
+   if(!j)return
    const td=tr.insertCell()
    if(j===24){td.append(factorDisplay(x,a.rows[i].nec));return}
    if(j===1)td.className='mccDesc'
@@ -90,11 +91,12 @@ function mccSheet(p,n,a,box){
  cases.forEach((z,i)=>{
   if(i===2)cell(totals,'')
   cell(totals,'Total',i===4?2:1);cell(totals,num(z.kw));cell(totals,num(z.kvar))
+  if(i===4)cell(totals,num(z.amps,1))
  })
  cell(totals,'',3)
- for(const [label,output] of [['kVA',z=>num(z.kva)],['PF',z=>percent(z.pf)],['% Bus Loading',z=>percent(z.pct)],['% Bus Spare',z=>percent(z.pct==null?null:1-z.pct)],['Total Amps',z=>num(z.amps,1)]]){
+ for(const [label,output] of [['kVA',z=>num(z.kva)],['PF',z=>percent(z.pf)],['% Bus Loading',z=>z.pct==null?'—':percent(z.pct)],['% Bus Spare',z=>z.pct==null?'—':percent(1-z.pct)],...(a.trip?[['% Trip Loading',z=>z.amps==null?'—':percent(z.amps/a.trip)]]:[]),['Total Amps',z=>num(z.amps,1)]]){
   const tr=body.insertRow();tr.className='metric';cell(tr,'',12)
-  cases.forEach((z,i)=>{if(i===2)cell(tr,'');cell(tr,label,i===4?3:2);cell(tr,output(z))});cell(tr,'',3)
+  cases.forEach((z,i)=>{if(i===2)cell(tr,'');cell(tr,label,i===4?4:2);cell(tr,output(z))});cell(tr,'',3)
  }
  scroll.append(t)
  const summary=$el('table',null,'gearSummary'),h=summary.createTHead().insertRow(),b=summary.createTBody()
@@ -107,7 +109,7 @@ function mccSheet(p,n,a,box){
  line('Worst Case Load · '+names[cases.indexOf(peak)],peak,'metric')
  line('Worst Case Load × Contingency Factor × Spare Capacity',design,'subTotal')
  const footer=$el('div',null,'scroll');footer.append(summary)
- wrap.append(scroll,$el('small','Calculated factors by direct supply. Select a factor for its basis.'),$el('p','Contingency factor for unknown loads & auxiliaries (growth factor) '+growth+'%  ·  Spare capacity '+spare+'%  ·  Loading basis '+(a.limit?a.limit+' A':'unrated')),footer)
+ wrap.append(scroll,$el('small','Calculated factors by direct supply. Select a factor for its basis.'),$el('p','Contingency factor for unknown loads & auxiliaries (growth factor) '+growth+'%  ·  Spare capacity '+spare+'%  ·  Bus rating '+(+n.busAmps>0?n.busAmps+' A':'not entered')),footer)
  box.append(wrap)
 }
 

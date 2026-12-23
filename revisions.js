@@ -12,11 +12,13 @@ function snapshot(p,label,calc){
 function compareProjects(before,after){
  const changes=[]
  const describe=x=>x.tag||[x.from,x.to].join(' → ')
+ const comparable=v=>v&&typeof v==='object'?JSON.stringify(v,(_,item)=>
+  item&&typeof item==='object'&&!Array.isArray(item)?Object.fromEntries(Object.entries(item).sort(([a],[b])=>a.localeCompare(b))):item):v??''
  const fields=(label,x,y)=>{
-  const keys=[...new Set([...Object.keys(x),...Object.keys(y)])].filter(k=>k!=='id'&&(x[k]??'')!==(y[k]??''))
+  const keys=[...new Set([...Object.keys(x),...Object.keys(y)])].filter(k=>k!=='id'&&comparable(x[k])!==comparable(y[k]))
   if(!keys.length)return
   const names={kw:'Rating',split:'Motor %',eff:'Efficiency %',km:'Motor loading %',bus:'Supply',w:'Winter %',s:'Summer %',v:'Default V',kva:'Capacity kVA',limit:'Limit %',mpf:'Motor PF',pf:'Static PF'}
-  const display=v=>v==null||v===''?'—':String(v)
+  const display=v=>v==null||v===''?'—':String(comparable(v))
   changes.push([label,keys.map(k=>(names[k]||k)+' '+display(x[k])+' → '+display(y[k])).join(' · ')])
  }
  const criteria=({loads,nodes,links,factors,comparison,pending,...rest})=>rest
@@ -98,3 +100,4 @@ else document.addEventListener('DOMContentLoaded',()=>{
   }
  }
 })
+

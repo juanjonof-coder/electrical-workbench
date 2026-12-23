@@ -1,6 +1,6 @@
 const bookGear={"18-SWG/00-00-01":["480V NORMAL SWITCHGEAR",60,65,{"16-MCC/1N-10C-01":["1\n1200AF","LV NORMAL POWER MCC","C","",20],"16-MCC/1N-10C-02":["2\n1200AF","LV NORMAL POWER MCC","C","",21],"16-MCC/20-9D-01":["3\n1200AF","LV NORMAL POWER MCC","C","",22],"18-PDP/00-00-01":["4\n1200AF","Power Distribution Panel","C","",23],"18-SWG/00-00-04":["5\n1600AF","480V EMERGENCY SWITCHGEAR","C","",24],"17-PDP/00-00-01":["6\n1200AF","Power Distribution Panel","C","",25],"spare26":["7\n1200AF","","","",26],"spare27":["8\n1200AF","","","",27],"16-MCC/2N-8K-01":["9\n1200AF","LV NORMAL POWER MCC","C","",39],"16-MCC/2N-8K-02":["10\n1200AF","LV NORMAL POWER MCC","C","",40],"16-MCC/20-3D-01":["11\n1200AF","LV NORMAL POWER MCC","C","",41],"16-MCC/30-7K-01":["12\n1200AF","LV NORMAL POWER MCC","C","",42],"18-SWG/00-00-06":["13\n1600AF","480V STANDBY SWITCHGEAR","C","",43],"16-MCC/40-11E-01":["14\n1200AF","LV NORMAL POWER MCC","C","",44],"spare45":["15\n1200AF","","","",45],"spare46":["16\n1200AF","","","",46]}],"18-SWG/00-00-04":["480V EMERGENCY SWITCHGEAR",60,65,{"16-EMCC/40-7K-01":["1\n1200AF","LV EMERGENCY POWER MCC","C","",20],"16-EMCC/40-7K-02":["2\n12000AF","LV EMERGENCY POWER MCC","C","",21]}],"18-SWG/00-00-06":["480V STANDBY SWITCHGEAR",60,65,{"16-EPDP/20-7K-01":["1\n1200AF","LV EMERGENCY PDP - COLD ROOM","C","",20]}]}, bookMotorA={"1":2.1,"2":3.4,"3":4.8,"5":7.6,"10":14,"15":21,"20":27,"25":34,"30":40,"40":52,"50":65,"60":77,"75":94.625,"100":124,"105":131.06341463414634,"0.75":1.6,"0.5":1.1,"7.5":11,"1.5":3,"5.6":7.6,"0.33":0.7600000000000001}
 function gearScheduleData(p,n){
- const a=equipmentStudy(p,n),groups=feederGroups(p,n,a),meta=bookGear[n.tag]
+ const a=equipmentStudy(p,n),groups=feederGroups(p,n,a),meta=p.factors._workbook&&isSwitchgear(n)?bookGear[n.tag]:null
  const v=+n.volts,divisor=+n.phases===1?1:a.match?1.732:Math.sqrt(3)
  const total=(kw,kvar,kva=Math.hypot(kw,kvar))=>({kw,kvar,kva,pf:kva?kw/kva:null,amps:v?kva*1000/v/divisor:null})
  const sum=(rows,scalar=false)=>total(...['kw','kvar',...(scalar?['kva']:[])].map(k=>rows.reduce((s,r)=>s+r[k],0)))
@@ -81,12 +81,12 @@ function renderGearSchedule(p,n,box){
   }
   const w=$el('div',null,'scroll');w.append(table);wrap.append(w)
  }
- wrap.append($el('h3','Switchgear totals'),$el('p','Growth contingency '+percent(growth)+'  ·  Spare capacity '+percent(spare)+'  ·  Worst case by summed bus kVA'))
+ wrap.append($el('h3',isSwitchgear(n)?'Switchgear totals':'Downstream feeder totals'),$el('p','Growth contingency '+percent(growth)+'  ·  Spare capacity '+percent(spare)+'  ·  Worst case by summed bus kVA'))
  panel('Operating condition',[...cases.map((z,i)=>[seasons[i],z]),['Worst conditions · '+seasons[cases.indexOf(peak)],peak,true],['Worst case with growth and spare',design,true]])
  if(meta?.[3]&&Object.values(meta[3]).some(x=>x[4]===43))wrap.append($el('p','Workbook U43 uses peak winter kVAR for feeder 13 in the winter column.'))
  wrap.append($el('h3','NEC calculated load'),$el('p','Downstream worksheet factors applied to connected loads. Bus kVA is summed separately from seasonal demand.'))
  panel('Feeder / bus',groups.flatMap(g=>[...g.lines.map(l=>[l.item.tag,l.nec]),[g.name+' total',g.nec,true]]).concat([['Combined NEC estimate',nec,true]]))
- if(groups.some(g=>g.pending)||p.loads.some(r=>r.bus===n.tag))wrap.prepend($el('p','Review bus assignments. Totals cover the feeders shown only.','bad'))
+ if(groups.some(g=>g.pending))wrap.prepend($el('p','Review bus assignments. Totals cover the feeders shown only.','bad'))
  box.append(wrap)
 }
 

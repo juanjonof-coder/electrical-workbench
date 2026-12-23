@@ -1,10 +1,23 @@
 // Equipment tags are user-defined. Links describe intent, not energized state.
+function isMcc(n){
+ return /^(?:e?mcc|motor control cent(?:er|re))$/i.test((n.kind||'').trim())
+}
+function isSwitchgear(n){
+ return /^(?:switch[ -]?(?:gear|board)|swgr|swg|swbd)$/i.test((n.kind||'').trim())
+}
+function hasFeeders(p,n){return p.nodes.some(c=>c.parent===n.tag)}
+function showFeeders(p,n){
+ return isSwitchgear(n)||hasFeeders(p,n)
+}
 function setup(p){
  p.nodes??=[]
  p.links??=[]
  for(const n of p.nodes){
   if(n.buses)n.sections??={}
-  if(!n.buses&&(n.splitBus||p.nodes.some(c=>c.parent===n.tag)))makeParent(n)
+  if(!n.buses?.length&&(n.splitBus||showFeeders(p,n)))makeParent(n)
+  if(n.sections)for(const id of Object.keys(n.sections)){
+   if(!p.nodes.some(c=>c.id===id&&c.parent===n.tag))delete n.sections[id]
+  }
  }
  for(const x of p.loads){
   if(!x.bus||x.bus==='Unassigned')x.bus=''
@@ -12,7 +25,7 @@ function setup(p){
  }
 }
 function makeParent(n){
- if(n.buses)return
+ if(n.buses?.length)return
  n.buses=n.splitBus?['Left','Right'].map(id=>({id,name:id+' bus',rating:+n[id+'Rating']||null})):[{id:'Main',name:'Bus A',rating:+n.busAmps||null}]
  n.sections??={}
 }
@@ -31,7 +44,7 @@ function drop(p,tag){
 function networkEdges(p){
  return p.links.concat(p.loads.filter(x=>x.bus).map(x=>({from:x.bus,to:x.tag,label:'Assigned',assignment:true})))
 }
-if(typeof module!=='undefined')module.exports={setup,drop,changeTag,networkEdges}
+if(typeof module!=='undefined')module.exports={isMcc,showFeeders,setup,drop,changeTag,networkEdges}
 let focusTag=''
 function btn(text,fn,cls=''){
  const b=$el('button',text,cls);b.type='button';b.onclick=fn;return b
@@ -111,7 +124,9 @@ function editNode(node,assign=[],asParent=false,busId=null,gear=null,child=null)
  form.elements.ratingRole.value=node&&hasMainTrip(p,node)?'trip':'limit'
  setupTypeMenu(form,node)
  const busLabel=form.elements.busAmps.closest('label')
- busLabel.hidden=!!node?.buses
+ const singleMcc=node&&isMcc(node)&&node.buses?.length===1
+ busLabel.hidden=!!node?.buses&&!singleMcc
+ if(singleMcc)form.elements.busAmps.value=node.buses[0].rating||node.busAmps||''
  busLabel.firstChild.textContent=asParent?'First bus rating (A)':'Bus rating (A)'
  $('deleteNode').hidden=!node
  $('deleteNode').onclick=()=>{
@@ -149,6 +164,7 @@ function editNode(node,assign=[],asParent=false,busId=null,gear=null,child=null)
   if(gear&&!x.kind)return alert('Choose or enter an equipment type.')
   if(!x.tag||x.tag.toLowerCase()==='unassigned'||[...p.nodes,...p.loads].some(y=>y!==node&&y.tag.toLowerCase()===x.tag.toLowerCase()))return alert('Choose a unique equipment tag.')
   if(!x.capacity)x.capacity=''
+  if(x.parent&&node&&ancestors(p.nodes,x.parent).includes(node.tag))return alert('That connection would create a supply loop.')
   if(x.rating&&x.capacity)return alert('Enter either kVA or A so the limiting rating is clear.')
   if(x.rating&&!x.volts)return alert('Enter output voltage to convert current to kVA.')
   if(assign.length)$('busFilter').value=''
@@ -157,9 +173,10 @@ function editNode(node,assign=[],asParent=false,busId=null,gear=null,child=null)
    if(node){
     if(node.parent!==x.parent)clearBus(p,node)
     changeTag(p,node.tag,x.tag);Object.assign(node,x)
+    if(singleMcc)node.buses[0].rating=+x.busAmps||null
    }else{
     x.id=crypto.randomUUID()
-    if(asParent){makeParent(x);activeParent=x.id}
+    if(asParent){makeParent(x);activeParent=x.id;activeSupply=''}
     else if(gear){activeParent=gear.id;activeSupply=''}
     else if(page==='equipment')activeSupply=x.id
     p.nodes.push(x)

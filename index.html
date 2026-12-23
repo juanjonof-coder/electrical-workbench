@@ -16,6 +16,7 @@
 #equipment .gearBook{margin:14px 0 0}
 #equipment .gearBook h2{font-size:18px;line-height:1.4;margin:0 0 10px}
 #equipment .mccInfo{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:12px;padding:10px 14px;background:#f5f7f9;border-radius:6px}
+#equipment .mccInfo>div{min-width:0;overflow-wrap:anywhere}
 #equipment .mccInfo small{margin-bottom:3px}
 .loadMenu{width:min(460px,94vw);padding:22px;border:none;border-radius:14px}
 .loadMenu .loadOption{display:grid;width:100%;text-align:left;gap:3px;background:white;padding:14px;margin-top:12px;color:#253141;white-space:normal}
@@ -25,7 +26,7 @@
 .loadMenu form small{grid-column:1/-1}
 @media(max-width:720px){#equipment #network{padding:0 12px 12px}.scheduleBar label,.scheduleBar select{width:100%}.scheduleActions{margin-left:auto}}
 @media print{.scheduleBar,.loadMenu{display:none}}
-@media(min-width:1240px){#equipment .mccInfo{grid-template-columns:1.55fr 1.2fr .85fr .95fr .8fr .95fr 1.1fr 1fr}}
+@media(min-width:1240px){#equipment .mccInfo{grid-template-columns:1.35fr 1.1fr .8fr .95fr .8fr .8fr 1fr 1fr 1fr}}
 #equipment .gearBook + h3{margin-top:24px;border-top:1px solid #dfe4ea;padding-top:18px}
 #network .supplyLine .supplyAction{font-size:12px;border:1px solid #d6dce4;border-radius:5px;padding:4px 9px;margin-left:5px;color:#304861;background:#f7f9fb}
 .loadMenu form select{width:100%;margin-top:4px}
@@ -88,7 +89,7 @@ dialog h2{font-size:17px}
 <button class=green id=excelOpen style="margin-top:10px">Import Excel switchgear</button><input hidden type=file id=excelInput accept=".xlsx,.xlsm">
 
 <nav id=nav></nav>
-<div class=bottom><button id=criteria>⚙　Project settings</button><span>Local workspace · Beta 21</span></div>
+<div class=bottom><button id=criteria>⚙　Project settings</button><span>Local workspace · Beta 22</span></div>
 </aside><dialog id=excelPicker><h3>Import switchgear</h3><select id=excelSelect aria-label="Switchgear sheet"></select><p id=excelStatus role=status></p><form method=dialog><button>Cancel</button> <button type=button class=green id=excelRun disabled>Import loads</button></form></dialog><main>
 <header class=row><span id=crumb></span><div><span id=storage role=status></span> <button id=undo title="Undo last edit">↶ Undo</button></div></header>
 <div class="row intro"><div><h1 id=heading></h1><p id=byline></p></div><div id=actions><button id=importLoads>↓　Import</button> <button id=export>↑　Export</button> <button id=add class=green>＋ Add row</button></div></div>
@@ -132,7 +133,7 @@ dialog h2{font-size:17px}
 <label>Notes and constraints<input name=notes maxlength=500></label>
 <div class=row><button type=button id=deleteNode>Remove</button><button class=green>Save equipment</button></div></form></dialog>
 <datalist id=nodeTags></datalist>
-<script src=topology.js?v=44></script><script src=network.js?v=44></script><dialog id=historyBox>
+<script src=topology.js?v=45></script><script src=network.js?v=45></script><dialog id=historyBox>
 <div class=row><h2>Project revisions</h2><button id=historyClose>Close</button></div>
 <p id=historyTitle></p>
 <form id=revisionForm><input aria-label="Revision name" id=revisionLabel maxlength=70 required placeholder="Revision name, e.g. Received load list"><button class=green>Save revision</button></form>
@@ -146,7 +147,7 @@ dialog h2{font-size:17px}
 </section>
 <p>Saved only in this browser. Saving a revision resets Undo. Restoring opens a separate copy and leaves the original project intact.</p>
 </dialog>
-<script src=revisions.js></script><dialog id=batch>
+<script src=revisions.js?v=45></script><dialog id=batch>
 <div class=row><h2>Import loads or switchgear</h2><button id=closeBatch>Cancel</button></div>
 <p>A switchgear CSV creates a separate project with bus assignments. For individual loads, copy cells from Excel including the Tag, Rating and Unit headers. For the Rev / Old Bus / New Bus layout, select columns A–AK starting at row 13. You can also paste Workbench CSV text.</p>
 <label>Open a local CSV or tab-separated file<input type=file id=csvFile accept=".csv,.tsv,.txt"></label>
@@ -157,7 +158,7 @@ dialog h2{font-size:17px}
 <div id=overlap hidden><label><input type=checkbox id=omit><span id=panelNames></span></label></div><div id=batchSummary role=status></div>
 <div class=scroll><table><thead><tr><th>Tag</th><th>Supply</th><th>Rating</th><th>V</th><th>Ph</th><th>Svc</th><th>Winter</th><th>Summer</th><th>Notes</th></tr></thead><tbody id=batchRows></tbody></table></div>
 <div class=row><span>Append to current project · Undo as one batch</span><button id=commitBatch class=green disabled>Add loads</button></div>
-</dialog><script src=nec.js?v=42></script><script src=register.js?v=42></script><script src=equipment.js?v=44></script><script src=feeders.js?v=22></script><script src=schedules.js?v=44></script><script src=mcc.js?v=44></script><script src=distribution.js?v=44></script><script src=gear.js?v=27></script><script src=workspace.js?v=44></script><script src=import.js?v=41></script><script src=records.js></script><script src=study.js?v=42></script></body></html>
+</dialog><script src=nec.js?v=42></script><script src=register.js?v=42></script><script src=equipment.js?v=45></script><script src=feeders.js?v=22></script><script src=schedules.js?v=45></script><script src=mcc.js?v=45></script><script src=distribution.js?v=45></script><script src=gear.js?v=27></script><script src=workspace.js?v=45></script><script src=import.js?v=41></script><script src=records.js></script><script src=study.js?v=42></script></body></html>
 
 
 

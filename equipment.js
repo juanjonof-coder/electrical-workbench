@@ -17,7 +17,7 @@ function equipmentStudy(p,n,direct=false){
  const trip=hasMainTrip(p,n)&&+n.rating>0?+n.rating:null
  const issues=[]
  if(!v)issues.push('Set output voltage to calculate current.')
- if(!limit&&!n.busAmps&&!n.buses)issues.push('Set a current limit or capacity to calculate loading.')
+ if(!limit&&!n.busAmps&&!showFeeders(p,n))issues.push(isMcc(n)?'Enter the bus rating to calculate bus loading.':'Set a current limit or capacity to calculate loading.')
  const study=studyNode(direct?{...p,loads:p.loads.filter(x=>x.bus===n.tag)}:p,n)
  const incompatible=loads.filter(x=>!x.voltage||v&&+x.voltage!==v||x.phase!==phases)
  if(incompatible.length)issues.push('Check voltage and phase for '+incompatible.map(x=>x.tag).join(', ')+'. Current and loading are withheld.')
@@ -41,10 +41,11 @@ function equipmentStudy(p,n,direct=false){
  const sizing=rows.length&&!downstream.length?totals(rows.reduce((sum,r)=>sum+r.nec.kw,0),rows.reduce((sum,r)=>sum+r.nec.kvar,0)):null
  const gap=trip&&sizing?.amps!=null?trip-sizing.amps:null
  if(trip&&n.frame&&trip>+n.frame)issues.push('Entered trip exceeds breaker frame. Check equipment data.')
- if(!n.buses&&trip&&n.busAmps&&trip>+n.busAmps)issues.push('Entered trip exceeds bus rating. Check equipment data.')
+ if(trip&&n.busAmps&&trip>+n.busAmps)issues.push('Entered trip exceeds bus rating. Check equipment data.')
  return {rows,results,sizing,study,adjusted,issues,limit,match,trip,operating,gap,partial:!!downstream.length}
 }
 if(typeof module!=='undefined'){
+ var {isMcc,showFeeders}=require('./network.js')
  var {studyNode}=require('./topology.js'),{loadRow,rowPower}=require('./engine.js'),{necStudy,suggestedFLC}=require('./nec.js')
  module.exports={equipmentStudy,utilization}
 }
@@ -52,7 +53,7 @@ let activeSupply='',activeParent=''
 function openRecord(n,parent=page!=='equipment'&&!!n.buses){
  const target=parent?'distribution':'equipment'
  if(parent)activeParent=n.id
- else if(n.buses){activeParent=n.id;activeSupply=""}
+ else if(showFeeders(project(),n)){activeParent=n.id;activeSupply=""}
  else {
   activeSupply=n.id
   activeParent=project().nodes.find(x=>x.tag===n.parent)?.id||''
@@ -65,7 +66,7 @@ function schedulePanel(p,box){
  const items=p.nodes.filter(x=>distributionView?x.buses:true)
  const n=items.find(x=>x.id===(distributionView?activeParent:activeSupply))
  if(!n)return false
- if(!distributionView&&n.buses){activeParent=n.id;activeSupply='';return false}
+ if(!distributionView&&showFeeders(p,n)){activeParent=n.id;activeSupply='';return false}
  const a=equipmentStudy(p,n,!distributionView)
  if(distributionView){
   const header=$el('div',null,'row'),picker=$el('select')
@@ -75,7 +76,7 @@ function schedulePanel(p,box){
   header.append(btn('‹ All parents',()=>{activeParent='';drawNetwork(p)},'textBtn'),'Parent equipment',picker,btn('Equipment settings',()=>editNode(n)))
   box.replaceChildren(header)
  }else equipmentHeader(p,box,n)
- const workbookMcc=!distributionView&&(n.kind==='MCC'||n.kind==='Panelboard'||n.kind==='PDP'||a.match&&!n.buses)
+ const workbookMcc=!distributionView&&(isMcc(n)||/^(panelboard|pdp)$/i.test(n.kind)||a.match&&!n.buses)
  const val=(x,d=2)=>x==null?"—":x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d})
  if(!workbookMcc){
  const meta=[n.kind,n.area,n.frequency?n.frequency+' Hz':'',n.sccr?n.sccr+' kA SCCR':'',n.parent?'From '+n.parent:'',n.volts?n.volts+' V':'',(n.phases||3)+'φ',n.buses?n.buses.length+' bus sections':n.busAmps?'Bus '+n.busAmps+' A':'',n.frame?'Frame '+n.frame+' A':'',n.rating?(a.trip?'Main trip ':'Limit ')+n.rating+' A':n.capacity?n.capacity+' kVA':'Unrated']
@@ -171,7 +172,7 @@ function equipmentHeader(p,box,n){
  picker.onchange=()=>openRecord(p.nodes.find(item=>item.id===picker.value),false)
  label.append(picker)
  const actions=$el('div',null,'scheduleActions')
- actions.append(btn('Settings',()=>editNode(n)),btn('＋ Add Load',()=>loadMenu(p,n),'connectLoad'))
+ actions.append(btn('＋ Add equipment',()=>editNode()),btn('Settings',()=>editNode(n)),btn('＋ Add Load',()=>loadMenu(p,n),'connectLoad'))
  bar.append(label,actions)
  box.replaceChildren(bar)
  const upstream=p.nodes.find(item=>item.tag===n.parent)
@@ -179,7 +180,7 @@ function equipmentHeader(p,box,n){
  if(upstream){
   supply.append($el('span','Supplied by'),btn(upstream.tag,()=>openRecord(upstream,false)))
   const bus=upstream.buses?.find(b=>b.id===upstream.sections?.[n.id])
-  if(bus)supply.append($el('span',bus.name,'busName'))
+  if(bus&&(!isMcc(n)||upstream.buses.length>1))supply.append($el('span',bus.name,'busName'))
  }else supply.append($el('span','No upstream supply assigned'))
  supply.append(btn(upstream?'Manage supply':'＋ Add supply',()=>supplyMenu(p,n,upstream),'supplyAction'))
  box.append(supply)

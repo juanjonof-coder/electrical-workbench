@@ -10,7 +10,7 @@ function allocation(){
  const ids=new Set(chosen.map(l=>l.raw.id)),rows=p.loads.filter(x=>ids.has(x.id))
  const picker=$el('select');picker.setAttribute('aria-label','Assign selected loads')
  picker.add(new Option('Choose supply…',''))
- for(const n of p.nodes.filter(n=>!n.buses))picker.add(new Option([n.tag,n.volts?n.volts+' V':'',n.area].filter(Boolean).join(' · '),n.id))
+ for(const n of p.nodes.filter(n=>!n.buses||isMcc(n)))picker.add(new Option([n.tag,n.volts?n.volts+' V':'',n.area].filter(Boolean).join(' · '),n.id))
  picker.add(new Option('Unassigned','none'))
  const hint=$el('span',null,'hint'),apply=btn('Assign',()=>{
   const n=p.nodes.find(n=>n.id===picker.value)
@@ -120,8 +120,8 @@ function drawNetwork(p){
  let source=null
  if(!parent&&p.nodes.length){
   const sources=p.nodes
-  source=sources.find(n=>n.id===activeParent)||sources.find(n=>n.buses&&!n.parent)||sources.find(n=>n.buses)||sources[0]
-  if(!source.buses){activeSupply=source.id;schedulePanel(p,box);return}
+  source=sources.find(n=>n.id===activeParent)||sources.find(n=>showFeeders(p,n)&&!n.parent)||sources.find(n=>showFeeders(p,n))||sources[0]
+  if(!showFeeders(p,source)){activeSupply=source.id;schedulePanel(p,box);return}
   equipmentHeader(p,box,source)
 
  }
