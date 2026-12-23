@@ -1,18 +1,10 @@
 // Direct loads only. Use the same workbook motor currents as the switchgear sheet.
 function mccData(p,n,a=equipmentStudy(p,n,true)){
  const rows=a.rows.map(r=>{
-  const {x,installed:b,nec:z}=r
-  let nec=z,adj=z.adj
-  if(a.match&&!x.flc&&x.phase===3&&x.voltage===480){
-   const amps=x.unit==='HP'?bookMotorA[x.kw]:null
-   const scale=amps!=null&&b.amps?amps/b.amps:Math.sqrt(3)/1.732
-   const mult=scale*z.factor
-   nec={kw:b.kw*mult,kvar:b.kvar*mult,amps:b.amps*mult,factor:z.factor}
-   adj=z.factor?scale*1.732/Math.sqrt(3):null
-  }
+  const {x,nec}=r,adj=nec.adj
   const cells=[x.tag,x.description,x.service,x.phase,x.voltage,...['HP','kW','kVA'].map(u=>x.unit===u?x.kw:0),
    x.split?x.mpf:x.pf,x.eff/100,x.s/100,x.su,r.s.kw,r.s.kvar,Number(x.su>0),r.sp.kw,r.sp.kvar,
-   x.w/100,x.wu,r.w.kw,r.w.kvar,Number(x.wu>0),r.wp.kw,r.wp.kvar,nec.factor,adj,nec.kw,nec.kvar,nec.amps,
+   x.w/100,x.wu,r.w.kw,r.w.kvar,Number(x.wu>0),r.wp.kw,r.wp.kvar,nec.factor,adj,nec.kw,nec.kvar,a.valid?nec.amps:null,
    x.comments||(/ · Excel row \d+$/.test(x.notes)?'':x.notes),x.rev]
   for(const i of [11,14,18,21])if(!cells[i])for(const j of [i+1,i+2])if(cells[j]===0)cells[j]=null
   return {x,cells,nec}
@@ -24,7 +16,7 @@ function mccData(p,n,a=equipmentStudy(p,n,true)){
   return {kw,kvar,kva,pf:kva?kw/kva:null,amps,pct:+n.busAmps>0&&amps!=null?amps/n.busAmps:null}
  }
  const cases=[...a.results.map(t=>total(t.kw,t.kvar)),total(...['kw','kvar'].map(k=>rows.reduce((s,r)=>s+r.nec[k],0)))]
- const peak=cases.reduce((a,b)=>b.kva>a.kva?b:a)
+ const peak=cases.slice(0,4).reduce((a,b)=>b.kva>a.kva?b:a)
  const f=(1+growth/100)*(1+spare/100)
  return {rows,cases,peak,growth,spare,design:total(peak.kw*f,peak.kvar*f)}
 }
@@ -38,7 +30,7 @@ function equipmentInfo(p,n,a,meta){
 }
 function mccSheet(p,n,a,box){
  const {rows,cases,peak,growth,spare,design}=mccData(p,n,a)
- const names=['Summer Load','Peak Summer Load','Winter Load','Peak Winter Load','NEC Calculated Load']
+ const names=['Summer Load','Peak Summer Load','Winter Load','Peak Winter Load','NEC estimate']
  const wrap=$el('section',null,'gearBook mccBook'),scroll=$el('div',null,'gearScroll'),t=$el('table')
  const num=(v,d=2)=>v==null?'':v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d})
  const percent=v=>v==null?'':num(v*100,1)+'%'
@@ -46,11 +38,11 @@ function mccSheet(p,n,a,box){
  if(!a.match&&n.notes)wrap.append($el('p',n.notes))
  for(const msg of a.issues)wrap.append($el('p',msg,'bad'))
  const changed=rows.filter(({x,nec})=>x.necFactor!=null&&Number(x.necFactor)!==nec.factor)
- const excluded=rows.filter(({nec})=>nec.factor===0)
+ const excluded=rows.filter(({nec})=>nec.excluded)
  if(changed.length||excluded.length){
   const review=$el('details',null,'factorReview')
   review.append($el('summary','Factor review · '+[changed.length?changed.length+' different from saved values':'',excluded.length?excluded.length+' standby excluded':''].filter(Boolean).join(' · ')))
-  if(excluded.length)review.append($el('p','Workbook scenario excludes standby loads. Verify that these loads cannot run concurrently before using the estimate.'))
+  if(excluded.length)review.append($el('p','Standby is excluded by project assumption. Verify that simultaneous operation is prevented before sizing.'))
   for(const {x,nec} of changed)review.append($el('p',x.tag+' · '+num(+x.necFactor)+' → '+num(nec.factor)))
   wrap.append(review)
  }
@@ -109,28 +101,65 @@ function mccSheet(p,n,a,box){
   const tr=b.insertRow();tr.className=cls;cell(tr,label)
   for(const v of [z.kw,z.kvar,z.kva,z.amps])cell(tr,num(v))
  }
- cases.forEach((z,i)=>line(names[i],z))
- line('Worst Case Load · '+names[cases.indexOf(peak)],peak,'metric')
- line('Worst Case Load × Contingency Factor × Spare Capacity',design,'subTotal')
+ cases.slice(0,4).forEach((z,i)=>line(names[i],z))
+ line('Seasonal peak · '+names[cases.indexOf(peak)],peak,'metric')
+ line('Seasonal peak with growth and spare',design,'subTotal')
+ line('NEC estimate · from kVA',cases[4],'subTotal')
  const footer=$el('div',null,'scroll');footer.append(summary)
- wrap.append(scroll,$el('small','Calculated factors by direct supply. Select a factor for its basis.'),$el('p','Contingency factor for unknown loads & auxiliaries (growth factor) '+growth+'%  ·  Spare capacity '+spare+'%  ·  Bus rating '+(+n.busAmps>0?n.busAmps+' A':'not entered')),footer)
+ wrap.append(scroll,estimateNote(a),$el('p','Contingency factor for unknown loads & auxiliaries (growth factor) '+growth+'%  ·  Spare capacity '+spare+'%  ·  Bus rating '+(+n.busAmps>0?n.busAmps+' A':'not entered')),footer)
  box.append(wrap)
 }
 
 
 
+function estimateNote(a,editable=true){
+ const entries=[...a.factors.entries()]
+ const standby=entries.filter(([,v])=>v.excluded).length
+ const manual=entries.filter(([,v])=>v.manual).map(([tag])=>tag)
+ const lines=[]
+ if(a.estimate?.largest)lines.push('Highest eligible motor · '+a.estimate.largest+'.')
+ if(a.partial)lines.push('This supply recalculates factors across all downstream loads. Child estimates are shown on their own sheets.')
+ if(standby)lines.push(standby+' standby excluded. Verify noncoincident operation before sizing.')
+ if(manual.length)lines.push('Manual overrides · '+manual.join(', ')+'.')
+ if(editable&&a.rows.length)lines.push('Select a factor to edit or restore Auto.')
+ const total=a.estimate?.total.amps
+ if(a.valid&&total!=null&&a.estimate.items.every(t=>+t.r.voltage===a.volts)){
+  lines.push('Sum of factored currents · '+fmt(total)+' A. Schedule amps use combined kVA.')
+ }
+ if(editable)lines.push('Project estimate only. See Calculations for the separate feeder check.')
+ return $el('p',lines.join('  '))
+}
 function factorDisplay(x,n){
- const text=n.factor.toFixed(2)
+ const text=n.manual?String(n.factor):n.factor.toFixed(2)
  const changed=x.necFactor!=null&&Number(x.necFactor)!==n.factor
- const b=btn(text,()=>explain(x.tag+' · Calculated factor',[
-  n.basis,
-  'Direct supply · '+(x.bus||'Unassigned'),
-  n.current==null?'Current unavailable':fmt(n.current)+' A × '+text+' = '+fmt(n.amps)+' A',
-  ...(x.necFactor!=null&&Number(x.necFactor)!==n.factor?['Previous saved value '+fmt(+x.necFactor)+' is ignored. Verify service and duty.']:[]),
-  'Preliminary load estimate. Verify motor current, duty, standby operation and feeder requirements separately.'
- ]),'calculatedFactor')
- if(changed)b.classList.add('factorChanged')
- b.title=n.basis+(changed?' · Previous '+fmt(+x.necFactor):'')
- b.setAttribute('aria-label','Calculated factor for '+x.tag+' · '+text)
+ const b=btn(text+(n.manual?' · Manual':''),()=>{
+  const row=project().loads.find(y=>y.id===x.id)
+  if(!row)return
+  explain(x.tag+' · NEC factor',[
+   'Automatic · '+n.auto.toFixed(2)+' · '+n.basis,
+   'Supply · '+(n.scope||'Unassigned'),
+   ...(changed?['Saved reference · '+fmt(+x.necFactor)]:[]),
+   ...(n.excluded?[]:['An override replaces this load’s factor here and upstream. It does not change seasonal demand.'])
+  ])
+  const body=$('exBody'),dlg=$('explain')
+  function set(value){
+   dlg.close()
+   change(()=>{if(value==null)delete row.necOverride;else row.necOverride=value})
+  }
+  const reset=btn('Restore Auto',()=>set(null))
+  if(n.excluded){
+   if(row.necOverride!=null)body.append($el('p','Saved override '+row.necOverride+' is inactive while on standby.'),reset)
+   return
+  }
+  const form=$el('form',null,'row'),label=$el('label','Manual factor'),input=$el('input')
+  Object.assign(input,{type:'number',min:'0',max:'1000000',step:'any',required:true,placeholder:'Auto · '+n.auto.toFixed(2),value:row.necOverride??''})
+  label.append(input);form.append(label,reset,$el('button','Save override','green'))
+  reset.disabled=!n.manual
+  form.onsubmit=e=>{e.preventDefault();if(form.reportValidity())set(input.valueAsNumber)}
+  body.append(form);input.focus();input.select()
+ },'calculatedFactor')
+ if(changed||n.manual)b.classList.add('factorChanged')
+ b.title=(n.manual?'Manual override · ':'')+n.basis
+ b.setAttribute('aria-label','NEC factor for '+x.tag+' · '+text+(n.manual?' manual':' automatic'))
  return b
 }

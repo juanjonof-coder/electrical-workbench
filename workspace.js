@@ -153,16 +153,27 @@ function buildResults(box,report=false){
  text.forEach(t=>first.append($el('p',t)))
  first.append($el('p','Service multipliers · '+Object.entries(p.factors).filter(([k])=>k in serviceDefaults).map(([k,v])=>k+' × '+v).join('   /   ')))
  if(p.kva)first.append($el('p','Capacity '+fmt(p.kva)+' kVA · Nameplate spare '+fmt(p.kva-a.design)+' kVA'+(p.limit?' · Design margin '+fmt(p.kva*p.limit/100-a.design)+' kVA':'')))
- const groups=new Map()
- for(const r of p.loads){const tag=r.bus||'Unassigned';if(!groups.has(tag))groups.set(tag,[]);groups.get(tag).push(loadRow(r,p.v))}
  const second=panel('Supply checks')
- second.append($el('p','Direct assignments only. The preliminary motor feeder check uses three-phase loads at a common voltage. Enter verified full-load currents and nonmotor duty in row details. All listed motors are included, even standby.'))
- for(const [name,rows] of groups){
-  const f=feederCheck(rows)
-  second.append($el('h3',name+' · '+fmt(scenarios(p,rows).design)+' kVA design demand'))
-  second.append($el('p',f.errors.length?'Sizing pending · '+f.errors.join(' / '):'Motor sum '+fmt(f.sum)+' A + 25% of '+(f.largest?f.largest.tag+' ('+fmt(f.largest.flc)+' A)':'0 A')+' + weighted static '+fmt(f.other)+' A = '+fmt(f.amps)+' A'))
+ second.append($el('p','Each supply includes all primary downstream loads once. The separate current check uses entered motor FLC and nonmotor duty at one three-phase voltage. Manual project factors affect the estimate only.'))
+ if(p.loads.some(x=>!x.bus))second.append($el('p','Unassigned loads are excluded from supply checks.','bad'))
+ for(const n of p.nodes){
+  const study=equipmentStudy(p,n)
+  if(!study.study.rows.length)continue
+  const rows=study.study.rows.map(x=>loadRow(x,p.v))
+  second.append($el('h3',n.tag+' · '+fmt(study.adjusted.kva)+' kVA seasonal demand with allowances'))
+  if(!study.valid){
+   second.append($el('p',study.issues.join(' / '),'bad'))
+   continue
+  }
+  const f=feederCheck(rows,n,p.factors)
+  const note=estimateNote(study,false)
+  second.append($el('p','Project NEC estimate · '+fmt(study.sizing.kva)+' kVA · '+fmt(study.sizing.amps)+' A from kVA'),note)
+  const detail=f.errors.length?'Current check pending · '+f.errors.join(' / '):'Entered FLC check · Motor sum '+fmt(f.sum)+' A + 25% of '+(f.largest?f.largest.tag+' ('+fmt(f.largest.flc)+' A)':'0 A')+' + weighted static '+fmt(f.other)+' A = '+fmt(f.amps)+' A'
+  const more=$el('details')
+  more.append($el('summary',f.errors.length?'Current check pending · '+f.errors.length+' items':'Entered FLC check · '+fmt(f.amps)+' A'),$el('p',detail))
+  second.append(more)
  }
- second.append($el('p','NEC 430.24 screening only. Continuous nonmotor current uses 125%, other nonmotor current 100%. Confirm motor table values, drives, exceptions, operating interlocks and adopted code before sizing.'))
+ second.append($el('p','Standby motors are excluded by project assumption. Verify interlocks, simultaneous operating cases, motor data and applicable code before sizing.'))
  if(report&&p.nodes.length)panel('Distribution · including downstream loads').append(studyTable(p,true))
  if(report)panel('Load schedule').append(tableFor(['Tag','Supply','Rating','Case','kW','kvar','kVA','PF','A'],p.loads.flatMap(x=>{
   const r=loadRow(x,p.v),z=rowPower(r,p.factors)

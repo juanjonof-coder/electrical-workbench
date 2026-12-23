@@ -45,13 +45,14 @@ function registerRow(x,factors,i){
 }
 if(typeof module!=='undefined')module.exports.registerRow=registerRow
 
-// Direct groups only. Never estimate a missing motor FLC from operating current.
-function feederCheck(rows){
+// Independent entered-FLC screen. Keep project multipliers out of this check.
+function feederCheck(rows,scope=null,factors={}){
  const errors=[],motors=[]
  let other=0
  for(const r of rows){
   const problem=message=>errors.push(r.tag+' · '+message)
   if(!r.bus)problem('Assign a supply')
+  if(r.service==='S'&&(r.split===100||factors._workbook))continue
   if(!r.voltage||r.phase!==3)problem('Requires three-phase voltage')
   if(r.split===100){
    if(!(r.flc>0))problem('Enter verified motor FLC')
@@ -61,9 +62,11 @@ function feederCheck(rows){
   else other+=(rowPower(r).installed.amps||0)*(r.duration==='continuous'?1.25:1)
  }
  if(new Set(rows.map(r=>r.voltage)).size>1)errors.push('Mixed voltages')
- if(new Set(rows.map(r=>r.bus)).size>1)errors.push('Separate supplies')
- if(!rows.length||errors.length)return {errors}
- const largest=motors.reduce((a,b)=>a&&a.flc>=b.flc?a:b,null)
+ if(scope&&rows.some(r=>+r.voltage!==+scope.volts))errors.push('Different voltage bases')
+ if(!scope&&new Set(rows.map(r=>r.bus)).size>1)errors.push('Separate supplies')
+ if(!rows.length)errors.push('No loads')
+ if(errors.length)return {errors}
+ const largest=motors.reduce((a,b)=>a&&(a.flc>b.flc||a.flc===b.flc&&a.tag<b.tag)?a:b,null)
  const sum=motors.reduce((s,x)=>s+x.flc,0)
  return {errors,largest,sum,other,amps:sum+0.25*(largest?.flc||0)+other}
 }

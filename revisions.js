@@ -1,4 +1,4 @@
-const methodVersion='Demand 2.0'
+const methodVersion='Demand 2.1'
 function identify(p){
  for(const item of [p,...p.nodes,...p.loads,...p.links])item.id??=crypto.randomUUID()
 }
@@ -17,7 +17,7 @@ function compareProjects(before,after){
  const fields=(label,x,y)=>{
   const keys=[...new Set([...Object.keys(x),...Object.keys(y)])].filter(k=>k!=='id'&&comparable(x[k])!==comparable(y[k]))
   if(!keys.length)return
-  const names={kw:'Rating',split:'Motor %',eff:'Efficiency %',km:'Motor loading %',bus:'Supply',w:'Winter %',s:'Summer %',v:'Default V',kva:'Capacity kVA',limit:'Limit %',mpf:'Motor PF',pf:'Static PF'}
+  const names={necOverride:'NEC factor override',kw:'Rating',split:'Motor %',eff:'Efficiency %',km:'Motor loading %',bus:'Supply',w:'Winter %',s:'Summer %',v:'Default V',kva:'Capacity kVA',limit:'Limit %',mpf:'Motor PF',pf:'Static PF'}
   const display=v=>v==null||v===''?'—':String(comparable(v))
   changes.push([label,keys.map(k=>(names[k]||k)+' '+display(x[k])+' → '+display(y[k])).join(' · ')])
  }
@@ -48,7 +48,7 @@ else document.addEventListener('DOMContentLoaded',()=>{
   $('emptyHistory').hidden=!!saved
   if(!saved)return
   const diffs=compareProjects(saved.project,p),current=revisionTotals(p,demand)
-  $('historyMeta').textContent=new Date(saved.created).toLocaleString()+' · '+saved.method+(saved.method!==methodVersion?' · Earlier connected value used motor loading':'')+' · '+saved.project.loads.length+' saved loads'
+  $('historyMeta').textContent=new Date(saved.created).toLocaleString()+' · '+saved.method+(saved.method===methodVersion?'':saved.method==='Demand 2.0'?' · Earlier NEC factor rules':' · Earlier connected value used motor loading')+' · '+saved.project.loads.length+' saved loads'
   $('revisionStats').replaceChildren()
   for(const k of ['Connected','Winter','Summer']){
    const diff=current[k]-saved.totals[k],tile=$el('div')

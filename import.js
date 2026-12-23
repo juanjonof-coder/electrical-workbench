@@ -72,6 +72,7 @@ function reviewLoads(raw,p,clear=false,exclude=false){
     type:get('type')||(split===100?'MOTOR':'STATIC'),group:get('group')||'N',pf:split===100?1:number('pf',.001,1),mpf:split?number('mpf',.001,1):.9,eff:split?number('eff',.01,100):95,km:split?number('km',0,100,100):100}
    for(const k of ['description','rev','location','old','notes'])x[k]=get(k)
    x.su=number('summer duty',0,1,1);x.wu=number('winter duty',0,1,1)
+   if(get('nec factor override'))x.necOverride=number('nec factor override',0,1e6)
    x.flc=number('motor flc',.001,1e6,null);x.duration=get('duration')
    const result=rowPower(x,p.factors)
    if(!Number.isFinite(result.c.kva))throw Error('Check nameplate inputs.')

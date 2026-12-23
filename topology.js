@@ -22,15 +22,31 @@ function studyNode(p,n){
  const z=power(base.kw*f,base.kvar*f,Number(n.volts),Number(n.phases)||3)
  const limit=Number(n.capacity)||(n.volts&&n.rating?Number(n.volts)*Number(n.rating)*Math.sqrt(Number(n.phases)||3)/1000:0)
  const spare=limit?limit-z.kva:null
- const warnings=[]
- for(const x of rows.filter(x=>x.bus===n.tag)){
-  if(n.volts&&x.voltage&&+n.volts!==+x.voltage)warnings.push(x.tag+' · check '+x.voltage+' V')
-  if(+n.phases===1&&+x.phase===3)warnings.push(x.tag+' · check 3-phase load')
+ // Check every edge in the selected subtree at its own voltage. A transformer
+ // can have different input and output voltages. Never compare a secondary load
+ // directly to a primary bus or let a failed child produce a valid parent current.
+ const warnings=new Set(),byTag=new Map(p.nodes.map(x=>[x.tag,x]))
+ function check(from,x,feed){
+  const transformer=feed&&/transformer|xfmr/i.test(x.kind||'')
+  const input=feed?(x.inlet||(transformer?null:x.volts)):x.voltage
+  const label=from.tag+' → '+x.tag
+  if(!(from.volts>0)||!(input>0))warnings.add(label+' · missing '+(feed?'input ':'')+'voltage')
+  else if(+from.volts!==+input)warnings.add(label+' · '+from.volts+' V supply / '+input+' V input')
+  const phase=feed?x.phases:x.phase
+  if(+(from.phases||3)!==+(phase||3))warnings.add(label+' · phase mismatch')
  }
- for(const x of p.nodes.filter(x=>x.parent===n.tag)){
-  if(n.volts&&x.inlet&&+n.volts!==+x.inlet)warnings.push(x.tag+' · check input voltage')
+ for(const x of rows)check(byTag.get(x.bus)||n,x,false)
+ for(const x of p.nodes){
+  if(x===n||!x.parent||!ancestors(p.nodes,x.parent).includes(n.tag))continue
+  const parent=byTag.get(x.parent)
+  if(parent)check(parent,x,true)
+  if(!(x.volts>0))warnings.add(x.tag+' · missing output voltage')
  }
- return {rows,a,z,limit,spare,warnings}
+ if(warnings.size){
+  z.amps=null
+  for(const t of Object.values(a.totals))t.amps=null
+ }
+ return {rows,a,z,limit,spare,warnings:[...warnings]}
 }
 function rankSupplies(p,loads){
  if(!loads.length)return []

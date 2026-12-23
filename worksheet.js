@@ -40,6 +40,8 @@ function checkInputs(raw,p){
  if(r.split<1)number('pf','Static PF',.001,1)
  else r.pf=1
  for(const k of ['su','wu'])number(k,k==='su'?'Summer duty':'Winter duty',0,1)
+ if(r.necOverride==null||r.necOverride==='')delete r.necOverride
+ else number('necOverride','NEC factor override',0,1e6)
  if(r.flc===''||r.flc==null)r.flc=null
  else number('flc','Motor full-load current',.001,1e6)
  number('w','Winter factor',0,1);number('s','Summer factor',0,1)

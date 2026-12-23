@@ -11,16 +11,7 @@ function gearScheduleData(p,n){
  const total=(kw,kvar,kva=Math.hypot(kw,kvar))=>({kw,kvar,kva,pf:kva?kw/kva:null,amps:a.results[0].amps!=null?kva*1000/v/divisor:null})
  const sum=(rows,scalar=false)=>total(...['kw','kvar',...(scalar?['kva']:[])].map(k=>rows.reduce((s,r)=>s+r[k],0)))
  const sourceRows=meta?.[3]||{}
- const loads=a.study.rows.map(x=>loadRow(x,p.v))
- const nec=necStudy(loads,p.factors).values
- const byTag=new Map(loads.map((r,i)=>{
-  const z=nec[i]
-  if(!meta||!a.match||r.flc||r.phase!==3||r.voltage!==480)return [r.tag,z]
-  const b=rowPower(r,p.factors).installed
-  const amp=r.unit==='HP'?bookMotorA[r.kw]:null
-  const scale=amp!=null&&b.amps?amp/b.amps:Math.sqrt(3)/1.732
-  return [r.tag,total(b.kw*scale*z.factor,b.kvar*scale*z.factor)]
- }))
+ const byTag=a.factors
  for(const [idx,g] of groups.entries()){
   g.lines=g.items.map(({item,rows,values,direct},i)=>{
    if(direct)return {item,direct,slot:String(i+1),description:item.description||item.type,
@@ -38,7 +29,7 @@ function gearScheduleData(p,n){
  const cases=a.results.map((_,i)=>sum(groups.map(g=>g.cases[i]),a.match))
  const peak=cases.reduce((best,x)=>x.kva>best.kva?x:best)
  const {growth,spare}=localAllowances(p,n),f=(1+growth/100)*(1+spare/100)
- return {a,groups,cases,peak,growth,spare,design:total(peak.kw*f,peak.kvar*f,peak.kva*f),nec:sum(groups.map(g=>g.nec),a.match),meta}
+ return {a,groups,cases,peak,growth,spare,design:total(peak.kw*f,peak.kvar*f,peak.kva*f),nec:sum(groups.map(g=>g.nec)),meta}
 }
 function renderGearSchedule(p,n,box){
  // A single section with only direct loads keeps the detailed nameplate schedule.
@@ -122,8 +113,8 @@ function renderGearSchedule(p,n,box){
  wrap.append($el('h3',(n.kind||'Equipment')+' totals'),$el('p',basis+' · Growth '+percent(growth)+' · Spare '+percent(spare)))
  panel('Operating condition',[...cases.map((z,i)=>[seasons[i],z]),
   ['Seasonal peak · '+seasons[cases.indexOf(peak)],peak,true],
-  ['Seasonal peak with growth and spare',design,true],['Combined NEC estimate',nec,true]])
- wrap.append($el('p','NEC estimate uses the existing factors for each direct supply. It is separate from seasonal demand.'))
+  ['Seasonal peak with growth and spare',design,true],['NEC estimate · from kVA',nec,true]])
+ wrap.append(estimateNote(a))
  if(meta?.[3]&&Object.values(meta[3]).some(x=>x[4]===43))wrap.append($el('p','Workbook U43 uses peak winter kVAR for feeder 13 in the winter column.'))
  if(groups.some(g=>g.pending)){
   const msg=$el('p','Items awaiting a bus assignment count toward equipment totals only. ','bad')

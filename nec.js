@@ -3,40 +3,53 @@ const induction460=new Map([[.5,1.1],[.75,1.6],[1,2.1],[1.5,3],[2,3.4],[3,4.8],[
 function suggestedFLC(r){
  if(r.unit==='HP' && +r.phase===3 && [460,480].includes(+r.voltage) && String(r.type).toUpperCase()==='MOTOR')return induction460.get(+r.kw)
 }
-function necStudy(rows,factors){
+// An equipment estimate has one scope across all of its primary descendants.
+// Without a scope (e.g. a load register), keep independent direct supplies.
+function necStudy(rows,factors,scope){
  const groups=new Map(),values=[]
  for(const [i,r] of rows.entries()){
   if(!r)continue
-  const bus=r.bus||'',base=rowPower(r,factors).installed,motor=r.split===100
+  const bus=scope?.tag||r.bus||'',base=rowPower(r,factors).installed,motor=r.split===100
   const bookA=factors?._workbook&&motor&&r.unit==='HP'&&+r.phase===3&&+r.voltage===480&&typeof bookMotorA!=='undefined'?bookMotorA[r.kw]:null
-  const table=bookA|| (motor?suggestedFLC(r):null)
-  const current=motor?(r.flc||table||base.amps):base.amps
+  const table=bookA||(motor?suggestedFLC(r):null)
+  const workbookBase=factors?._workbook&&!r.flc&&!table&&r.phase===3&&r.voltage===480
+  const current=workbookBase?base.amps*Math.sqrt(3)/1.732:motor?(r.flc||table||base.amps):base.amps
   const source=motor&&r.flc?'Entered FLC':bookA?'Workbook motor current':table?'Table 430.250 · 460 V induction assumption':'Connected load'
+  const excluded=r.service==='S'&&(motor||!!factors?._workbook)
+  const fixed=String(r.type).toUpperCase()==='X'
+  // Rank on a common voltage basis across transformers, without adding losses.
+  const rank=scope&&r.voltage?current*r.voltage*Math.sqrt(r.phase):current
   if(!groups.has(bus))groups.set(bus,{bus,items:[]})
-  groups.get(bus).items.push({r,i,motor,current,base,source})
+  groups.get(bus).items.push({r,i,motor,current,base,source,rank,excluded,fixed})
  }
  for(const g of groups.values()){
-  const standby=t=>factors?._workbook&&t.r.service==='S'
-  const override=t=>String(t.r.type).toUpperCase()==='X'
-  const largest=g.items.reduce((best,t)=>t.motor&&!override(t)&&!standby(t)&&t.current>0&&(!best||t.current>best.current)?t:best,null)
+  const candidates=g.items.filter(t=>t.motor&&!t.excluded&&!t.fixed&&t.rank>0)
+  const largest=candidates.reduce((a,b)=>!a||b.rank>a.rank||b.rank===a.rank&&b.r.tag<a.r.tag?b:a,null)
+  const tied=largest&&candidates.some(t=>t!==largest&&t.rank===largest.rank)
   let kw=0,kvar=0,amps=0
   const supplies=new Set()
   for(const t of g.items){
-   const {r,i,motor,current,base,source}=t
+   const {r,i,motor,current,base,source,excluded,fixed}=t
    const continuous=r.duration==='continuous'||(!r.duration&&r.service==='C')
-   const auto=standby(t)?0:override(t)?1:motor?(t===largest?1.25:1):continuous?1.25:1
-   const factor=auto
+   const auto=excluded?0:fixed?1:motor?(t===largest?1.25:1):continuous?1.25:1
+   // A manual value replaces that row's result, never transfers the uplift.
+   const manual=!excluded&&Number.isFinite(r.necOverride)&&r.necOverride>=0
+   const factor=manual?r.necOverride:auto
    const adj=base.amps?current/base.amps:1
    const scale=adj*factor
-   const v=values[i]={auto,factor,adj:factors?._workbook&&motor&&r.phase===3?adj*1.732/Math.sqrt(3):adj,current,base:base.amps,amps:current==null?null:current*factor,
-    kw:base.kw*scale,kvar:base.kvar*scale,kva:base.kva*scale,
-    basis:standby(t)?'Standby excluded by workbook scenario. Verify operating conditions.':
-      override(t)?'Load type X · Factor set to 1.00 by the project override':
-      (motor?(t===largest?'Highest motor current on this supply':'Other motor on this supply')+' · '+source:
-      (continuous?'Continuous':'Noncontinuous')+(r.duration?' · Entered duty':' · Based on service '+r.service))}
+   const basis=excluded?'Standby excluded from the project estimate. Confirm noncoincident operation before sizing.':
+    fixed?'Type X defaults to 1.00.':motor?
+    (t===largest?'Highest motor current referred to this supply': 'Other motor on this supply')+
+    (tied&&t.rank===largest.rank?' · Tied rating, first tag '+largest.r.tag:'')+' · '+source:
+    (continuous?'Continuous':'Noncontinuous')+(r.duration?' · Entered duty':' · Based on service '+r.service)
+   const v=values[i]={auto,factor,manual,excluded,scope:g.bus,basis,current,base:base.amps,
+    adj:factors?._workbook&&motor&&r.phase===3?adj*1.732/Math.sqrt(3):adj,
+    amps:excluded?0:current==null?null:current*factor,
+    kw:base.kw*scale,kvar:base.kvar*scale,kva:base.kva*scale}
    kw+=v.kw;kvar+=v.kvar;amps+=v.amps??0
    supplies.add(r.voltage+':'+r.phase)
   }
+  g.largest=largest?.r.tag
   g.total={kw,kvar,kva:Math.hypot(kw,kvar),amps:supplies.size===1&&g.items.every(t=>t.r.voltage)&&g.bus?amps:null}
  }
  return {groups:[...groups.values()],values}

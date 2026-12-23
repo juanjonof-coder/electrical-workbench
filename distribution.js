@@ -145,7 +145,7 @@ function studyTable(p,print=false,source=null){
   demandCell(peak&&a.results[0])
   demandCell(peak&&a.results[2])
   demandCell(peak)
-  const u=n.capacity&&peak?utilization(peak.kva,n.capacity):peak?.busUse
+  const u=!a.valid?null:n.capacity&&peak?utilization(peak.kva,n.capacity):peak?.busUse
   if(n.buses)pair(n.buses.length+' section'+(n.buses.length===1?'':'s'),'View bus totals')
   else if(u){
    const td=pair(num(u.used)+'%',num(Math.abs(u.free))+(u.free<0?'% over':'% spare'))
@@ -166,7 +166,7 @@ function studyTable(p,print=false,source=null){
    const u=utilization(adjusted?.amps,rating)
    if(u&&u.remaining<0)alerts.add(label+' over by '+num(-u.remaining)+' A')
   }
-  if(n.capacity&&adjusted?.kva>Number(n.capacity))alerts.add('Capacity exceeded')
+  if(a.valid&&n.capacity&&adjusted?.kva>Number(n.capacity))alerts.add('Capacity exceeded')
 
   if(alerts.size===0&&peak&&peak.amps==null)alerts.add('Check voltage / phases')
   for(const warning of alerts)end.append($el('small',warning,'bad'))
