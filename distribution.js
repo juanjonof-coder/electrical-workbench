@@ -109,7 +109,11 @@ function allocation(){
  })
  box.append(picker,apply,btn('＋ New equipment',()=>editNode(null,rows)),hint)
 }
-function headroom(s){
+function headroom(s,n){
+ if(!s.warnings.length&&n.buses?.length>1){
+  const rated=n.buses.filter(b=>b.rating>0).length
+  return rated+' of '+n.buses.length+' buses rated'+(s.spare==null?'':' · '+fmt(Math.abs(s.spare))+' kVA '+(s.spare<0?'over':'spare'))
+ }
  return s.warnings.length?'Check connections':s.spare==null?'Unrated':fmt(Math.abs(s.spare))+' kVA '+(s.spare<0?'over':'spare')
 }
 function orderedNodes(p,parent='',depth=0){
@@ -232,7 +236,7 @@ function drawSingle(p){
   const path=tx?'<circle cx="14" cy="16" r="9"/><circle cx="25" cy="16" r="9"/>':motor?'<circle cx="20" cy="16" r="13"/><path d="M14 22V10L20 18L26 10V22"/>':load?'<path d="M6 5L33 16L6 27Z"/>':'<path d="M2 16H17M21 16H38M19 1V31" stroke-width="4"/>'
   symbol.innerHTML='<svg viewBox="0 0 40 32" width="40" height="32" fill="none" stroke="currentColor" stroke-width="1.8">'+path+'</svg>'
   const desc=$el('span')
-  desc.append($el('small',load?item.type:(item.kind||'Bus')+(item.volts?' · '+item.volts+' V':'')),$el('b',item.tag),$el('span',fmt(z.kva)+' kVA'+(load?'':' · '+headroom(s))))
+  desc.append($el('small',load?item.type:(item.kind||'Bus')+(item.volts?' · '+item.volts+' V':'')),$el('b',item.tag),$el('span',fmt(z.kva)+' kVA'+(load?'':' · '+headroom(s,item))))
   body.append(symbol,desc);branch.append(body)
   if(s?.warnings.length||s?.spare<0)body.classList.add('bad')
   if(!load){

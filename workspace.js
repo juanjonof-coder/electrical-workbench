@@ -181,12 +181,27 @@ function buildResults(box,report=false){
   const note=estimateNote(study,false)
   second.append($el('p','Project NEC estimate · '+fmt(study.sizing.kva)+' kVA · '+fmt(study.sizing.amps)+' A from kVA'),note)
   }
-  const detail=f.errors.length?'Current check pending · '+f.errors.join(' / '):'Entered FLC check · Motor sum '+fmt(f.sum)+' A + 25% of '+(f.largest?f.largest.tag+' ('+fmt(f.largest.flc)+' A)':'0 A')+' + weighted static '+fmt(f.other)+' A = '+fmt(f.amps)+' A'
+  const detail=f.errors.length?'':'Entered FLC check · Motor sum '+fmt(f.sum)+' A + 25% of '+(f.largest?f.largest.tag+' ('+fmt(f.largest.flc)+' A)':'0 A')+' + weighted static '+fmt(f.other)+' A = '+fmt(f.amps)+' A'
   const more=$el('details')
   more.append($el('summary','Calculation basis'),$el('p','Governing case · '+study.basis+' · '+fmt(study.governing.kva)+' kVA before allowances'),$el('p',study.parent?'Each bus includes each assigned feeder and direct load once per season.':'The highest current across four seasons and the worksheet estimate governs.'),$el('p','Current = kVA × 1000 / '+n.volts+' V / '+(n.phases===1?'1':study.match?'1.732':'√3')+'.'))
   second.append(more)
   const check=$el('details')
-  check.append($el('summary',f.errors.length?'Current check pending · '+f.errors.length+' items':'Entered FLC check · '+fmt(f.amps)+' A'),$el('p',detail))
+  if(f.errors.length){
+   const groups=new Map(),tags=new Set(rows.map(r=>r.tag))
+   for(const message of f.errors){
+    const cut=message.indexOf(' · '),tag=message.slice(0,cut)
+    const local=cut>0&&tags.has(tag),reason=local?message.slice(cut+3):message
+    if(!groups.has(reason))groups.set(reason,[])
+    if(local)groups.get(reason).push(tag)
+   }
+   check.append($el('summary','Current check pending · '+groups.size+' review '+(groups.size===1?'category':'categories')))
+   for(const [reason,items] of groups){
+    if(!items.length){check.append($el('p',reason));continue}
+    const group=$el('details')
+    group.append($el('summary',reason+' · '+items.length+' loads'),$el('p',items.join(', ')))
+    check.append(group)
+   }
+  }else check.append($el('summary','Entered FLC check · '+fmt(f.amps)+' A'),$el('p',detail))
   second.append(check)
   if(!f.errors.length&&study.adjusted.amps+1e-6<f.amps)second.append($el('p','Feeder current check exceeds schedule demand. Review before sizing.','bad'))
  }
