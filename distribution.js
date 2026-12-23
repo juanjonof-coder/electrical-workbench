@@ -204,14 +204,7 @@ function drawNetwork(p){
   equipmentHeader(p,box,source)
 
  }
- if(source){
-  if(p.loads.some(l=>l.bus===source.tag))box.append($el('p','Feeder totals cover downstream equipment only. Direct loads are listed and totaled separately below.'))
-  renderGearSchedule(p,source,box)
-  if(p.loads.some(l=>l.bus===source.tag)){
-   box.append($el('h3','Individual loads on this supply'))
-   mccSheet(p,source,equipmentStudy(p,source,true),box)
-  }
- }
+ if(source)renderGearSchedule(p,source,box)
  else if(p.nodes.some(n=>parent?n.buses:!n.buses||p.loads.some(x=>x.bus===n.tag)))box.append(studyTable(p,false,source))
  if(!parent&&(open||!p.nodes.length))box.append(btn(open?open+' unassigned loads →':'Open load list →',()=>{
   $('find').value='';updateFiltersForNetwork(open);location.hash='loads'

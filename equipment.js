@@ -79,8 +79,8 @@ function schedulePanel(p,box){
  const workbookMcc=!distributionView&&(isMcc(n)||/^(panelboard|pdp)$/i.test(n.kind)||a.match&&!n.buses)
  const val=(x,d=2)=>x==null?"—":x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d})
  if(!workbookMcc){
- const meta=[n.kind,n.area,n.frequency?n.frequency+' Hz':'',n.sccr?n.sccr+' kA SCCR':'',n.parent?'From '+n.parent:'',n.volts?n.volts+' V':'',(n.phases||3)+'φ',n.buses?n.buses.length+' bus sections':n.busAmps?'Bus '+n.busAmps+' A':'',n.frame?'Frame '+n.frame+' A':'',n.rating?(a.trip?'Main trip ':'Limit ')+n.rating+' A':n.capacity?n.capacity+' kVA':'Unrated']
- box.append($el('h2',n.tag+' · '+(distributionView?p.nodes.filter(c=>c.parent===n.tag).length+' child equipment':a.rows.length+' direct loads')),$el('p',meta.filter(Boolean).join('  ·  ')))
+ const meta=[n.kind,n.area,n.frequency?n.frequency+' Hz':'',n.sccr?n.sccr+' kA SCCR':'',n.parent?'From '+n.parent:'',n.volts?n.volts+' V':'',(n.phases||3)+'φ',n.buses?.length>1?n.buses.length+' bus sections':n.busAmps?'Bus '+n.busAmps+' A':'',n.frame?'Frame '+n.frame+' A':'',n.rating?(a.trip?'Main trip ':'Limit ')+n.rating+' A':n.capacity?n.capacity+' kVA':'Unrated']
+ box.append($el('h2',n.tag+' · '+(distributionView?connectionCount(p.nodes.filter(c=>c.parent===n.tag).length,a.rows.length):a.rows.length+' direct loads')),$el('p',meta.filter(Boolean).join('  ·  ')))
  if(n.notes)box.append($el('p',n.notes))
 
  }
@@ -121,7 +121,7 @@ function schedulePanel(p,box){
    const suffix=rating?' · '+Number(rating).toLocaleString('en-US')+' A':''
    lines.push([label+' loading'+suffix,t=>percent(t[key]?.used),key],[label+' spare',t=>percent(t[key]?.free),key])
   }
-  if(!n.buses)addPair('Bus',n.busAmps,'busUse')
+  if(!n.buses||n.buses.length===1)addPair('Bus',n.busAmps,'busUse')
 
   if(n.capacity){
    lines.push(['Capacity loading · '+n.capacity+' kVA',t=>percent(100*t.kva/n.capacity)],['Capacity spare',t=>percent(100-100*t.kva/n.capacity)])
@@ -153,7 +153,7 @@ function schedulePanel(p,box){
   if(a.sizing){
    metric('NEC load estimate',fmt(a.sizing.kva)+' kVA',fmt(a.sizing.kw)+' kW · '+fmt(a.sizing.kvar)+' kvar')
    metric('NEC current',amps(a.sizing.amps),'Before project allowances')
-   metric('Bus rating',n.buses?n.buses.length+' bus sections':amps(n.busAmps||null),'Equipment rating')
+   metric('Bus rating',n.buses?.length>1?n.buses.length+' bus sections':amps(n.busAmps||null),'Equipment rating')
    const main=metric('Main breaker trip',amps(a.trip),a.gap==null?(a.trip?'Check voltage and phase':'Set in Equipment settings'):amps(Math.abs(a.gap))+(a.gap<0?' above trip':' below trip'))
    if(a.gap<0)main.classList.add('exceeded')
    box.append(metrics,$el('p','The NEC estimate does not select or verify the breaker setting. Review feeder and protection requirements separately.'))

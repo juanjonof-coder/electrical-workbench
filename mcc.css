@@ -2,7 +2,7 @@
 .mccInfo small{display:block;color:#5a6471;font-size:11px}
 .mccBook .gearScroll table{border-collapse:separate;white-space:nowrap;font-variant-numeric:tabular-nums}
 .mccBook .gearScroll th{white-space:pre;vertical-align:middle}
-.mccBook .gearScroll th.necBand{background:#cce6da;color:#123f36;border-color:#9bc7b6}
+.gearBook .gearScroll th.necBand{background:#cce6da;color:#123f36;border-color:#9bc7b6}
 .mccBook .gearScroll :is(td,th){padding:4px 6px}
 .mccBook .gearScroll td.mccDesc{white-space:normal;min-width:230px;text-align:left}
 .mccBook .gearScroll tr:hover td{background:#eef6fb}

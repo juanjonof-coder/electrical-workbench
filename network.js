@@ -7,7 +7,7 @@ function isSwitchgear(n){
 }
 function hasFeeders(p,n){return p.nodes.some(c=>c.parent===n.tag)}
 function showFeeders(p,n){
- return isSwitchgear(n)||hasFeeders(p,n)
+ return isSwitchgear(n)||hasFeeders(p,n)||n.buses?.length>1
 }
 function setup(p){
  p.nodes??=[]
@@ -16,7 +16,7 @@ function setup(p){
   if(n.buses)n.sections??={}
   if(!n.buses?.length&&(n.splitBus||showFeeders(p,n)))makeParent(n)
   if(n.sections)for(const id of Object.keys(n.sections)){
-   if(!p.nodes.some(c=>c.id===id&&c.parent===n.tag))delete n.sections[id]
+   if(!p.nodes.some(c=>c.id===id&&c.parent===n.tag)&&!p.loads.some(x=>x.id===id&&x.bus===n.tag))delete n.sections[id]
   }
  }
  for(const x of p.loads){
@@ -124,9 +124,9 @@ function editNode(node,assign=[],asParent=false,busId=null,gear=null,child=null)
  form.elements.ratingRole.value=node&&hasMainTrip(p,node)?'trip':'limit'
  setupTypeMenu(form,node)
  const busLabel=form.elements.busAmps.closest('label')
- const singleMcc=node&&isMcc(node)&&node.buses?.length===1
- busLabel.hidden=!!node?.buses&&!singleMcc
- if(singleMcc)form.elements.busAmps.value=node.buses[0].rating||node.busAmps||''
+ const singleBus=node?.buses?.length===1
+ busLabel.hidden=!!node?.buses&&!singleBus
+ if(singleBus)form.elements.busAmps.value=node.buses[0].rating||node.busAmps||''
  busLabel.firstChild.textContent=asParent?'First bus rating (A)':'Bus rating (A)'
  $('deleteNode').hidden=!node
  $('deleteNode').onclick=()=>{
@@ -173,7 +173,7 @@ function editNode(node,assign=[],asParent=false,busId=null,gear=null,child=null)
    if(node){
     if(node.parent!==x.parent)clearBus(p,node)
     changeTag(p,node.tag,x.tag);Object.assign(node,x)
-    if(singleMcc)node.buses[0].rating=+x.busAmps||null
+    if(singleBus)node.buses[0].rating=+x.busAmps||null
    }else{
     x.id=crypto.randomUUID()
     if(asParent){makeParent(x);activeParent=x.id;activeSupply=''}

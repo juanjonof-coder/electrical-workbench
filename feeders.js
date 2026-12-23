@@ -18,17 +18,22 @@ function feederGroups(p,n,a){
    return {...t,amps:amps==null?null:t.kva*1000/n.volts/div}
   })
  }
- for(const item of p.nodes.filter(c=>c.parent===n.tag)){
-  const rows=studyNode(p,item).rows
-  const group=groups.find(b=>b.id===n.sections[item.id])||(groups.length===1?groups[0]:pending)
-  group.items.push({item,rows,values:values(rows)})
+ // Partition by first connection. A child represents its entire subtree once.
+ function add(item,rows,direct){
+  const group=groups.find(b=>b.id===n.sections?.[item.id])||(groups.length===1?groups[0]:pending)
+  group.items.push({item,direct,rows,values:values(rows)})
  }
+ for(const item of p.nodes)if(item.parent===n.tag)add(item,studyNode(p,item).rows,false)
+ for(const load of p.loads)if(load.bus===n.tag)add(load,[load],true)
  if(pending.items.length)groups.push(pending)
  for(const g of groups){
   g.values=values(g.items.flatMap(i=>i.rows))
   g.peak=g.values[0].amps==null?null:Math.max(...g.values.map(v=>v.amps))
  }
  return groups
+}
+function connections(p,n){
+ return [...p.nodes.filter(c=>c.parent===n.tag),...p.loads.filter(x=>x.bus===n.tag)]
 }
 function busEditor(p,n,bus){
  const dlg=$el('dialog'),form=$el('form'),head=$el('div',null,'row')
@@ -47,8 +52,8 @@ function busEditor(p,n,bus){
  rating.min='0.001';rating.step='any'
  const error=$el('p','','bad'),actions=$el('div',null,'row')
  if(bus&&n.buses.length>1)actions.append(btn('Remove section',()=>{
-  if(p.nodes.some(c=>c.parent===n.tag&&n.sections[c.id]===bus.id)){
-   error.textContent='Move or disconnect the child equipment before removing this section.';return
+  if(connections(p,n).some(c=>n.sections[c.id]===bus.id)){
+   error.textContent='Move or disconnect the loads and equipment before removing this section.';return
   }
   change(()=>{n.buses=n.buses.filter(b=>b!==bus);syncBusRating(n)})
   dlg.close()
@@ -62,7 +67,7 @@ function busEditor(p,n,bus){
    error.textContent='Enter a unique section name.';return
   }
   change(()=>{
-   if(!bus&&n.buses.length===1)for(const c of p.nodes.filter(c=>c.parent===n.tag))n.sections[c.id]=n.buses[0].id
+   if(!bus&&n.buses.length===1)for(const c of connections(p,n))n.sections[c.id]=n.buses[0].id
    const fields={name:title,rating:+rating.value||null}
    if(bus)Object.assign(bus,fields)
    else n.buses.push({id:crypto.randomUUID(),...fields})
@@ -121,7 +126,7 @@ function distributionSheet(p,n,a,box){
  actions.append($el('h3','Bus sections'),btn('＋ Add bus section',()=>busEditor(p,n),'green'))
  box.append(actions)
  if(a.rows.length){
-  const direct=$el('p','Combined demand also includes '+a.rows.length+' direct loads outside the bus totals. ')
+  const direct=$el('p',a.rows.length+' direct load'+(a.rows.length===1?'':'s')+' on '+n.tag+' · ')
   direct.append(btn('View equipment sheet',()=>openRecord(n,false),'textBtn'))
   box.append(direct)
  }
@@ -149,8 +154,8 @@ function distributionSheet(p,n,a,box){
    header.append(connect,btn('Edit section',()=>busEditor(p,n,n.buses.find(b=>b.id===g.id))))
   }
   box.append(header)
-  if(pending)box.append($el('p','Included in combined demand only. Select a section for each child.','bad'))
-  if(!g.items.length){box.append($el('p','No equipment connected.'));continue}
+  if(pending)box.append($el('p','Included in equipment totals. Choose a section for each item to complete bus totals.','bad'))
+  if(!g.items.length){box.append($el('p','No connections.'));continue}
   const scroller=$el('div',null,'scroll feeders'),table=$el('table'),h=table.createTHead().insertRow(),body=table.createTBody()
   scroller.append(table);box.append(scroller)
   for(const title of ['Tag / description','Bus',...a.results.map(x=>x.label)])h.append($el('th',title))
@@ -165,15 +170,19 @@ function distributionSheet(p,n,a,box){
     }
    }
   }
-  for(const {item,values} of g.items){
+  for(const {item,values,direct} of g.items){
    const row=body.insertRow(),cell=row.insertCell()
-   cell.append(btn(item.tag,()=>openRecord(item),'textBtn'),$el('small',item.kind||'Equipment'))
+   cell.append(btn(item.tag,()=>direct?edit('load',p.loads.indexOf(item)):openRecord(item),'textBtn'),$el('small',direct?item.description||'Direct load':item.kind||'Equipment'))
    const pick=$el('select')
    pick.setAttribute('aria-label','Bus for '+item.tag)
    if(pending)pick.add(new Option('Choose…',''))
    for(const b of n.buses)pick.add(new Option(b.name,b.id,false,b.id===g.id))
    pick.add(new Option('Disconnect',''))
-   pick.onchange=()=>change(()=>placeChild(p,n,item,pick.value))
+   pick.onchange=()=>change(()=>{
+    if(!direct)placeChild(p,n,item,pick.value)
+    else if(pick.value)n.sections[item.id]=pick.value
+    else item.bus=''
+   })
    row.insertCell().append(pick)
    appendValues(row,values)
   }

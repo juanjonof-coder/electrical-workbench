@@ -28,18 +28,22 @@ function mccData(p,n,a=equipmentStudy(p,n,true)){
  const f=(1+growth/100)*(1+spare/100)
  return {rows,cases,peak,growth,spare,design:total(peak.kw*f,peak.kvar*f)}
 }
+function equipmentInfo(p,n,a,meta){
+ const info=$el('div',null,'mccInfo')
+ for(const [k,v] of [['Area',n.area||'—'],['Room Number',n.room||'—'],['Voltage',n.volts?n.volts+' V':'—'],['Frequency',n.frequency?n.frequency+' Hz':meta?.[1]?meta[1]+' Hz':a.match?'60 Hz (workbook)':'—'],['SCCR',n.sccr?n.sccr+' kA':'—'],['AIC',meta?.[2]?meta[2]+' kA':String(n.notes||'').match(/[\d.]+ kA/)?.[0]||'—'],['Bus Rating',n.buses?.length>1?'Per section':n.busAmps?n.busAmps+' A':'—'],['Breaker Frame',n.frame?n.frame+' A':'—'],[hasMainTrip(p,n)?'Breaker Trip':'Current limit',n.rating?n.rating+' A':'—']]){
+  const b=$el('div');b.append($el('small',k),$el('strong',v));info.append(b)
+ }
+
+ return info
+}
 function mccSheet(p,n,a,box){
  const {rows,cases,peak,growth,spare,design}=mccData(p,n,a)
  const names=['Summer Load','Peak Summer Load','Winter Load','Peak Winter Load','NEC Calculated Load']
  const wrap=$el('section',null,'gearBook mccBook'),scroll=$el('div',null,'gearScroll'),t=$el('table')
  const num=(v,d=2)=>v==null?'':v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d})
  const percent=v=>v==null?'':num(v*100,1)+'%'
- const info=$el('div',null,'mccInfo')
- for(const [k,v] of [['Area',n.area||'—'],['Room Number',n.room||'—'],['Voltage',n.volts?n.volts+' V':'—'],['Frequency',n.frequency?n.frequency+' Hz':a.match?'60 Hz (workbook)':'—'],['SCCR',n.sccr?n.sccr+' kA':'—'],['AIC',String(n.notes||'').match(/[\d.]+ kA/)?.[0]||'—'],['Bus Rating',n.busAmps?n.busAmps+' A':'—'],['Breaker Frame',n.frame?n.frame+' A':'—'],[hasMainTrip(p,n)?'Breaker Trip':'Current limit',n.rating?n.rating+' A':'—']]){
-  const b=$el('div');b.append($el('small',k),$el('strong',v));info.append(b)
- }
-
- if(a.partial)wrap.append(info);else wrap.append($el('h2',n.tag+' · '+String(n.notes||n.kind).split(' · ')[0]),info)
+ wrap.append($el('h2',n.tag+' · '+(a.match&&n.notes?String(n.notes).split(' · ')[0]:n.kind||'Equipment')),equipmentInfo(p,n,a))
+ if(!a.match&&n.notes)wrap.append($el('p',n.notes))
  for(const msg of a.issues)wrap.append($el('p',msg,'bad'))
  const changed=rows.filter(({x,nec})=>x.necFactor!=null&&Number(x.necFactor)!==nec.factor)
  const excluded=rows.filter(({nec})=>nec.factor===0)
@@ -100,7 +104,7 @@ function mccSheet(p,n,a,box){
  }
  scroll.append(t)
  const summary=$el('table',null,'gearSummary'),h=summary.createTHead().insertRow(),b=summary.createTBody()
- for(const label of ['Total','kW','kVAR','kVA','Amps'])title(h,label)
+ for(const label of [(n.kind||'Equipment')+' totals','kW','kVAR','kVA','Amps'])title(h,label)
  function line(label,z,cls=''){
   const tr=b.insertRow();tr.className=cls;cell(tr,label)
   for(const v of [z.kw,z.kvar,z.kva,z.amps])cell(tr,num(v))
