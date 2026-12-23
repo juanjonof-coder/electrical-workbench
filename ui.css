@@ -62,7 +62,21 @@ dialog p,dialog label,dialog form>button{margin-top:12px}#fields{grid-template-c
 #sheet .pick{min-width:58px;padding-left:4px}#sheet button.expand{display:inline-block;vertical-align:middle}
 #sheet tr:has(.pick input:checked) td{background:#edeef0}
 #allocation{display:flex;align-items:center;flex-wrap:wrap;gap:9px;background:#eeeff1;padding:12px 16px;color:#3b3c3e;font-size:13px}
-#allocation select{max-width:100%}.hint{flex:1 1 250px}
+#loads>.panel:has(.supplyPicker input[aria-expanded=true]){overflow:visible}
+.supplyPicker{position:relative;width:200px;max-width:100%;min-width:0}
+.supplyPicker input{width:100%;padding-right:30px;text-overflow:ellipsis}
+.supplyPicker .supplyToggle{position:absolute;right:3px;top:3px;bottom:3px;width:26px;border:0;background:transparent;padding:0}
+.supplyToggle:after{content:"";display:inline-block;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+.supplyPicker input[aria-expanded=true]+button:after{transform:translateY(1px) rotate(225deg)}
+#supplyOptions{position:absolute;z-index:5;top:calc(100% + 4px);left:0;width:310px;max-height:min(250px,40vh);overflow:auto;overscroll-behavior:contain;padding:4px;background:white;border:1px solid #d8d9db;border-radius:8px;box-shadow:0 5px 18px #172e4521}
+#supplyOptions.above{top:auto;bottom:calc(100% + 4px)}
+#supplyOptions>div{padding:7px 9px;border-radius:5px;overflow-wrap:anywhere}
+#supplyOptions [role=option]{cursor:pointer}
+#supplyOptions [role=option]:hover{background:#f3f4f6}
+#supplyOptions [aria-selected=true]{background:#e6edf6;color:#203648}
+#supplyOptions b{font-weight:600;margin-right:9px}
+#supplyOptions small,#supplyOptions [role=status]{font-size:12px;color:#626873}
+.hint{flex:1 1 250px}
 .study{text-align:right}.study :is(th,td):first-child,.study :is(th,td):last-child{text-align:left}
 .study small{display:block;color:#6f7072;font-size:11px}.study .over{background:#f6f7f9}.study .over td:last-child,.study .bad{color:#ad4324}
 .textBtn{border:none;color:#c81723;background:transparent;padding:4px 0}.study .textBtn:hover{text-decoration:underline}

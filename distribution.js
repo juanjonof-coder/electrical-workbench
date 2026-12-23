@@ -1,3 +1,88 @@
+// Search text is never a supply. Only a chosen option can enable Assign.
+function supplyPicker(nodes,onPick){
+ const box=$el('div',null,'supplyPicker'),input=$el('input'),list=$el('div')
+ input.type='search';input.placeholder='Search supplies…';input.autocomplete='off'
+ input.setAttribute('aria-label','Assign selected loads')
+ input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list')
+ list.id='supplyOptions';list.setAttribute('role','listbox');list.setAttribute('aria-label','Supplies')
+ input.setAttribute('aria-controls',list.id)
+ const normalize=s=>s.toLowerCase().replace(/[\s./_-]+/g,'')
+ const options=nodes.map(n=>{
+  const detail=[n.volts?n.volts+' V':'',n.area].filter(Boolean).join(' · ')
+  return {node:n,tag:n.tag,detail,search:normalize([n.tag,n.kind,detail].join(' '))}
+ })
+ options.push({node:null,tag:'Unassigned',search:'unassigned'})
+ let selected,active=-1
+ function close(){
+  list.hidden=true;active=-1
+  input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant')
+ }
+ function highlight(index){
+  list.children[active]?.setAttribute('aria-selected','false')
+  active=index
+  const item=list.children[index]
+  item.setAttribute('aria-selected','true');input.setAttribute('aria-activedescendant',item.id)
+  item.scrollIntoView({block:'nearest'})
+ }
+ function show(){
+  close();list.replaceChildren()
+  const query=selected?'':normalize(input.value)
+  const matches=options.filter(o=>o.search.includes(query))
+  // Prefer an exact equipment tag over a partial area or voltage match.
+  const exact=matches.findIndex(o=>o.tag.toLowerCase()===input.value.trim().toLowerCase())
+  if(exact>0&&!selected)matches.unshift(...matches.splice(exact,1))
+  for(const o of matches){
+   const item=$el('div');item.id='supplyOption'+list.children.length
+   item.setAttribute('role','option');item.setAttribute('aria-selected','false')
+   item.append($el('b',o.tag))
+   item.setAttribute('aria-label',[o.tag,o.detail].filter(Boolean).join(' · '))
+   if(o.detail)item.append($el('small',o.detail))
+   item.onclick=()=>{
+    selected=o;input.value=o.tag;close();input.select();onPick(o.node)
+   }
+   list.append(item)
+  }
+  if(!matches.length){
+   const empty=$el('div','No matching supplies')
+   empty.setAttribute('role','status');list.append(empty)
+  }
+  const rect=input.getBoundingClientRect()
+  list.classList.toggle('above',innerHeight-rect.bottom<210&&rect.top>innerHeight-rect.bottom)
+  list.style.maxWidth=Math.max(rect.width,innerWidth-rect.left-12)+'px'
+  list.hidden=false;list.scrollTop=0;input.setAttribute('aria-expanded','true')
+  const current=matches.indexOf(selected)
+  if(current>=0)highlight(current)
+ }
+ list.onmousedown=e=>e.preventDefault()
+ input.onfocus=show
+ input.onclick=()=>{if(list.hidden)show();if(selected)input.select()}
+ input.onblur=close
+ input.oninput=()=>{selected=undefined;onPick(undefined);show()}
+ input.onkeydown=e=>{
+  if(e.isComposing)return
+  if(e.key==='Escape'&&!list.hidden){e.preventDefault();e.stopPropagation();close();return}
+  if(e.key==='Enter'&&!list.hidden){
+   e.preventDefault()
+   const item=list.children[Math.max(0,active)]
+   if(item?.getAttribute('role')==='option')item.click()
+   return
+  }
+  if(!['ArrowDown','ArrowUp'].includes(e.key))return
+  e.preventDefault()
+  if(list.hidden)show()
+  if(list.firstElementChild.getAttribute('role')!=='option')return
+  const count=list.children.length,down=e.key==='ArrowDown'
+  highlight(active<0?(down?0:count-1):(active+(down?1:-1)+count)%count)
+ }
+ const toggle=btn('',()=>{
+  if(list.hidden){input.focus();if(list.hidden)show()}
+  else close()
+ },'supplyToggle')
+ toggle.tabIndex=-1;toggle.setAttribute('aria-label','Toggle supply list')
+ toggle.onmousedown=e=>e.preventDefault()
+ close();box.append(input,toggle,list)
+ return box
+}
 function allocation(){
  const p=project(),box=$('allocation'),all=$('selectVisible')
  const visible=grid.filter(l=>!l.tr.hidden),chosen=visible.filter(l=>l.pick.checked)
@@ -8,26 +93,20 @@ function allocation(){
  box.append($el('b',chosen.length+' selected'))
  if(hasDraft()||chosen.some(l=>!l.result)){box.append('Complete highlighted rows first.');return}
  const ids=new Set(chosen.map(l=>l.raw.id)),rows=p.loads.filter(x=>ids.has(x.id))
- const picker=$el('select');picker.setAttribute('aria-label','Assign selected loads')
- picker.add(new Option('Choose supply…',''))
- for(const n of p.nodes)picker.add(new Option([n.tag,n.volts?n.volts+' V':'',n.area].filter(Boolean).join(' · '),n.id))
- picker.add(new Option('Unassigned','none'))
+ let supply
  const hint=$el('span',null,'hint'),apply=btn('Assign',()=>{
-  const n=p.nodes.find(n=>n.id===picker.value)
-  if(n||picker.value==='none'){
-   $('busFilter').value=''
-   change(()=>{for(const x of rows)x.bus=n?.tag||''})
-  }
+  if(supply===undefined)return
+  $('busFilter').value=''
+  change(()=>{for(const x of rows)x.bus=supply?.tag||''})
  },'green')
- picker.onchange=()=>{
-  apply.disabled=!picker.value
-  const n=p.nodes.find(n=>n.id===picker.value)
+ apply.disabled=true;hint.hidden=true
+ const picker=supplyPicker(p.nodes,n=>{
+  supply=n;apply.disabled=n===undefined
   const conflicts=n?rows.filter(x=>(n.volts&&x.voltage&&+n.volts!==+x.voltage)||(+n.phases===1&&+x.phase===3)):[]
-  hint.textContent=conflicts.length?'Check voltage or phases for '+conflicts.map(x=>x.tag).join(', '):picker.value==='none'?'Remove primary supply':''
+  hint.textContent=conflicts.length?'Check voltage or phases for '+conflicts.map(x=>x.tag).join(', '):n===null?'Remove primary supply':''
   hint.hidden=!hint.textContent
   hint.classList.toggle('bad',!!conflicts.length)
- }
- picker.onchange()
+ })
  box.append(picker,apply,btn('＋ New equipment',()=>editNode(null,rows)),hint)
 }
 function headroom(s){
