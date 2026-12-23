@@ -8,6 +8,7 @@ function placeChild(p,n,child,bus){
  if(bus)n.sections[child.id]=bus
 }
 function feederGroups(p,n,a){
+ if(a.groups)return a.groups
  const groups=n.buses.map(bus=>({...bus,items:[]}))
  const pending={pending:true,name:'Choose a bus',items:[]}
  const div=Number(n.phases||3)===3&&a.match?1.732:Math.sqrt(Number(n.phases||3))
@@ -21,13 +22,23 @@ function feederGroups(p,n,a){
  // Partition by first connection. A child represents its entire subtree once.
  function add(item,rows,direct){
   const group=groups.find(b=>b.id===n.sections?.[item.id])||(groups.length===1?groups[0]:pending)
-  group.items.push({item,direct,rows,values:values(rows)})
+  const cases=values(rows)
+  // This source reference changes winter kvar only. The feeder's PF and A
+  // still refer to winter as they do in the original worksheet.
+  const source=a.match&&n.winterReferences?.[item.id]
+  if(source)cases[2].kvar=cases[3].kvar
+  group.items.push({item,direct,rows,values:cases,source})
  }
  for(const item of p.nodes)if(item.parent===n.tag)add(item,studyNode(p,item).rows,false)
  for(const load of p.loads)if(load.bus===n.tag)add(load,[load],true)
  if(pending.items.length)groups.push(pending)
  for(const g of groups){
-  g.values=values(g.items.flatMap(i=>i.rows))
+  g.values=a.results.map((_,j)=>{
+   const kw=g.items.reduce((s,i)=>s+i.values[j].kw,0)
+   const kvar=g.items.reduce((s,i)=>s+i.values[j].kvar,0)
+   const kva=Math.hypot(kw,kvar)
+   return {kw,kvar,kva,amps:a.valid?kva*1000/n.volts/div:null}
+  })
   g.peak=g.values[0].amps==null?null:Math.max(...g.values.map(v=>v.amps))
  }
  return groups
@@ -191,6 +202,7 @@ function distributionSheet(p,n,a,box){
   total.insertCell()
   appendValues(total,g.values,true)
  }
+ if(a.adjusted)box.append($el('p',a.basis+' · '+fmt(a.adjusted.kva)+' kVA · '+(a.valid?fmt(a.adjusted.amps)+' A':'Current pending')))
  allowanceForm(p,n,box)
 }
 if(typeof module!=='undefined'){

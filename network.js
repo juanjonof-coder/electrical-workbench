@@ -9,9 +9,32 @@ function hasFeeders(p,n){return p.nodes.some(c=>c.parent===n.tag)}
 function showFeeders(p,n){
  return isSwitchgear(n)||hasFeeders(p,n)||n.buses?.length>1
 }
+// One-time recovery of saved source inputs for pre-27 imports. Never restore a cleared override.
+function upgradeSource(p){
+ if(!p.factors?._workbook||p.source27)return
+ const fromExample=typeof publishedGear!=='undefined'&&p.nodes.some(n=>n.tag===publishedGear.nodes[0].tag)
+ for(const x of [...p.loads,...(p.pending||[])]){
+  const row=String(x.notes||'').match(/Excel row (\d+)$/)
+  if(!row)continue
+  x.sourceRow??=Number(row[1])
+  if(fromExample&&x.service==='C'&&x.type==='STATIC'&&x.necFactor===1&&x.necOverride==null&&
+   publishedGear.loads.some(r=>r.tag===x.tag&&r.notes===x.notes&&r.kw===x.kw&&r.type==='STATIC'&&r.necFactor===1)){
+   x.necOverride=1;x.sourceConstant=1
+  }
+ }
+ for(const n of p.nodes){
+  for(const m of String(n.notes||'').matchAll(/(U\d+) uses peak winter kvar for ([^ .]+)/g)){
+   const child=p.nodes.find(t=>t.parent===n.tag&&t.tag===m[2])
+   if(child)(n.winterReferences??={})[child.id]=m[1]
+  }
+  if(typeof n.notes==='string')n.notes=n.notes.replace('Workbench combines kW and kvar before calculating kVA. ','').replaceAll('The app uses winter load kvar.','Workbook reference preserved.')
+ }
+ p.source27=true
+}
 function setup(p){
  p.nodes??=[]
  p.links??=[]
+ upgradeSource(p)
  for(const n of p.nodes){
   if(n.buses)n.sections??={}
   if(!n.buses?.length&&(n.splitBus||showFeeders(p,n)))makeParent(n)

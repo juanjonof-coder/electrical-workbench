@@ -43,8 +43,9 @@ async function excelSheets(file){
  async function read(tag){
   const sheet=sheets.get(key(tag))
   if(!sheet)throw Error('Missing equipment sheet for '+tag)
-  const cells={}
+  const cells={_formulas:new Set()}
   for(const c of (await xml(sheet.path)).querySelectorAll('sheetData c')){
+   if(c.querySelector('f'))cells._formulas.add(c.getAttribute('r'))
    const type=c.getAttribute('t'),v=c.querySelector('v')?.textContent
    if(type==='inlineStr')cells[c.getAttribute('r')]=c.textContent.trim()
    else if(v)cells[c.getAttribute('r')]=type==='s'?strings[+v].trim():!type||type==='n'?Number(v):v.trim()
@@ -56,6 +57,14 @@ async function excelSheets(file){
 async function excelProject(book,name){
  const p={nodes:[],loads:[],links:[],factors:{...serviceDefaults,_workbook:true}}
  const overrides=new Set()
+ if(book.has?.('NEC Table 430.250')){
+  const table=await book.read('NEC Table 430.250')
+  p.factors._currents={}
+  for(const key of Object.keys(table))if(/^A[0-9]+$/.test(key)){
+   const hp=table[key],amps=table['B'+key.slice(1)]
+   if(Number.isFinite(hp)&&hp>0&&Number.isFinite(amps)&&amps>0)p.factors._currents[hp]??=amps
+  }
+ }
  if(book.has?.('Loading Factors')){
   const factors=await book.read('Loading Factors'),seenTags=new Set()
   for(const row of Object.keys(factors).filter(k=>/^A[0-9]+$/.test(k)).map(k=>Number(k.slice(1))).sort((a,b)=>a-b)){
@@ -84,6 +93,7 @@ async function excelProject(book,name){
   else Object.assign(p,{name:tag,v:n.volts,growth:c.G51*100,spare:c.G52*100})
   if(sw){
    n.buses=[];n.sections={};n.area=c.D9
+   if(parent)Object.assign(n,{allowanceMode:'custom',growth:(c.G51||0)*100,spare:(c.G52||0)*100})
    for(const start of [19,38]){
     const title=c['C'+start]
     if(!title||title==='N/A')continue
@@ -98,14 +108,15 @@ async function excelProject(book,name){
      for(const [j,col] of ['LM','PQ','TU','XY'].entries()){
       match(a.results[j].kw,c[col[0]+i],child+' kW')
       if(j===2&&Math.abs(a.results[j].kvar-c['U'+i])>0.0001&&Math.abs(a.results[3].kvar-c['U'+i])<0.0001){
-       differences.push('U'+i+' uses peak winter kvar for '+child+'. The app uses winter load kvar.')
+       ;(n.winterReferences??={})[node.id]='U'+i
+       differences.push('U'+i+' uses peak winter kvar for '+child+'. Workbook reference preserved.')
       }else match(a.results[j].kvar,c[col[1]+i],child+' kvar')
      }
     }
    }
   }else{
    Object.assign(n,{room:c.D12,frequency:c.D18,frame:parseFloat(c.M15),rating:parseFloat(c.O15),ratingRole:'trip',allowanceMode:'custom',growth:100*(c.G121??c.G51),spare:100*(c.G122??c.G52)})
-   for(let i=21;i<=120;i++){
+   for(let i=21;i<=(c.B51&&String(c.B51).includes('Contingency')?50:120);i++){
     const f=k=>c[k+i]
     if(typeof f('B')!=='number'||!f('C'))continue
     unique(f('C'))
@@ -115,7 +126,10 @@ async function excelProject(book,name){
      type:overrides.has(String(f('C')).trim().toUpperCase())?'X':hp?'MOTOR':'STATIC',kw:hp||kw||kva,unit:hp?'HP':kw?'kW':'kVA',split:hp?100:0,
      mpf:hp?f('M'):1,pf:hp?1:f('M'),eff:f('N')*100,workbookEfficiency:!hp,effEntered:true,mpfEntered:true,pfEntered:true,
      s:f('O')*100,su:f('P'),w:f('V')*100,wu:f('W'),rev:f('AI')||'',notes:sheet+' · Excel row '+i,
-     necFactor:f('AC')??null},n.volts)
+     sourceRow:i,necFactor:f('AC')??null},n.volts)
+    if(c._formulas&&Number.isFinite(x.necFactor)&&!c._formulas.has('AC'+i)){
+     x.sourceConstant=x.necOverride=x.necFactor
+    }
     const result=rowPower(checkInputs(sheetInputs(x,p.v),p),p.factors)
     for(const [k,col] of [['s','QR'],['sp','TU'],['w','XY'],['wp',['AA','AB']]]){
      match(result[k].kw,f(col[0])??0,x.tag+' '+k+' kW')
@@ -127,15 +141,16 @@ async function excelProject(book,name){
   return n
  }
  const root=await visit(name)
- identify(p)
+ p.source27=true
+ identify(p);setup(p)
  const result=equipmentStudy(p,root)
  const source=await book.read(name)
- const groups=feederGroups(p,root,result)
+ const groups=result.groups
  const peak=Math.max(...result.results.map((_,i)=>groups.reduce((sum,g)=>sum+g.values[i].kva,0)))
  const design=peak*(1+p.growth/100)*(1+p.spare/100)
  match(design,source.F59,name+' design kVA')
  match(design*1000/p.v/1.732,source.G59,name+' design A')
- root.notes+=' · '+p.loads.length+' loads at import. Excel design (sum of bus kVA) '+design.toFixed(2)+' kVA, '+source.G59.toFixed(1)+' A. Workbench combines kW and kvar before calculating kVA. '+differences.join(' ')
+ root.notes+=' · '+p.loads.length+' loads at import. Excel design (sum of bus kVA) '+design.toFixed(2)+' kVA, '+source.G59.toFixed(1)+' A. '+differences.join(' ')
  return p
 }
 const excelInput=$('excelInput'),excelPicker=$('excelPicker'),excelSelect=$('excelSelect')

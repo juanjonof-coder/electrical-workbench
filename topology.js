@@ -33,6 +33,7 @@ function studyNode(p,n){
   if(!(from.volts>0)||!(input>0))warnings.add(label+' · missing '+(feed?'input ':'')+'voltage')
   else if(+from.volts!==+input)warnings.add(label+' · '+from.volts+' V supply / '+input+' V input')
   const phase=feed?x.phases:x.phase
+  if(feed&&!transformer&&x.inlet&&+x.volts!==+x.inlet)warnings.add(label+' · unmodelled voltage conversion')
   if(+(from.phases||3)!==+(phase||3))warnings.add(label+' · phase mismatch')
  }
  for(const x of rows)check(byTag.get(x.bus)||n,x,false)
@@ -41,6 +42,12 @@ function studyNode(p,n){
   const parent=byTag.get(x.parent)
   if(parent)check(parent,x,true)
   if(!(x.volts>0))warnings.add(x.tag+' · missing output voltage')
+ }
+ for(const parent of p.nodes){
+  if(parent.buses?.length>1&&ancestors(p.nodes,parent.tag).includes(n.tag)){
+   const assigned=[...p.nodes.filter(t=>t.parent===parent.tag),...rows.filter(t=>t.bus===parent.tag)]
+   if(assigned.some(t=>!parent.buses.some(b=>b.id===parent.sections?.[t.id])))warnings.add(parent.tag+' · assign remaining bus sections')
+  }
  }
  if(warnings.size){
   z.amps=null
@@ -55,8 +62,8 @@ function rankSupplies(p,loads){
  return p.nodes.flatMap(n=>{
   if(loads.some(x=>n.volts&&x.voltage&&+n.volts!==+x.voltage||+n.phases===1&&+x.phase===3))return []
   const next={...p,loads:p.loads.map(x=>moved.has(x)?{...x,bus:n.tag}:x)}
-  const chain=ancestors(p.nodes,n.tag).map(tag=>studyNode(next,p.nodes.find(x=>x.tag===tag)))
-  if(chain.some(s=>s.spare!==null&&s.spare<0))return []
+  const chain=ancestors(p.nodes,n.tag).map(tag=>typeof equipmentStudy==="function"?equipmentStudy(next,p.nodes.find(x=>x.tag===tag)).study:studyNode(next,p.nodes.find(x=>x.tag===tag)))
+  if(chain.some(s=>s.warnings.length||s.spare!==null&&s.spare<0))return []
   const local=loads.filter(x=>n.area&&clean(x.location)===clean(n.area)).length
   const verified=chain.every(s=>s.limit&&!s.warnings.length)&&n.volts&&loads.every(x=>x.voltage)
   const margin=Math.min(...chain.map(s=>s.limit?s.spare/s.limit:0))

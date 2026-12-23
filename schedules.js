@@ -7,34 +7,22 @@ function connectionCount(feeders,loads){
 }
 function gearScheduleData(p,n){
  const a=equipmentStudy(p,n),groups=feederGroups(p,n,a),meta=p.factors._workbook&&isSwitchgear(n)?bookGear[n.tag]:null
- const v=+n.volts,divisor=+n.phases===1?1:a.match?1.732:Math.sqrt(3)
- const total=(kw,kvar,kva=Math.hypot(kw,kvar))=>({kw,kvar,kva,pf:kva?kw/kva:null,amps:a.results[0].amps!=null?kva*1000/v/divisor:null})
- const sum=(rows,scalar=false)=>total(...['kw','kvar',...(scalar?['kva']:[])].map(k=>rows.reduce((s,r)=>s+r[k],0)))
- const sourceRows=meta?.[3]||{}
- const byTag=a.factors
- for(const [idx,g] of groups.entries()){
-  g.lines=g.items.map(({item,rows,values,direct},i)=>{
-   if(direct)return {item,direct,slot:String(i+1),description:item.description||item.type,
-    duty:item.service,cases:values.map(z=>total(z.kw,z.kvar)),nec:sum([byTag.get(item.tag)])}
-   const [slot,description,duty,comment,row]=sourceRows[item.tag]||[]
-   const cases=values.map(z=>total(z.kw,z.kvar))
-   // Preserve the source sheet's winter reference to the peak winter kvar cell.
-   if(row===43&&meta&&a.match)cases[2].kvar=cases[3].kvar
-   return {item,slot:slot||String(i+1),description:description||item.kind,duty:duty||item.service||'—',comment:comment||item.comments||'',cases,nec:sum(rows.map(r=>byTag.get(r.tag)))}
+ const display=z=>({...z,pf:z.kva?z.kw/z.kva:null})
+ for(const g of groups){
+  g.lines=g.items.map(({item,direct,values},i)=>{
+   const [slot,description,duty,comment]=meta?.[3]?.[item.tag]||[]
+   return {item,direct,slot:slot||String(i+1),description:description||item.description||item.kind||item.type,duty:duty||item.service||'—',comment:comment||item.comments||'',cases:values.map(display)}
   })
-  g.spares=Object.entries(sourceRows).filter(([k,r])=>k.startsWith('spare')&&idx===(r[4]<38?0:1)).map(([,r])=>r[0])
-  g.cases=a.results.map((_,j)=>sum(g.lines.map(l=>l.cases[j])))
-  g.nec=sum(g.lines.map(l=>l.nec))
+  g.spares=Object.entries(meta?.[3]||{}).filter(([k,r])=>k.startsWith('spare')&&groups.indexOf(g)===(r[4]<38?0:1)).map(([,r])=>r[0])
+  g.cases=g.values.map(display)
  }
- const cases=a.results.map((_,i)=>sum(groups.map(g=>g.cases[i]),a.match))
- const peak=cases.reduce((best,x)=>x.kva>best.kva?x:best)
- const {growth,spare}=localAllowances(p,n),f=(1+growth/100)*(1+spare/100)
- return {a,groups,cases,peak,growth,spare,design:total(peak.kw*f,peak.kvar*f,peak.kva*f),nec:sum(groups.map(g=>g.nec)),meta}
+ const cases=a.results.map(display),peak=cases[a.results.indexOf(a.operating)]||cases[0]
+ return {a,groups,cases,peak,...localAllowances(p,n),design:display(a.study.z),meta}
 }
 function renderGearSchedule(p,n,box){
  // A single section with only direct loads keeps the detailed nameplate schedule.
  if(n.buses.length===1&&!hasFeeders(p,n))return mccSheet(p,n,equipmentStudy(p,n),box)
- const {a,groups,cases,peak,growth,spare,design,nec,meta}=gearScheduleData(p,n)
+ const {a,groups,cases,peak,growth,spare,design,meta}=gearScheduleData(p,n)
  const seasons=['Summer Load','Peak Summer Load','Winter Load','Peak Winter Load']
  const number=(x,d=2)=>Number.isFinite(x)?x.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}):'—'
  const percent=x=>Number.isFinite(x)?number(x,1)+'%':'—'
@@ -51,23 +39,7 @@ function renderGearSchedule(p,n,box){
   cell(h,name,4,'season'+i,'th')
   for(const field of ['PF','kW','kVAR','Amps'])cell(sub,field,1,'season'+i,'th')
  })
- const factors=new Map(a.rows.map(r=>[r.x.id,r.nec]))
- const necWidth=factors.size?4:3,columns=22+necWidth+(factors.size?1:0)
- cell(h,'NEC estimate',necWidth,'necBand','th')
- if(factors.size)cell(sub,'Factor',1,'necBand','th')
- for(const field of ['kW','kVAR','Amps'])cell(sub,field,1,'necBand','th')
- if(factors.size)cell(h,'',1,'','th').rowSpan=2
- function necCells(r,z,load){
-  if(factors.size){
-   const factor=cell(r,'')
-   if(load)factor.append(factorDisplay(load,factors.get(load.id)))
-  }
-  for(const k of ['kw','kvar','amps'])cell(r,number(z[k]))
-  if(factors.size){
-   const action=cell(r,'')
-   if(load)action.append(btn('Unassign',()=>change(()=>{load.bus=''}),'textBtn'))
-  }
- }
+ const columns=22
  for(const g of groups){
   const b=t.createTBody()
   const direct=g.lines.filter(l=>l.direct).length
@@ -79,14 +51,13 @@ function renderGearSchedule(p,n,box){
    cell(r,'',1,'tagCell').append(btn(item.tag,()=>l.direct?edit('load',p.loads.indexOf(item)):openRecord(item),'textBtn'))
    for(const s of [l.description,l.duty,l.direct?item.phase:item.phases,l.direct?item.voltage:item.volts])cell(r,s??'—')
    for(const z of l.cases)for(const k of ['pf','kw','kvar','amps'])cell(r,number(z[k]))
-   necCells(r,l.nec,l.direct&&item)
   }
   for(const slot of g.spares){
    const r=b.insertRow();cell(r,slot,1,'slot');cell(r,'SPARE',1,'tagCell');cell(r,'',columns-2)
   }
   const r=b.insertRow();r.className='subTotal';cell(r,'Total',6)
   for(const z of g.cases)for(const k of ['pf','kw','kvar','amps'])cell(r,number(z[k]))
-  necCells(r,g.nec)
+
   for(const [label,format] of [
    ['Apparent power',z=>number(z.kva)+' kVA'],['Power factor',z=>percent(z.pf==null?null:z.pf*100)],
    ['Bus loading',z=>g.rating&&z.amps!=null?percent(z.amps/g.rating*100):'—'],
@@ -94,8 +65,7 @@ function renderGearSchedule(p,n,box){
    ['Total amps',z=>z.amps==null?'—':number(z.amps,1)+' A']]){
     const r=b.insertRow();r.className='metric';cell(r,label,6)
     for(const z of g.cases)cell(r,format(z),4)
-    cell(r,format(g.nec),necWidth)
-    if(factors.size)cell(r,'')
+
    }
  }
  scroll.append(t);wrap.append(scroll)
@@ -112,10 +82,21 @@ function renderGearSchedule(p,n,box){
  const basis=a.match&&groups.length>1?'Sum of bus kVA (workbook)':'Combined kW and kVAR'
  wrap.append($el('h3',(n.kind||'Equipment')+' totals'),$el('p',basis+' · Growth '+percent(growth)+' · Spare '+percent(spare)))
  panel('Operating condition',[...cases.map((z,i)=>[seasons[i],z]),
-  ['Seasonal peak · '+seasons[cases.indexOf(peak)],peak,true],
-  ['Seasonal peak with growth and spare',design,true],['NEC estimate · from kVA',nec,true]])
- wrap.append(estimateNote(a))
- if(meta?.[3]&&Object.values(meta[3]).some(x=>x[4]===43))wrap.append($el('p','Workbook U43 uses peak winter kVAR for feeder 13 in the winter column.'))
+  ['Worst case · '+seasons[cases.indexOf(peak)],peak,true],
+  ['Worst case with growth and spare',design,true]])
+ if(a.rows.length){
+  const d=$el('details'),table=$el('table'),head=table.createTHead().insertRow()
+  d.append($el('summary','Direct loads · '+a.rows.length+' · factors and assignments'))
+  for(const label of ['Load','NEC factor','kW','kvar','A',''])cell(head,label,1,'','th')
+  const body=table.createTBody()
+  for(const {x,nec:z} of a.rows){
+   const r=body.insertRow()
+   cell(r,x.tag);cell(r,'').append(factorDisplay(x,z))
+   for(const value of [z.kw,z.kvar,a.valid?z.amps:null])cell(r,number(value))
+   cell(r,'').append(btn('Unassign',()=>change(()=>{p.loads.find(y=>y.id===x.id).bus=''}),'textBtn'))
+  }
+  d.append(table,estimateNote(a));wrap.append(d)
+ }
  if(groups.some(g=>g.pending)){
   const msg=$el('p','Items awaiting a bus assignment count toward equipment totals only. ','bad')
   msg.append(btn('Assign sections',()=>openRecord(n,true),'textBtn'))

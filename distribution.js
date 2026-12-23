@@ -110,7 +110,7 @@ function allocation(){
  box.append(picker,apply,btn('＋ New equipment',()=>editNode(null,rows)),hint)
 }
 function headroom(s){
- return s.spare==null?'Unrated':fmt(Math.abs(s.spare))+' kVA '+(s.spare<0?'over':'spare')
+ return s.warnings.length?'Check connections':s.spare==null?'Unrated':fmt(Math.abs(s.spare))+' kVA '+(s.spare<0?'over':'spare')
 }
 function orderedNodes(p,parent='',depth=0){
  return p.nodes.filter(n=>(n.parent||'')===parent).flatMap(n=>[{n,depth},...orderedNodes(p,n.tag,depth+1)])
@@ -123,7 +123,7 @@ function studyTable(p,print=false,source=null){
  for(const {n,depth} of orderedNodes(p)){
   const parent=page==='distribution'
   if(!print && (parent ? !n.buses : source ? n.parent!==source.tag : n.buses&&!p.loads.some(x=>x.bus===n.tag)))continue
-  const r=body.insertRow(),a=equipmentStudy(p,n,!print&&!parent&&!source),s=a.study
+  const r=body.insertRow(),a=equipmentStudy(p,n),s=a.study
   const cell=r.insertCell()
   cell.style.paddingLeft=10+Math.min(depth,4)*12+'px'
   const tag=(depth&&!source?'↳  ':'')+n.tag
@@ -156,8 +156,8 @@ function studyTable(p,print=false,source=null){
   }else pair('—',!peak?'No loads':n.busAmps?'Check current':'No bus or kVA rating')
   const end=demandCell(adjusted)
   const local=localAllowances(p,n)
-  if(adjusted)end.append($el('small',local.growth||local.spare?local.growth+'% growth · '+local.spare+'% spare':'No allowances'))
-  const alerts=new Set(s.warnings)
+  if(adjusted)end.append($el('small',a.basis))
+  const alerts=new Set(a.issues)
   if(n.buses)for(const group of feederGroups(p,n,a)){
    if(group.pending)alerts.add('Assign bus sections')
    else if(group.peak>group.rating&&group.rating)alerts.add(group.name+' overloaded')
@@ -226,7 +226,7 @@ function drawSingle(p){
  box.append(bar,$el('p','Select a symbol to edit. Primary supplies only · design demand · conceptual, not for construction.'),panel)
  function draw(item,load=false){
   const branch=$el('div',null,'branch'),body=btn('',()=>load?edit('load',p.loads.indexOf(item)):editNode(item),'device')
-  const s=load?null:studyNode(p,item),z=load?designPower(scenarios(p,[item])):s.z
+  const s=load?null:equipmentStudy(p,item).study,z=load?designPower(scenarios({...p,growth:0,spare:0},[item])):s.z
   const symbol=$el('span',null,'symbol')
   const motor=load&&Number(item.split)>0,tx=/transformer|xfmr/i.test(item.kind||item.type)
   const path=tx?'<circle cx="14" cy="16" r="9"/><circle cx="25" cy="16" r="9"/>':motor?'<circle cx="20" cy="16" r="13"/><path d="M14 22V10L20 18L26 10V22"/>':load?'<path d="M6 5L33 16L6 27Z"/>':'<path d="M2 16H17M21 16H38M19 1V31" stroke-width="4"/>'
@@ -234,7 +234,7 @@ function drawSingle(p){
   const desc=$el('span')
   desc.append($el('small',load?item.type:(item.kind||'Bus')+(item.volts?' · '+item.volts+' V':'')),$el('b',item.tag),$el('span',fmt(z.kva)+' kVA'+(load?'':' · '+headroom(s))))
   body.append(symbol,desc);branch.append(body)
-  if(s?.spare<0)body.classList.add('bad')
+  if(s?.warnings.length||s?.spare<0)body.classList.add('bad')
   if(!load){
    const group=$el('div',null,'branches')
    for(const child of p.nodes.filter(n=>n.parent===item.tag))group.append(draw(child))

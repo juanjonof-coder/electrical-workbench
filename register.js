@@ -1,9 +1,9 @@
 const $el=(type,text,cls)=>{const e=document.createElement(type);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
 const mainFields={tag:'Tag',description:'Description',kw:'Rating',unit:'Unit',voltage:'V',powerFactor:'Input PF',eff:'Efficiency',bus:'Supply',service:'Service',phase:'Ph',s:'Summer LF',su:'Summer duty',w:'Winter LF',wu:'Winter duty',rev:'Rev'}
-const extra={type:'Equipment type',split:'Motor share',mpf:'Motor PF',pf:'Static PF',km:'Motor loading',flc:'Motor FLC (A)',necOverride:'NEC factor override',duration:'Nonmotor duty',location:'Location',group:'Class',old:'Old bus',notes:'Notes'}
+const extra={type:'Equipment type',split:'Motor share',mpf:'Motor PF',pf:'Static PF',km:'Motor loading',motorBasis:'Motor design review',flc:'Motor FLC (A)',necOverride:'NEC factor override',duration:'Nonmotor duty',location:'Location',group:'Class',old:'Old bus',notes:'Notes'}
 const serviceLabels={C:'Continuous',S:'Standby',I:'Intermittent',WR:'Welding'}
 const typeLabels={MOTOR:'Motor',HEATER:'Heater',STATIC:'Static load',VFD:'Variable frequency drive',LUMPED:'Lumped load',XFMR:'Transformer',X:'X — Override to 1.00'}
-const choices={type:Object.keys(typeLabels),unit:['kW','HP','kVA','A','kvar'],service:['C','S','I','WR'],phase:['3','1'],duration:['','continuous','other']}
+const choices={motorBasis:['','standard','special'],type:Object.keys(typeLabels),unit:['kW','HP','kVA','A','kvar'],service:['C','S','I','WR'],phase:['3','1'],duration:['','continuous','other']}
 const output={installed:'Connected',s:'Summer',sp:'Peak summer',w:'Winter',wp:'Peak winter'}
 const measures={kw:'kW',kvar:'kvar',kva:'kVA',amps:'A',pf:'PF'}
 function metricText(z,m){
@@ -17,7 +17,7 @@ function relevant(line){
   if(!(key in extra))continue
   const visible=key==='split'?line.raw.unit==='kW'||m>0&&line.raw.unit!=='HP':
     ['mpf','pf'].includes(key)?m>0&&m<1:
-    ['eff','km'].includes(key)?m>0:key==='flc'?m===1:key==='duration'?m===0:true
+    ['eff','km'].includes(key)?m>0:['flc','motorBasis'].includes(key)?m===1:key==='duration'?m===0:true
   el.parentElement.hidden=!visible
  }
 }
@@ -61,6 +61,13 @@ function validateGrid(commit){
    if(a){
     button.textContent='Set FLC to '+a+' A'
     note.textContent='NEC Table 430.250 · '+line.raw.kw+' HP, 3-phase induction, 460 V column. '+(Number(line.raw.flc)>0?'Using entered FLC of '+line.raw.flc+' A.':'Estimate already uses '+a+' A. Set FLC only if applicable to this motor.')
+   }
+   if(a&&p.factors._workbook&&!Number(line.raw.flc)){
+    const book=(p.factors._currents||bookMotorA)[line.raw.kw]
+    if(book&&book!==a)note.textContent='Workbook reference '+book+' A · 460 V induction reference '+a+' A. Verify motor and drive data before sizing.'
+   }
+   if(/\b(VFD|ASD|VSD|DRIVE|INVERTER)\b/i.test([line.raw.type,line.raw.description,line.raw.tag].join(' '))||line.raw.motorBasis==='special'){
+    button.hidden=true;note.hidden=false;note.textContent='Special motor or drive · input current, duty and design require separate review.'
    }
    const code=line.raw.service,rate=p.factors[code]
    const excluded=code==='S'&&(Number(line.raw.split)===1||p.factors._workbook)
@@ -119,7 +126,7 @@ function writeField(l,k,v){
  const r=l.raw
  if(k==='powerFactor')k=Number(r.split)>0?'mpf':'pf'
  if(['split','km','eff','w','s','wu','su','mpf','pf'].includes(k)&&/^\d+(\.\d+)?%$/.test(v))v=Number(v.slice(0,-1))/100
- if(['unit','kw','phase','voltage','split','type'].includes(k)&&String(r[k])!==String(v)&&!(k==='type'&&(v==='X'||r.type==='X')))r.flc=null
+ if(['unit','kw','phase','voltage','split','type'].includes(k)&&String(r[k])!==String(v)&&!(k==='type'&&(v==='X'||r.type==='X'))){r.flc=null;r.motorBasis=''}
  if(['mpf','pf','eff'].includes(k))r[k+'Entered']=true
  r[k]=v
  if(k==='unit'&&v==='HP'){r.split=1;r.type='MOTOR'}
@@ -161,7 +168,7 @@ function inputCell(l,k,title){
  const el=$el(choices[k]?'select':'input')
  const i=l.i
  if(choices[k])for(const x of choices[k]){
-  const label=k==='service'?x+' · '+serviceLabels[x]:k==='type'?typeLabels[x]:x==='other'?'Noncontinuous':x||'Select…'
+  const label=k==='service'?x+' · '+serviceLabels[x]:k==='type'?typeLabels[x]:k==='motorBasis'?({standard:'Standard motor verified',special:'BE, CE, drive or special'})[x]||'Review required':x==='other'?'Noncontinuous':x||'Select…'
   el.add(new Option(label,x))
  }
  if(k==='type'){
@@ -272,7 +279,7 @@ function expandLine(i){
   lab.append(inputCell(l,k,extra[k]));return lab
  }
  const equipment=group('Equipment','M4 4h16v16H4z M14 7l-5 6h5l-3 4')
- equipment.append(field('type','Type'),field('duration'),field('split'),field('km'),field('mpf'),field('pf'),field('flc','Full-load current (A)'),field('necOverride'))
+ equipment.append(field('type','Type'),field('duration'),field('split'),field('km'),field('mpf'),field('pf'),field('motorBasis'),field('flc','Full-load current (A)'),field('necOverride'))
  const season=group('Seasonal demand','M3 19h18 M6 15V9 M12 15V4 M18 15v-3')
  season.append($el('small','Edit loading factors and duty directly in the schedule. Use 0–1 for both. Zero duty excludes the load at peak.'))
  const records=group('Reference','M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4')
@@ -349,7 +356,7 @@ function renderRows(){
  }
 }
 function exportCSV(){
- const p=project(),columns={tag:'Tag',description:'Description',kw:'Rating',unit:'Unit',voltage:'Voltage',phase:'Phase',bus:'Supply',service:'Service',type:'Type',pf:'Static PF',mpf:'Motor PF',eff:'Eff. %',split:'Motor %',km:'km %',s:'Summer %',su:'Summer duty',w:'Winter %',wu:'Winter duty',flc:'Motor FLC',necOverride:'NEC factor override',duration:'Duration',old:'Old bus',location:'Location',rev:'Rev',group:'Class',notes:'Notes'}
+ const p=project(),columns={tag:'Tag',description:'Description',kw:'Rating',unit:'Unit',voltage:'Voltage',phase:'Phase',bus:'Supply',service:'Service',type:'Type',pf:'Static PF',mpf:'Motor PF',eff:'Eff. %',split:'Motor %',km:'km %',s:'Summer %',su:'Summer duty',w:'Winter %',wu:'Winter duty',flc:'Motor FLC',motorBasis:'Motor design',workbookEfficiency:'Use input efficiency',sourceRow:'Excel row',necOverride:'NEC factor override',duration:'Duration',old:'Old bus',location:'Location',rev:'Rev',group:'Class',notes:'Notes'}
  const keys=['installed','s','sp','w','wp']
  const rows=[[...Object.values(columns),...keys.flatMap(k=>['kW','kvar','kVA','A','Calculated PF'].map(u=>names[k]+' '+u))]]
  for(const [i,item] of p.loads.entries()){

@@ -10,15 +10,12 @@ function mccData(p,n,a=equipmentStudy(p,n,true)){
   return {x,cells,nec}
  })
  const {growth,spare}=localAllowances(p,n)
- function total(kw,kvar){
-  const kva=Math.hypot(kw,kvar)
-  const amps=a.results[0].amps==null?null:kva*1000/n.volts/(+n.phases===1?1:a.match?1.732:Math.sqrt(3))
-  return {kw,kvar,kva,pf:kva?kw/kva:null,amps,pct:+n.busAmps>0&&amps!=null?amps/n.busAmps:null}
+ function display(z){
+  return {...z,pf:z.kva?z.kw/z.kva:null,pct:z.busUse?z.busUse.used/100:null}
  }
- const cases=[...a.results.map(t=>total(t.kw,t.kvar)),total(...['kw','kvar'].map(k=>rows.reduce((s,r)=>s+r.nec[k],0)))]
- const peak=cases.slice(0,4).reduce((a,b)=>b.kva>a.kva?b:a)
- const f=(1+growth/100)*(1+spare/100)
- return {rows,cases,peak,growth,spare,design:total(peak.kw*f,peak.kvar*f)}
+ const cases=[...a.results,a.sizing||a.localEstimate||{kw:0,kvar:0,kva:0,amps:a.valid?0:null}].map(display)
+ const peak=cases.reduce((best,x)=>x.kva>best.kva?x:best)
+ return {rows,cases,peak,growth,spare,design:display(a.adjusted||peak)}
 }
 function equipmentInfo(p,n,a,meta){
  const info=$el('div',null,'mccInfo')
@@ -90,7 +87,7 @@ function mccSheet(p,n,a,box){
   if(i===4)cell(totals,num(z.amps,1))
  })
  cell(totals,'',3)
- for(const [label,output] of [['kVA',z=>num(z.kva)],['PF',z=>percent(z.pf)],['% Bus Loading',z=>z.pct==null?'—':percent(z.pct)],['% Bus Spare',z=>z.pct==null?'—':percent(1-z.pct)],...(a.trip?[['% Trip Loading',z=>z.amps==null?'—':percent(z.amps/a.trip)]]:[]),['Total Amps',z=>num(z.amps,1)]]){
+ for(const [label,output] of [['kVA',z=>num(z.kva)],['PF',z=>percent(z.pf)],['% Bus Loading',z=>z.pct==null?'—':percent(z.pct)],['% Bus Spare',z=>z.pct==null?'—':percent(1-z.pct)],...(a.trip?[['% Trip Loading',z=>z.amps==null?'—':percent(z.amps/a.trip)],['% Trip Spare',z=>z.amps==null?'—':percent(1-z.amps/a.trip)]]:[]),['Total Amps',z=>num(z.amps,1)]]){
   const tr=body.insertRow();tr.className='metric';cell(tr,'',12)
   cases.forEach((z,i)=>{if(i===2)cell(tr,'');cell(tr,label,i===4?4:2);cell(tr,output(z))});cell(tr,'',3)
  }
@@ -101,12 +98,12 @@ function mccSheet(p,n,a,box){
   const tr=b.insertRow();tr.className=cls;cell(tr,label)
   for(const v of [z.kw,z.kvar,z.kva,z.amps])cell(tr,num(v))
  }
- cases.slice(0,4).forEach((z,i)=>line(names[i],z))
- line('Seasonal peak · '+names[cases.indexOf(peak)],peak,'metric')
- line('Seasonal peak with growth and spare',design,'subTotal')
- line('NEC estimate · from kVA',cases[4],'subTotal')
+ cases.forEach((z,i)=>line(names[i],z))
+ line('Worst case · '+names[cases.indexOf(peak)],peak,'metric')
+ line('Worst case with growth and spare',design,'subTotal')
+
  const footer=$el('div',null,'scroll');footer.append(summary)
- wrap.append(scroll,estimateNote(a),$el('p','Contingency factor for unknown loads & auxiliaries (growth factor) '+growth+'%  ·  Spare capacity '+spare+'%  ·  Bus rating '+(+n.busAmps>0?n.busAmps+' A':'not entered')),footer)
+ wrap.append(scroll,estimateNote(a),$el('p','Worst case uses the highest current across the four seasons and the NEC estimate. Bus loading uses the bus rating. Trip loading uses the breaker setting.'),$el('p','Contingency factor for unknown loads & auxiliaries (growth factor) '+growth+'%  ·  Spare capacity '+spare+'%  ·  Bus rating '+(+n.busAmps>0?n.busAmps+' A':'not entered')),footer)
  box.append(wrap)
 }
 
@@ -117,10 +114,14 @@ function estimateNote(a,editable=true){
  const standby=entries.filter(([,v])=>v.excluded).length
  const manual=entries.filter(([,v])=>v.manual).map(([tag])=>tag)
  const lines=[]
+ if(a.match){
+  const review=a.rows.filter(r=>r.x.split===100&&suggestedFLC(r.x)&&Math.abs(suggestedFLC(r.x)-r.nec.current)>1e-6)
+  if(review.length)lines.push('Workbook currents differ from the standard motor reference · '+review.map(r=>r.x.tag+' ('+fmt(r.nec.current)+' vs '+fmt(suggestedFLC(r.x))+' A)').join(', ')+'.')
+ }
  if(a.estimate?.largest)lines.push('Highest eligible motor · '+a.estimate.largest+'.')
- if(a.partial)lines.push('This supply recalculates factors across all downstream loads. Child estimates are shown on their own sheets.')
+
  if(standby)lines.push(standby+' standby excluded. Verify noncoincident operation before sizing.')
- if(manual.length)lines.push('Manual overrides · '+manual.join(', ')+'.')
+ if(manual.length)lines.push('Fixed factors · '+manual.join(', ')+'.')
  if(editable&&a.rows.length)lines.push('Select a factor to edit or restore Auto.')
  const total=a.estimate?.total.amps
  if(a.valid&&total!=null&&a.estimate.items.every(t=>+t.r.voltage===a.volts)){
@@ -130,16 +131,19 @@ function estimateNote(a,editable=true){
  return $el('p',lines.join('  '))
 }
 function factorDisplay(x,n){
- const text=n.manual?String(n.factor):n.factor.toFixed(2)
+ const text=n.factor.toFixed(2)
  const changed=x.necFactor!=null&&Number(x.necFactor)!==n.factor
- const b=btn(text+(n.manual?' · Manual':''),()=>{
+ const b=btn(text+(n.manual?x.sourceConstant===n.factor?' · Excel':' · Manual':''),()=>{
   const row=project().loads.find(y=>y.id===x.id)
   if(!row)return
   explain(x.tag+' · NEC factor',[
    'Automatic · '+n.auto.toFixed(2)+' · '+n.basis,
    'Supply · '+(n.scope||'Unassigned'),
+   n.current==null?'Current pending':('Reference current · '+fmt(n.current)+' A · factor × current = '+fmt(n.amps)+' A'),
+   'Power · '+fmt(n.kw)+' kW · '+fmt(n.kvar)+' kvar',
+   ...(x.sourceConstant!=null?['Excel constant · '+x.sourceConstant]:[]),
    ...(changed?['Saved reference · '+fmt(+x.necFactor)]:[]),
-   ...(n.excluded?[]:['An override replaces this load’s factor here and upstream. It does not change seasonal demand.'])
+   ...(n.excluded?[]:['An override replaces this load’s factor on this schedule. Seasonal demand is unchanged.'])
   ])
   const body=$('exBody'),dlg=$('explain')
   function set(value){

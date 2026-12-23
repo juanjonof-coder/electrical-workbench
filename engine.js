@@ -52,19 +52,30 @@ function feederCheck(rows,scope=null,factors={}){
  for(const r of rows){
   const problem=message=>errors.push(r.tag+' · '+message)
   if(!r.bus)problem('Assign a supply')
-  if(r.service==='S'&&(r.split===100||factors._workbook))continue
-  if(!r.voltage||r.phase!==3)problem('Requires three-phase voltage')
+  if(r.service==='WR'||r.type==='X'||r.type==='LUMPED'){problem('Special or lumped load requires review');continue}
+  if(r.service==='S'){problem('Standby interlock and simultaneous operation require review');continue}
+  if(/\b(VFD|ASD|VSD|DRIVE|INVERTER)\b/i.test([r.type,r.tag,r.description].join(' '))){problem('Drive input rating and configuration required · 430.122');continue}
+  if(/\b(HVAC|WELDING|WELDER|COMPRESSOR|FIRE PUMP|UPS|XFMR|TRANSFORMER)\b/i.test([r.type,r.tag,r.description].join(' '))){problem('Special equipment requires its own rule review');continue}
+  if(!r.voltage||![1,3].includes(+r.phase))problem('Requires voltage and phase')
   if(r.split===100){
+   if(r.motorBasis!=='standard'||/\b(?:DESIGN\s+|NEMA\s+)(?:BE|CE)\b/i.test(r.description||''))problem('Confirm standard motor design · BE/CE and special cases need review')
+   const lookup=typeof suggestedFLC==='function'?suggestedFLC(r):typeof require==='function'?require('./nec.js').suggestedFLC(r):null
+   if(lookup&&r.flc&&Math.abs(r.flc-lookup)>0.00001)problem('Entered FLC differs from standard table reference '+lookup+' A')
+   if(r.service!=='C'||r.type!=='MOTOR')problem('Check motor duty and classification')
    if(!(r.flc>0))problem('Enter verified motor FLC')
    else motors.push(r)
   }else if(r.split)problem('Separate motor and static portions')
+  else if(!['STATIC','HEATER'].includes(r.type))problem('Confirm a general nonmotor load')
   else if(!['continuous','other'].includes(r.duration))problem('Set continuous or noncontinuous')
-  else other+=(rowPower(r).installed.amps||0)*(r.duration==='continuous'?1.25:1)
+  else other+=(rowPower(r,factors).installed.amps||0)*(r.duration==='continuous'?1.25:1)
  }
  if(new Set(rows.map(r=>r.voltage)).size>1)errors.push('Mixed voltages')
  if(scope&&rows.some(r=>+r.voltage!==+scope.volts))errors.push('Different voltage bases')
  if(!scope&&new Set(rows.map(r=>r.bus)).size>1)errors.push('Separate supplies')
+ if(scope&&/transformer|xfmr|ups|ats|inverter/i.test(scope.kind||''))errors.push('Special supply configuration requires review')
+ if(new Set(rows.map(r=>+r.phase)).size>1||scope&&rows.some(r=>+r.phase!==+(scope.phases||3)))errors.push('Mixed phases require a phase assignment study')
  if(!rows.length)errors.push('No loads')
+ if(!motors.length)errors.push('No qualifying motor · review nonmotor feeder rules separately')
  if(errors.length)return {errors}
  const largest=motors.reduce((a,b)=>a&&(a.flc>b.flc||a.flc===b.flc&&a.tag<b.tag)?a:b,null)
  const sum=motors.reduce((s,x)=>s+x.flc,0)
@@ -73,7 +84,7 @@ function feederCheck(rows,scope=null,factors={}){
 function scenarios(p,rows=p.loads){
  const totals={}
  for(const key of ['installed','c','s','sp','w','wp'])totals[key]=demand(rows,key,p.kva,p.limit,p.factors)
- const peak=['s','w','sp','wp'].reduce((a,b)=>totals[b].kva>totals[a].kva?b:a)
+ const peak=['s','sp','w','wp'].reduce((a,b)=>totals[b].kva>totals[a].kva?b:a)
  const design=totals[peak].kva*(1+(p.growth||0)/100)*(1+(p.spare||0)/100)
  return {totals,peak,design}
 }

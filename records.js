@@ -60,7 +60,7 @@
     if(hasDraft())return {pending:true}
     const p=project()
     return {unassigned:p.loads.filter(x=>!x.bus).length,equipment:p.nodes.map(n=>{
-     const s=studyNode(p,n)
+     const s=equipmentStudy(p,n).study
      return {tag:n.tag,parent:n.parent||null,count:s.rows.length,designKVA:s.z.kva,spareKVA:s.spare,issues:s.warnings}
     })}
    }

@@ -94,6 +94,7 @@ function edit(kind,i){
    else if(k in serviceDefaults)obj.factors[k]=Number(v)
    else obj[k]=['name','brief'].includes(k)?v.trim():v===''?null:Number(v)
   }
+  if(!fresh&&p.factors._currents)obj.factors._currents=p.factors._currents
   if(!obj.name||data.items.some(x=>(fresh||x!==p)&&x.name.toLowerCase()===obj.name.toLowerCase()))return alert('Use a unique project name.')
   $('editor').close()
   change(()=>{if(fresh){data.idx=data.items.push({...obj,loads:[]})-1;location.hash='loads'}else Object.assign(p,obj)})
@@ -109,12 +110,20 @@ function explain(title,lines){
 }
 function results(p,rows=p.loads){
  const a=scenarios(p,rows),extra=Number(p.growth||0),spare=Number(p.spare||0)
+ const roots=p.nodes.filter(n=>!n.parent)
+ const top=roots.length===1&&p.loads.length&&rows===p.loads&&p.loads.every(x=>x.bus)?equipmentStudy(p,roots[0]):null
+ if(top?.adjusted&&top.study.rows.length===p.loads.length){
+  for(const z of top.results)a.totals[z.key]=z
+  a.peak=top.operating.key;a.design=top.adjusted.kva;a.final=top.adjusted;a.basis=top.basis
+  return {a,text:[roots[0].tag+' · '+top.basis+' · '+fmt(a.design)+' kVA',top.scalar?'Apparent power sums the individual bus kVA.':'Apparent power combines real and reactive power before allowances.',...top.issues]}
+ }
  const text=['Operating demand uses electrical input × service multiplier × seasonal factor × duty. Peak cases replace positive duty with 1. Zero duty stays off.',
  'Each case sums kW and kvar separately. Combined PF = total kW ÷ total kVA. Apparent power = √((ΣkW)² + (Σkvar)²).',
  names[a.peak]+' governs at '+fmt(a.totals[a.peak].kva)+' kVA. With '+extra+'% growth and '+spare+'% spare, demand is '+fmt(a.design)+' kVA.']
  return {a,text}
 }
 function designPower(a){
+ if(a.final)return a.final
  const z=a.totals[a.peak],f=z.kva?a.design/z.kva:0
  return power(z.kw*f,z.kvar*f)
 }
@@ -129,10 +138,10 @@ function summary(){
  for(const k of ['installed','s','w','design']){
   const z=k==='design'?designPower(a):a.totals[k]
   const title=k==='design'?'Design demand':names[k]
-  const b=btn('',()=>explain(title,[primaryPower(z)+' · '+secondaryPower(z),powerExplanation(z),...text]))
+  const b=btn('',()=>explain(title,[primaryPower(z)+' · '+secondaryPower(z),a.basis?'PF = kW / reported kVA':powerExplanation(z),...text]))
   b.disabled=incomplete||!p.loads.length
   b.append($el('small',title),$el('b',b.disabled?'—':primaryPower(z)),$el('span',b.disabled?(incomplete?'Pending inputs':'Awaiting loads'):secondaryPower(z)))
-  if(k==='design'&&!b.disabled)b.append($el('small',names[a.peak]+(p.growth||p.spare?' + allowances':'')))
+  if(k==='design'&&!b.disabled)b.append($el('small',a.basis||names[a.peak]+(p.growth||p.spare?' + allowances':'')))
   box.append(b)
  }
 }
@@ -154,24 +163,32 @@ function buildResults(box,report=false){
  first.append($el('p','Service multipliers · '+Object.entries(p.factors).filter(([k])=>k in serviceDefaults).map(([k,v])=>k+' × '+v).join('   /   ')))
  if(p.kva)first.append($el('p','Capacity '+fmt(p.kva)+' kVA · Nameplate spare '+fmt(p.kva-a.design)+' kVA'+(p.limit?' · Design margin '+fmt(p.kva*p.limit/100-a.design)+' kVA':'')))
  const second=panel('Supply checks')
- second.append($el('p','Each supply includes all primary downstream loads once. The separate current check uses entered motor FLC and nonmotor duty at one three-phase voltage. Manual project factors affect the estimate only.'))
+ second.append($el('p','2026 NEC · preliminary feeder current check · 430.24. This does not establish conductor or protection ratings. Confirm the adopted edition, local amendments and motor classification. Each primary load is counted once. The separate current check uses entered motor FLC and nonmotor duty on one voltage and phase basis. Manual project factors affect the estimate only.'))
  if(p.loads.some(x=>!x.bus))second.append($el('p','Unassigned loads are excluded from supply checks.','bad'))
  for(const n of p.nodes){
   const study=equipmentStudy(p,n)
   if(!study.study.rows.length)continue
   const rows=study.study.rows.map(x=>loadRow(x,p.v))
-  second.append($el('h3',n.tag+' · '+fmt(study.adjusted.kva)+' kVA seasonal demand with allowances'))
+  second.append($el('h3',n.tag+' · '+fmt(study.adjusted.kva)+' kVA · '+(study.valid?fmt(study.adjusted.amps)+' A':'current pending')+' · '+study.basis))
   if(!study.valid){
    second.append($el('p',study.issues.join(' / '),'bad'))
    continue
   }
+  for(const message of study.issues)second.append($el('p',message,'bad'))
   const f=feederCheck(rows,n,p.factors)
+  if(p.nodes.some(x=>x.parent&&ancestors(p.nodes,x.tag).includes(n.tag)&&/transformer|xfmr|ups|ats/i.test(x.kind||'')))f.errors.push('Transformer, UPS or alternate supply path requires separate review')
+  if(study.sizing){
   const note=estimateNote(study,false)
   second.append($el('p','Project NEC estimate · '+fmt(study.sizing.kva)+' kVA · '+fmt(study.sizing.amps)+' A from kVA'),note)
+  }
   const detail=f.errors.length?'Current check pending · '+f.errors.join(' / '):'Entered FLC check · Motor sum '+fmt(f.sum)+' A + 25% of '+(f.largest?f.largest.tag+' ('+fmt(f.largest.flc)+' A)':'0 A')+' + weighted static '+fmt(f.other)+' A = '+fmt(f.amps)+' A'
   const more=$el('details')
-  more.append($el('summary',f.errors.length?'Current check pending · '+f.errors.length+' items':'Entered FLC check · '+fmt(f.amps)+' A'),$el('p',detail))
+  more.append($el('summary','Calculation basis'),$el('p','Governing case · '+study.basis+' · '+fmt(study.governing.kva)+' kVA before allowances'),$el('p',study.parent?'Each bus includes each assigned feeder and direct load once per season.':'The highest current across four seasons and the worksheet estimate governs.'),$el('p','Current = kVA × 1000 / '+n.volts+' V / '+(n.phases===1?'1':study.match?'1.732':'√3')+'.'))
   second.append(more)
+  const check=$el('details')
+  check.append($el('summary',f.errors.length?'Current check pending · '+f.errors.length+' items':'Entered FLC check · '+fmt(f.amps)+' A'),$el('p',detail))
+  second.append(check)
+  if(!f.errors.length&&study.adjusted.amps+1e-6<f.amps)second.append($el('p','Feeder current check exceeds schedule demand. Review before sizing.','bad'))
  }
  second.append($el('p','Standby motors are excluded by project assumption. Verify interlocks, simultaneous operating cases, motor data and applicable code before sizing.'))
  if(report&&p.nodes.length)panel('Distribution · including downstream loads').append(studyTable(p,true))
@@ -232,8 +249,8 @@ function render(){
    }
    $('projectOverview').append(old)
   }
-  $('balances').replaceChildren($el('h2','Direct loads by supply'))
-  if(!hasDraft())$('balances').append(tableFor(['Supply','Loads','Design kW','kvar','kVA','PF'],[...new Set(p.loads.map(x=>x.bus))].map(bus=>{const rows=p.loads.filter(x=>x.bus===bus);const z=designPower(scenarios(p,rows));return [bus||'Unassigned',rows.length,fmt(z.kw),fmt(z.kvar),fmt(z.kva),pfText(z)]})))
+  $('balances').replaceChildren($el('h2','Direct loads by supply · mixed supplies show seasonal loads only'))
+  if(!hasDraft())$('balances').append(tableFor(['Supply','Loads','kW','kvar','kVA','PF'],[...new Set(p.loads.map(x=>x.bus))].map(bus=>{const rows=p.loads.filter(x=>x.bus===bus);const n=p.nodes.find(n=>n.tag===bus);const z=n&&!hasFeeders(p,n)?equipmentStudy(p,n).study.z:designPower(scenarios({...p,growth:0,spare:0},rows));return [bus||'Unassigned',rows.length,fmt(z.kw),fmt(z.kvar),fmt(z.kva),pfText(z)]})))
  }
  if(page==='calculations')buildResults($('analysis'))
  if(page==='deliverables'){

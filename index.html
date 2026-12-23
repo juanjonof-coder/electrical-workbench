@@ -94,7 +94,7 @@ dialog h2{font-size:17px}
 <button class=green id=excelOpen style="margin-top:10px">Import Excel switchgear</button><input hidden type=file id=excelInput accept=".xlsx,.xlsm">
 
 <nav id=nav></nav>
-<div class=bottom><button id=criteria>⚙　Project settings</button><span>Local workspace · Beta 26</span></div>
+<div class=bottom><button id=criteria>⚙　Project settings</button><span>Local workspace · Beta 27</span></div>
 </aside><dialog id=excelPicker><h3>Import switchgear</h3><select id=excelSelect aria-label="Switchgear sheet"></select><p id=excelStatus role=status></p><form method=dialog><button>Cancel</button> <button type=button class=green id=excelRun disabled>Import loads</button></form></dialog><main>
 <header class=row><span id=crumb></span><div><span id=storage role=status></span> <button id=undo title="Undo last edit">↶ Undo</button></div></header>
 <div class="row intro"><div><h1 id=heading></h1><p id=byline></p></div><div id=actions><button id=importLoads>↓　Import</button> <button id=export>↑　Export</button> <button id=add class=green>＋ Add row</button></div></div>
@@ -115,7 +115,7 @@ dialog h2{font-size:17px}
 <dialog id=editor><form id=form><div class=row><h2 id=title></h2><button type=button id=cancel>Close</button></div><div id=fields></div><label>Project calculation basis<select name=sheetBasis><option value="">Standard</option><option value="workbook">Workbook comparison · 0.746 kW/HP, 1.732</option></select></label><p>Growth and spare are defaults for distribution sheets. Use a shared capacity only where applicable. Service multipliers are editable assumptions.</p><button class=green>Save project</button></form></dialog>
 <dialog id=explain><div class=row><h2 id=exTitle></h2><button id=exClose>Close</button></div><div id=exBody></div></dialog>
 <datalist id=types></datalist>
-<script src=engine.js?v=27></script><script src=worksheet.js?v=42></script><dialog id=component><form id=componentForm>
+<script src=engine.js?v=127></script><script src=worksheet.js?v=127></script><dialog id=component><form id=componentForm>
 <div class=row><h2 id=nodeTitle></h2><button type=button id=closeNode>Close</button></div>
 <div class=pair><label>Equipment tag<input name=tag maxlength=80 required></label>
 <div class=typeField><label for=typeField>Equipment type</label><input id=typeField role=combobox aria-controls=typeList aria-expanded=false aria-autocomplete=list autocomplete=off name=kind placeholder="Select or enter a type"><button type=button tabindex=-1 id=typeToggle aria-label="Show equipment types">▾</button><div id=typeList role=listbox hidden></div></div>
@@ -138,7 +138,7 @@ dialog h2{font-size:17px}
 <label>Notes and constraints<input name=notes maxlength=500></label>
 <div class=row><button type=button id=deleteNode>Remove</button><button class=green>Save equipment</button></div></form></dialog>
 <datalist id=nodeTags></datalist>
-<script src=topology.js?v=46></script><script src=network.js?v=46></script><dialog id=historyBox>
+<script src=topology.js?v=127></script><script src=network.js?v=127></script><dialog id=historyBox>
 <div class=row><h2>Project revisions</h2><button id=historyClose>Close</button></div>
 <p id=historyTitle></p>
 <form id=revisionForm><input aria-label="Revision name" id=revisionLabel maxlength=70 required placeholder="Revision name, e.g. Received load list"><button class=green>Save revision</button></form>
@@ -152,7 +152,7 @@ dialog h2{font-size:17px}
 </section>
 <p>Saved only in this browser. Saving a revision resets Undo. Restoring opens a separate copy and leaves the original project intact.</p>
 </dialog>
-<script src=revisions.js?v=46></script><dialog id=batch>
+<script src=revisions.js?v=127></script><dialog id=batch>
 <div class=row><h2>Import loads or switchgear</h2><button id=closeBatch>Cancel</button></div>
 <p>A switchgear CSV creates a separate project with bus assignments. For individual loads, copy cells from Excel including the Tag, Rating and Unit headers. For the Rev / Old Bus / New Bus layout, select columns A–AK starting at row 13. You can also paste Workbench CSV text.</p>
 <label>Open a local CSV or tab-separated file<input type=file id=csvFile accept=".csv,.tsv,.txt"></label>
@@ -163,7 +163,7 @@ dialog h2{font-size:17px}
 <div id=overlap hidden><label><input type=checkbox id=omit><span id=panelNames></span></label></div><div id=batchSummary role=status></div>
 <div class=scroll><table><thead><tr><th>Tag</th><th>Supply</th><th>Rating</th><th>V</th><th>Ph</th><th>Svc</th><th>Winter</th><th>Summer</th><th>Notes</th></tr></thead><tbody id=batchRows></tbody></table></div>
 <div class=row><span>Append to current project · Undo as one batch</span><button id=commitBatch class=green disabled>Add loads</button></div>
-</dialog><script src=nec.js?v=43></script><script src=register.js?v=43></script><script src=equipment.js?v=47></script><script src=feeders.js?v=23></script><script src=schedules.js?v=47></script><script src=mcc.js?v=47></script><script src=distribution.js?v=49></script><script src=gear.js?v=27></script><script src=workspace.js?v=46></script><script src=import.js?v=42></script><script src=records.js></script><script src=study.js?v=42></script></body></html>
+</dialog><script src=nec.js?v=127></script><script src=register.js?v=127></script><script src=equipment.js?v=127></script><script src=feeders.js?v=127></script><script src=schedules.js?v=127></script><script src=mcc.js?v=127></script><script src=distribution.js?v=127></script><script src=gear.js?v=127></script><script src=workspace.js?v=127></script><script src=import.js?v=127></script><script src=records.js?v=127></script><script src=study.js?v=127></script></body></html>
 
 
 

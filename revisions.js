@@ -1,4 +1,4 @@
-const methodVersion='Demand 2.1'
+const methodVersion='Demand 2.2'
 function identify(p){
  for(const item of [p,...p.nodes,...p.loads,...p.links])item.id??=crypto.randomUUID()
 }

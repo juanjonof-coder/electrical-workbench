@@ -16,19 +16,21 @@ function equipmentStudy(p,n,direct=false){
  const limit=Number(n.rating)||(n.capacity&&v?n.capacity*1000/(v*divisor):null)
  const trip=hasMainTrip(p,n)&&+n.rating>0?+n.rating:null
  const issues=[]
+ if(/transformer|xfmr|ups|ats/i.test(n.kind||''))issues.push('Primary path only · verify losses, alternate feeds and equipment limits separately.')
  if(!v)issues.push('Set output voltage to calculate current.')
  if(!limit&&!n.busAmps&&!showFeeders(p,n))issues.push(isMcc(n)?'Enter the bus rating to calculate bus loading.':'Set a current limit or capacity to calculate loading.')
  const study=studyNode(direct?{...p,loads:p.loads.filter(x=>x.bus===n.tag)}:p,n)
  const downstream=p.nodes.filter(x=>x.parent===n.tag)
  const valid=v>0&&!study.warnings.length
  if(study.warnings.length)issues.push(...study.warnings,'Current and loading are withheld until the supply path is valid.')
- const all=study.rows.map(x=>loadRow(x,p.v))
+ const parent=!direct&&(downstream.length>0||n.buses?.length>1)
+ const all=loads
  const scoped=necStudy(all,p.factors,n)
  const factors=new Map(all.map((x,i)=>[x.tag,scoped.values[i]]))
  const rows=loads.map(x=>({x,...rowPower(x,p.factors),nec:factors.get(x.tag)}))
  const cases=[['s','Summer'],['sp','Peak summer'],['w','Winter'],['wp','Peak winter'],['nec','NEC estimate']]
- function totals(kw,kvar){
-  const kva=Math.hypot(kw,kvar),amps=valid?kva*1000/v/divisor:null
+ function totals(kw,kvar,kva=Math.hypot(kw,kvar)){
+  const amps=valid?kva*1000/v/divisor:null
   const pct=amps!=null&&limit?amps/limit*100:null
   return {kw,kvar,kva,amps,pct,busUse:utilization(amps,n.busAmps),tripUse:utilization(amps,trip),spare:pct==null?null:100-pct}
  }
@@ -37,18 +39,39 @@ function equipmentStudy(p,n,direct=false){
   const t=study.a.totals[key]
   return {key,label,...totals(t.kw,t.kvar)}
  })
- const operating=study.rows.length?results.find(t=>t.key===study.a.peak):null
- const adjusted=operating?totals(study.z.kw,study.z.kvar):null
+ const groups=parent&&n.buses?.length?feederGroups(p,n,{match,valid,results}):null
+ const scalar=!!(match&&groups?.length>1)
+ if(groups)results.forEach((z,i)=>{
+  const sum=k=>groups.reduce((s,g)=>s+g.values[i][k],0)
+  Object.assign(z,totals(sum('kw'),sum('kvar'),scalar?sum('kva'):undefined))
+  for(const g of groups)if(i===0)for(const item of g.items)if(item.source)issues.push(item.source+' uses peak winter kvar for '+item.item.tag+' · workbook reference')
+ })
+ const operating=study.rows.length?results.reduce((a,b)=>b.kva>a.kva?b:a):null
  const estimate=scoped.groups[0]
- const sizing=estimate?totals(estimate.total.kw,estimate.total.kvar):null
+ const localEstimate=estimate?totals(estimate.total.kw,estimate.total.kvar):null
+ const sizing=parent?null:localEstimate
+ const governing=sizing&&operating&&sizing.kva>operating.kva?sizing:operating
+ const {growth,spare}=localAllowances(p,n)
+ const f=(1+growth/100)*(1+spare/100)
+ const adjusted=governing?totals(governing.kw*f,governing.kvar*f,governing.kva*f):null
+ const basis=(governing&&governing===sizing?'NEC estimate':operating?.label||'No loads')+(scalar?' · sum of bus kVA':'')+' · '+growth+'% growth · '+spare+'% spare'
+ const limitA=Math.min(...[n.rating,n.buses?.length>1?null:n.busAmps].filter(x=>x>0))
+ const kvaLimit=Math.min(n.capacity>0?+n.capacity:Infinity,valid?limitA*v*divisor/1000:Infinity)
+ study.limit=Number.isFinite(kvaLimit)?kvaLimit:0
+ study.z=adjusted||totals(0,0)
+ study.spare=valid&&study.limit?study.limit-study.z.kva:null
+ if(adjusted&&valid){
+  if(study.spare<0)issues.push('Design exceeds equipment limit by '+(-study.spare).toFixed(2)+' kVA')
+  for(const g of groups||[])if(g.rating>0&&g.peak*f>g.rating)issues.push(g.name+' exceeds rating with allowances')
+ }
  const gap=trip&&sizing?.amps!=null?trip-sizing.amps:null
  if(trip&&n.frame&&trip>+n.frame)issues.push('Entered trip exceeds breaker frame. Check equipment data.')
  if(trip&&n.busAmps&&trip>+n.busAmps)issues.push('Entered trip exceeds bus rating. Check equipment data.')
- return {rows,results,sizing,study,adjusted,issues,limit,match,trip,operating,gap,valid,volts:v,factors,estimate,partial:!!downstream.length}
+ return {rows,results,sizing,localEstimate,parent,groups,scalar,basis,governing,study,adjusted,issues,limit,match,trip,operating,gap,valid,volts:v,factors,estimate,partial:!!downstream.length}
 }
 if(typeof module!=='undefined'){
  var {isMcc,showFeeders}=require('./network.js')
- var {studyNode}=require('./topology.js'),{loadRow,rowPower}=require('./engine.js'),{necStudy,suggestedFLC}=require('./nec.js')
+ var {feederGroups}=require("./feeders.js"),{studyNode,localAllowances}=require('./topology.js'),{loadRow,rowPower}=require('./engine.js'),{necStudy,suggestedFLC}=require('./nec.js')
  module.exports={equipmentStudy,utilization}
 }
 let activeSupply='',activeParent=''
@@ -83,7 +106,7 @@ function schedulePanel(p,box){
  if(!workbookMcc){
  const meta=[n.kind,n.area,n.frequency?n.frequency+' Hz':'',n.sccr?n.sccr+' kA SCCR':'',n.parent?'From '+n.parent:'',n.volts?n.volts+' V':'',(n.phases||3)+'φ',n.buses?.length>1?n.buses.length+' bus sections':n.busAmps?'Bus '+n.busAmps+' A':'',n.frame?'Frame '+n.frame+' A':'',n.rating?(a.trip?'Main trip ':'Limit ')+n.rating+' A':n.capacity?n.capacity+' kVA':'Unrated']
  box.append($el('h2',n.tag+' · '+(distributionView?connectionCount(p.nodes.filter(c=>c.parent===n.tag).length,a.rows.length):a.rows.length+' direct loads')),$el('p',meta.filter(Boolean).join('  ·  ')))
- if(n.notes)box.append($el('p',n.notes))
+ if(n.notes&&!a.match)box.append($el('p',n.notes))
 
  }
  if(distributionView&&n.parent){
@@ -131,9 +154,9 @@ function schedulePanel(p,box){
   }else if(!a.trip&&a.limit){
    lines.push(['Limit loading',t=>percent(t.pct)],['Limit spare',t=>percent(t.spare)])
   }
-  const summary=tableFor(['Parameter',...a.results.map(t=>t.label),'Seasonal + allowances','NEC estimate'],lines.map(([label,fn])=>[label,...cases.map(fn)]))
+  const summary=tableFor(['Parameter',...a.results.map(t=>t.label),'Governing + allowances','NEC estimate'],lines.map(([label,fn])=>[label,...cases.map(fn)]))
   summary.classList.add('caseTable')
-  const ix=a.results.indexOf(a.operating)+1
+  const ix=a.governing===a.sizing?cases.length:a.results.indexOf(a.operating)+1
   for(const row of summary.querySelectorAll('tr'))row.cells[ix].classList.add('governing')
   summary.querySelectorAll('tbody tr').forEach((tr,i)=>{
    const key=lines[i][2]
