@@ -39,7 +39,7 @@ function renderGearSchedule(p,n,box){
  const cell=(r,value,span=1,cls='',type='td')=>{
   const c=$el(type,value,cls);c.colSpan=span;r.append(c);return c
  }
- wrap.append($el('h2',n.tag+' · '+(meta?.[0]||n.kind)), $el('p',[n.area,n.volts&&n.volts+' V',meta&&meta[1]+' Hz',meta&&meta[2]+' kA AIC'].filter(Boolean).join('  ·  ')))
+ wrap.append($el('h2',n.tag+' · '+(meta?.[0]||n.kind)), $el('p',[n.area,n.volts&&n.volts+' V',(n.frequency||meta?.[1])&&(n.frequency||meta[1])+' Hz',n.sccr&&n.sccr+' kA SCCR',meta&&meta[2]+' kA AIC'].filter(Boolean).join('  ·  ')))
  const head=t.createTHead(),h=head.insertRow(),sub=head.insertRow()
  for(const s of ['No. / AF','Equipment Tag No.','Equipment Description','Duty Cycle','Phase','Voltage'])cell(h,s,1,'','th').rowSpan=2
  seasons.forEach((name,i)=>{

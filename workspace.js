@@ -15,7 +15,7 @@ if(typeof publishedGear!=='undefined'){
   if(data.items.length===1&&data.items[0]===sample)data.items=[]
   data.idx=data.items.push(publishedGear)-1
   activeParent=publishedGear.nodes[0].id
-  history.replaceState(null,'','#distribution')
+  if(!location.hash)history.replaceState(null,'','#home')
  }else if(data.idx===existing&&location.hash==='#distribution')activeParent=project().nodes.find(n=>n.buses&&!n.parent)?.id||''
 }
 const sections={overview:'Overview',loads:'Load list',equipment:'Equipment',distribution:'Distribution',single:'Single line',calculations:'Calculations',deliverables:'Deliverables'}
@@ -31,7 +31,8 @@ for(const [i,[id,title]] of Object.entries(sections).entries()){
  $('nav').append(a)
 }
 for(const t of ['MOTOR','HEATER','STATIC','VFD','LUMPED','XFMR','X'])$('types').append(new Option(t,t))
-if(!location.hash)history.replaceState(null,'','#loads')
+sections.home='Home'
+if(!location.hash)history.replaceState(null,'','#home')
 // Verified Loading Factors column D on the existing published example.
 const sourceXIds=new Set(["0e124383-0333-4776-8fa7-da3914d64742", "2eee98f1-8d86-4057-9dd7-b2c7d0080b43", "47d29093-137d-400e-bf6b-d84ba9372fb7", "9910dba8-389f-40e7-8e23-86ee520058bc", "7493d34b-9caa-45fa-b338-560638f44646", "58bc9a6a-e8c5-4efd-9f37-9fa9ae89f121", "6ba510c9-94e1-4e4b-a843-c1ee5d0ff683", "35184d40-3a09-4960-a623-9313e4b55e60", "d6d88367-a9a3-4f53-8380-1d578f5a4037", "3017cdb4-ba21-4153-9b79-3289fd415ea4", "3dfd150e-bbfd-4474-9de2-d4110f9d3760", "3e26ee99-fb27-4195-9c7e-3c9684b2d4d1", "c11fbb3b-54f5-4284-8d87-a97161d00c65"])
 for(const p of data.items){
@@ -66,7 +67,7 @@ $('projects').onchange=e=>{
  if(v==='new'){e.target.value=data.idx;return edit('new')}
  data.idx=Number(v);prev=null;focusTag='';$('find').value=$('busFilter').value='';persist()
 }
-const settings=[['name','Project name'],['brief','Scope and constraints'],['v','New row voltage (V)',1,100000],['kva','Capacity (kVA)',1,1e7],['limit','Design limit (%)',1,100],['growth','Growth contingency (%)',0,1000],['spare','Spare allowance (%)',0,1000],['C','Continuous (C)',0,1],['I','Intermittent (I)',0,1],['S','Standby (S)',0,1],['WR','Welding (WR)',0,1]]
+const settings=[['name','Project name'],['brief','Description'],['v','Default load voltage (V)',1,100000],['kva','Capacity (kVA)',1,1e7],['limit','Design limit (%)',1,100],['growth','Growth contingency (%)',0,1000],['spare','Spare allowance (%)',0,1000],['C','Continuous (C)',0,1],['I','Intermittent (I)',0,1],['S','Standby (S)',0,1],['WR','Welding (WR)',0,1]]
 function edit(kind,i){
  if(kind==='load'){
   $('find').value=$('busFilter').value='';location.hash='loads'
@@ -74,17 +75,20 @@ function edit(kind,i){
  }
  const fresh=kind==='new',p=project(),base=fresh?serviceDefaults:{...p,...p.factors}
  $('title').textContent=fresh?'New project':'Project settings';$('fields').replaceChildren()
- for(const [key,title,min,max] of settings){
+ for(const [key,title,min,max] of fresh?settings.slice(0,2):settings){
   const label=$el('label',title),el=$el('input')
   el.name=key;el.value=base[key]??(['growth','spare'].includes(key)?0:'')
   if(min!=null)Object.assign(el,{type:'number',step:'any',min,max})
   el.required=key==='name'||key in serviceDefaults
   label.append(el);$('fields').append(label)
  }
+ $('form').elements.sheetBasis.closest('label').hidden=fresh
+ $('form').elements.sheetBasis.disabled=fresh
+ $('form').querySelector('p').hidden=fresh
  $('form').elements.sheetBasis.value=!fresh&&p.factors._workbook?'workbook':''
  $('form').onsubmit=e=>{
   e.preventDefault()
-  const obj={factors:{}}
+  const obj=fresh?{v:null,kva:null,limit:null,growth:0,spare:0,factors:{...serviceDefaults}}:{factors:{}}
   for(const [k,v] of new FormData(e.target)){
    if(k==='sheetBasis'){if(v==='workbook')obj.factors._workbook=true}
    else if(k in serviceDefaults)obj.factors[k]=Number(v)
@@ -171,7 +175,7 @@ function render(){
  $('projects').replaceChildren(...data.items.map((x,i)=>new Option(x.name,i,false,i===data.idx)),new Option('＋ New project','new'))
  $('crumb').textContent=(page==='loads'?'Project':p.name)+'    /    '+sections[page]
  $('heading').textContent=sections[page]
- $('byline').textContent=p.demoVersion===24?'Archived synthetic example':page==='loads'?'Select one or more devices to assign an upstream supply.':p.name
+ $('byline').textContent=p.demoVersion===24?'Archived synthetic example':page==='loads'?'Select loads to assign a supply. Amber highlights default power factor or efficiency values to verify.':p.name
  for(const a of $('nav').children)a.classList.toggle('active',a.hash===location.hash)
  for(const k in sections)$(k).hidden=k!==page
  $('actions').hidden=page!=='loads'
@@ -187,8 +191,28 @@ function render(){
   if(hasDraft())$('network').textContent='Complete your load list edits before changing connections.'
   else drawNetwork(p)
  }
+ if(page==='home'){
+  $('heading').textContent=p.name
+  $('byline').textContent=p.brief||'Project workspace'
+  const home=$('home'),head=$el('div',null,'row')
+  head.append($el('h2','Project workspace'),btn('＋ New project',()=>edit('new')))
+  home.replaceChildren(head)
+  const unassigned=p.loads.filter(x=>!x.bus).length
+  for(const [key,description] of [
+   ['loads',p.loads.length+' loads · '+unassigned+' unassigned'],
+   ['equipment',p.nodes.length+' equipment items · Review schedules and connect loads'],
+   ['distribution','Manage upstream equipment and bus sections'],
+   ['single','Trace equipment connections'],
+   ['overview','Review demand and seasonal totals'],
+   ['calculations','Inspect calculation details'],
+   ['deliverables','Save a revision or print a report']]){
+   const link=$el('a');link.href='#'+key
+   link.append($el('strong',sections[key]),$el('span',description),$el('span','→'))
+   home.append(link)
+  }
+ }
  if(page==='overview'){
-  $('projectOverview').replaceChildren($el('h2',p.name),$el('p',p.brief||'No scope entered'),$el('p',p.loads.length+' loads · '+p.nodes.length+' equipment items · '+p.loads.filter(x=>!x.bus).length+' unassigned'),btn('Project settings',()=>edit('criteria')))
+  $('projectOverview').replaceChildren($el('h2',p.name),$el('p',p.brief||'No description'),$el('p',p.loads.length+' loads · '+p.nodes.length+' equipment items · '+p.loads.filter(x=>!x.bus).length+' unassigned'),btn('Project settings',()=>edit('criteria')))
   if(p.comparison?.groups){
    const old=$el('details');old.append($el('summary','Previous study settings · reference only'))
    for(const [id,g] of Object.entries(p.comparison.groups)){

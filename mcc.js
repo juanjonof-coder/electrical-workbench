@@ -35,7 +35,7 @@ function mccSheet(p,n,a,box){
  const num=(v,d=2)=>v==null?'':v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d})
  const percent=v=>v==null?'':num(v*100,1)+'%'
  const info=$el('div',null,'mccInfo')
- for(const [k,v] of [['Area',n.area],['Room Number',n.room||(n.tag==='16-MCC/1N-10C-01'?'16-15-300':'—')],['Voltage',n.volts?n.volts+' V':'—'],['Frequency',n.frequency?n.frequency+' Hz':a.match?'60 Hz':'—'],['AIC',String(n.notes||'').match(/[\d.]+ kA/)?.[0]||'—'],['Bus Rating',n.busAmps?n.busAmps+' A':'—'],['Breaker Frame',n.frame?n.frame+' A':'—'],['Breaker Trip',n.rating?n.rating+' A':'—']]){
+ for(const [k,v] of [['Area',n.area],['Room Number',n.room||'—'],['Voltage',n.volts?n.volts+' V':'—'],['Frequency',n.frequency?n.frequency+' Hz':a.match?'60 Hz':'—'],['SCCR',n.sccr?n.sccr+' kA':'—'],['AIC',String(n.notes||'').match(/[\d.]+ kA/)?.[0]||'—'],['Bus Rating',n.busAmps?n.busAmps+' A':'—'],['Breaker Frame',n.frame?n.frame+' A':'—'],[hasMainTrip(p,n)?'Breaker Trip':'Current limit',n.rating?n.rating+' A':'—']]){
   const b=$el('div');b.append($el('small',k),$el('strong',v));info.append(b)
  }
 

@@ -37,7 +37,7 @@ function rankSupplies(p,loads){
  const moved=new Set(loads)
  const clean=v=>String(v||'').trim().toLowerCase()
  return p.nodes.flatMap(n=>{
-  if(loads.some(x=>n.volts&&x.voltage&&+n.volts!==+x.voltage||+n.phases===1&&+x.phase===3||n.service&&n.service!==x.service))return []
+  if(loads.some(x=>n.volts&&x.voltage&&+n.volts!==+x.voltage||+n.phases===1&&+x.phase===3))return []
   const next={...p,loads:p.loads.map(x=>moved.has(x)?{...x,bus:n.tag}:x)}
   const chain=ancestors(p.nodes,n.tag).map(tag=>studyNode(next,p.nodes.find(x=>x.tag===tag)))
   if(chain.some(s=>s.spare!==null&&s.spare<0))return []
@@ -48,4 +48,5 @@ function rankSupplies(p,loads){
  }).sort((a,b)=>b.verified-a.verified||b.local-a.local||b.margin-a.margin)
 }
 if(typeof module!=='undefined')module.exports={localAllowances,ancestors,studyNode,rankSupplies}
+
 

@@ -22,6 +22,8 @@ function changeTag(p,tag,next){
  for(const x of p.loads)if(x.bus===tag)x.bus=next
 }
 function drop(p,tag){
+ const removed=p.nodes.find(n=>n.tag===tag)
+ if(removed?.id)for(const source of p.nodes)if(source.sections)delete source.sections[removed.id]
  p.nodes=p.nodes.filter(x=>x.tag!==tag)
  p.links=p.links.filter(x=>x.from!==tag&&x.to!==tag)
  changeTag(p,tag,'')
@@ -38,11 +40,11 @@ function editNode(node,assign=[],asParent=false,busId=null,gear=null,child=null)
  const p=project(),dlg=$('component'),form=$('componentForm')
  $('nodeTitle').textContent=node?'Equipment details':asParent?'Add parent equipment':'Add equipment'
  const parent=form.elements.parent
- parent.replaceChildren(new Option('Design boundary',''))
+ parent.replaceChildren(new Option('No upstream supply assigned',''))
  for(const n of p.nodes)if(!(node||child)||!ancestors(p.nodes,n.tag).includes((node||child).tag))parent.add(new Option(n.tag,n.tag))
  form.elements.phases.value=node?.phases||'3'
  form.querySelector('.green').textContent=assign.length?'Create and assign '+assign.length:'Save equipment'
- for(const k of ['tag','kind','notes','parent','volts','rating','area','inlet','capacity','service','busAmps','frame'])form.elements[k].value=node?.[k]||''
+ for(const k of ['tag','kind','notes','parent','volts','rating','area','inlet','capacity','frequency','sccr','room','busAmps','frame'])form.elements[k].value=node?.[k]||''
  for(const field of form.querySelectorAll('[name]')){
   field.disabled=false
   delete field.dataset.originalValueSet
@@ -82,6 +84,7 @@ function editNode(node,assign=[],asParent=false,busId=null,gear=null,child=null)
      field.disabled=!!item
      field.value=item?(item[field.name]??''):field.dataset.original
     }
+    form.elements.kind.dispatchEvent(new Event('change'))
     form.querySelector('.green').textContent=item?'Connect equipment':'Create and connect'
    }
   }
@@ -106,6 +109,7 @@ function editNode(node,assign=[],asParent=false,busId=null,gear=null,child=null)
  parent.onchange=refreshSections
  refreshSections()
  form.elements.ratingRole.value=node&&hasMainTrip(p,node)?'trip':'limit'
+ setupTypeMenu(form,node)
  const busLabel=form.elements.busAmps.closest('label')
  busLabel.hidden=!!node?.buses
  busLabel.firstChild.textContent=asParent?'First bus rating (A)':'Bus rating (A)'
@@ -144,6 +148,7 @@ function editNode(node,assign=[],asParent=false,busId=null,gear=null,child=null)
   }
   if(gear&&!x.kind)return alert('Choose or enter an equipment type.')
   if(!x.tag||x.tag.toLowerCase()==='unassigned'||[...p.nodes,...p.loads].some(y=>y!==node&&y.tag.toLowerCase()===x.tag.toLowerCase()))return alert('Choose a unique equipment tag.')
+  if(!x.capacity)x.capacity=''
   if(x.rating&&x.capacity)return alert('Enter either kVA or A so the limiting rating is clear.')
   if(x.rating&&!x.volts)return alert('Enter output voltage to convert current to kVA.')
   if(assign.length)$('busFilter').value=''
@@ -197,7 +202,7 @@ function references(p,box){
    const link=btn(tag,()=>select(tag))
    link.append($el('span',e.label||'Connection'))
    const cut=btn('×',()=>change(()=>{
-    if(e.primary)p.nodes.find(x=>x.tag===e.to).parent=''
+    if(e.primary){const child=p.nodes.find(x=>x.tag===e.to);clearBus(p,child);child.parent=''}
     else if(e.assignment)p.loads.find(x=>x.tag===e.to).bus=''
     else p.links.splice(p.links.indexOf(e),1)
    }))
@@ -238,3 +243,57 @@ function references(p,box){
 }
 
 
+
+function setupTypeMenu(form,node){
+ const {rating,ratingRole}=form.elements
+ let chosen=!!(node?.ratingRole||node?.rating)
+ const updateLabel=()=>{rating.closest('label').firstChild.textContent=ratingRole.value==='trip'?'Main breaker trip (A)':'Current limit (A)'}
+ ratingRole.onchange=()=>{chosen=true;updateLabel()}
+ const input=form.elements.kind, list=$('typeList'),toggle=$('typeToggle')
+ const types=[...new Set([...$('kinds').options].map(o=>o.value).concat(project().nodes.map(n=>n.kind).filter(Boolean)))]
+ let active=-1
+ function close(){
+  list.hidden=true;active=-1
+  input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant')
+ }
+ function adapt(){
+  const distribution=/^(mcc|pdp|switchgear|switchboard|panelboard|motor control cent(er|re))$/i.test(input.value.trim())
+  for(const field of [form.elements.capacity,form.elements.inlet]){
+   const hidden=distribution&&!field.value
+   field.closest('label').hidden=hidden
+   field.disabled=hidden||input.disabled
+  }
+  if(!chosen)ratingRole.value=distribution?'trip':'limit'
+  updateLabel()
+  toggle.disabled=input.disabled
+ }
+ function show(filter=''){
+  close();list.replaceChildren()
+  for(const type of types.filter(t=>t.toLowerCase().includes(filter.toLowerCase()))){
+   const option=$el('div',type)
+   option.id='typeOption'+list.children.length
+   option.setAttribute('role','option')
+   option.onmousedown=e=>e.preventDefault()
+   option.onclick=()=>{input.value=type;adapt();input.focus();close()}
+   list.append(option)
+  }
+  list.hidden=!list.children.length
+  input.setAttribute('aria-expanded',String(!list.hidden))
+ }
+ input.oninput=()=>{show(input.value);adapt()}
+ input.onchange=adapt
+ input.onclick=()=>show()
+ input.onblur=close
+ toggle.onmousedown=e=>e.preventDefault()
+ toggle.onclick=()=>{input.focus();if(list.hidden)show();else close()}
+ input.onkeydown=e=>{
+  if(e.key==='Escape'&&!list.hidden){e.preventDefault();close();return}
+  if(e.key==='Enter'&&!list.hidden&&active>=0){e.preventDefault();list.children[active].click();return}
+  if(!['ArrowDown','ArrowUp'].includes(e.key))return
+  e.preventDefault();if(list.hidden)show()
+  active=active<0?(e.key==='ArrowDown'?0:list.children.length-1):(active+(e.key==='ArrowDown'?1:-1)+list.children.length)%list.children.length
+  Array.from(list.children).forEach((el,i)=>el.setAttribute('aria-selected',String(active===i)))
+  const opt=list.children[active];input.setAttribute('aria-activedescendant',opt.id);opt.scrollIntoView({block:'nearest'})
+ }
+ close();adapt()
+}

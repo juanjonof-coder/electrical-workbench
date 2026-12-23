@@ -100,8 +100,8 @@ function drawNetwork(p){
  const box=$('network'),header=$el('div',null,'row')
  const parent=page==='distribution'
  header.append($el('h2',parent?'Parent equipment':'Equipment schedules'))
- if(parent)header.append(btn('＋ Add parent',()=>editNode(null,[],true),'green'))
- if(!parent&&!p.nodes.length)header.append(btn('Create first equipment',()=>editNode()))
+ if(parent)header.append(btn('＋ Add upstream equipment',()=>editNode(null,[],true),'green'))
+ if(!parent&&!p.nodes.length){header.classList.add('scheduleBar');header.append(btn('＋ Add equipment',()=>editNode(),'connectLoad'))}
  box.replaceChildren(header)
  const open=p.loads.filter(x=>!x.bus).length
  if(parent){
@@ -150,7 +150,7 @@ function drawSingle(p){
  const box=$('single');box.replaceChildren()
  if(hasDraft()){box.append('Complete the highlighted load rows to refresh the drawing.');return}
  const bar=$el('div',null,'row'),title=$el('h2','Primary distribution'),panel=$el('div',null,'diagram')
- bar.append(title);if(!p.nodes.length)bar.append(btn('Create first equipment',()=>editNode()))
+ bar.append(title);if(!p.nodes.length)bar.append(btn('＋ Add equipment',()=>editNode()))
  box.append(bar,$el('p','Select a symbol to edit. Primary supplies only · design demand · conceptual, not for construction.'),panel)
  function draw(item,load=false){
   const branch=$el('div',null,'branch'),body=btn('',()=>load?edit('load',p.loads.indexOf(item)):editNode(item),'device')

@@ -34,23 +34,71 @@
 #network button.calculatedFactor:hover{text-decoration:underline}
 .factorReview{font-size:12px;color:#785113;margin:8px 0}
 .factorReview summary{cursor:pointer}
-#network button.factorChanged{color:#885000;border-bottom:1px dotted currentColor}</style><body>
-<aside><div class=brand><svg viewBox="0 0 36 36" width=36><rect width="36" height="36" rx="10" fill="#e82127"/><path d="M19 5L8 21h9l-1 10 12-17h-9z" fill="#ffffff"/></svg>Electrical<br>Workbench</div>
+#network button.factorChanged{color:#885000;border-bottom:1px dotted currentColor}dialog{box-shadow:0 16px 55px #12223a26}
+dialog :is(input:not([type=checkbox]),select,button),#network .row>button{font-size:13px;height:34px;padding:0 10px;border-radius:6px}
+dialog label,.typeField label{display:grid;gap:4px;color:#48586a;font-size:12px;font-weight:600}
+dialog label :is(input,select),#typeField{color:#1a293a;font-weight:400;width:100%}
+dialog :is(input,select,button):focus-visible{outline:2px solid #416e99;outline-offset:1px}
+dialog .green,.loadMenu button.connectLoad:not(.loadOption),#network .scheduleBar button.connectLoad{background:#263649;color:white;border-color:#263649}
+dialog h2{font-size:17px}
+#componentForm .row:last-child{justify-content:flex-end;gap:12px}
+#deleteNode{margin-right:auto}
+.typeField{position:relative;min-width:0}
+#component #typeField{padding-right:34px;margin-top:4px}
+#typeToggle{position:absolute;right:1px;bottom:1px;height:32px;border:0;background:white}
+#typeList{position:absolute;z-index:3;width:100%;top:calc(100% + 3px);background:white;border:1px solid #cad2dc;box-shadow:0 6px 18px #172e451a;border-radius:6px;padding:3px;max-height:194px;overflow:auto}
+#typeList div{padding:5px 8px;font-size:13px;cursor:pointer;overflow-wrap:anywhere;border-radius:4px}
+#typeList div:is(:hover,[aria-selected=true]){background:#edf3fa}
+.loadMenu.loadPicker{width:min(530px,95vw)}
+.loadMenu .loadOption{border:0;background:#f3f6f9;padding:9px 12px;font-size:13px;line-height:1.35;height:auto;gap:2px;overflow-wrap:anywhere}
+.loadMenu .loadOption span{font-size:12px}
+.creation{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;border-top:1px solid #e1e6eb}
+.pickerActions,.loadPicker label:has(input[type=checkbox]){display:flex;align-items:center;margin:0;gap:8px}
+.pickerActions{justify-content:space-between;margin:10px 0;font-size:12px;color:#526479}
+.loadPicker input[type=checkbox]{accent-color:#284568;margin:0;width:15px;height:15px;flex:none}
+.choices{border:1px solid #dce2e9;border-radius:6px;max-height:32vh;overflow:auto}
+.choices label{padding:8px 10px;cursor:pointer;border-bottom:1px solid #edf0f3}
+.choices label:last-child{border:0}
+.choices label:is(:hover,:has(:checked)){background:#eff5fc}
+.choices span{flex:1;overflow-wrap:anywhere;color:#253244;font-size:13px}
+.choices small{display:block;color:#596a7e;font-size:12px;font-weight:400;max-width:100%;overflow-wrap:anywhere}
+.choices p{margin:12px}
+#network .scheduleBar{padding-block:14px}
+#editor:has([name=sheetBasis]:disabled){width:min(440px,95vw)}
+#editor:has([name=sheetBasis]:disabled) #fields{grid-template-columns:1fr}
+@media(max-width:540px){.creation{grid-template-columns:1fr;gap:0}.loadMenu{padding:14px}.choices{max-height:28vh}}
+#home{max-width:880px}
+#home .row{margin-bottom:14px}
+#home a{display:grid;grid-template-columns:minmax(100px,24%) 1fr auto;align-items:center;gap:10px;padding:15px 8px;border-top:1px solid #e7ebef}
+#home a:hover{background:#f4f7fa}
+#home a span{font-size:13px;color:#536477}
+#home a span:last-child{font-size:18px}
+#home button{background:#263649;color:white;padding:6px 12px;font-size:13px}
+#component .pair label,.typeField label{margin-top:9px}
+#component .pair label{align-content:start}
+#componentForm .row:last-child{position:sticky;bottom:-21px;background:white;border-top:1px solid #e6e9ed;padding:10px 0;z-index:2}
+#component p{font-size:12px}
+.loadMenu:not(.loadPicker) .loadOption{padding:7px 10px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
+.loadMenu form{margin-top:6px}
+.loadMenu form label{margin-top:4px}
+.loadMenu form select{margin-top:0}
+</style><body>
+<aside><a class=brand href="#home"><svg viewBox="0 0 36 36" width=36><rect width="36" height="36" rx="10" fill="#e82127"/><path d="M19 5L8 21h9l-1 10 12-17h-9z" fill="#ffffff"/></svg>Electrical<br>Workbench</a>
 <label class=eyebrow for=projects>Project</label><select id=projects></select>
 <button class=green id=excelOpen style="margin-top:10px">Import Excel switchgear</button><input hidden type=file id=excelInput accept=".xlsx,.xlsm">
 
 <nav id=nav></nav>
-<div class=bottom><button id=criteria>⚙　Project settings</button><span>Local workspace　·　1.20</span></div>
+<div class=bottom><button id=criteria>⚙　Project settings</button><span>Local workspace · Beta 21</span></div>
 </aside><dialog id=excelPicker><h3>Import switchgear</h3><select id=excelSelect aria-label="Switchgear sheet"></select><p id=excelStatus role=status></p><form method=dialog><button>Cancel</button> <button type=button class=green id=excelRun disabled>Import loads</button></form></dialog><main>
 <header class=row><span id=crumb></span><div><span id=storage role=status></span> <button id=undo title="Undo last edit">↶ Undo</button></div></header>
 <div class="row intro"><div><h1 id=heading></h1><p id=byline></p></div><div id=actions><button id=importLoads>↓　Import</button> <button id=export>↑　Export</button> <button id=add class=green>＋ Add row</button></div></div>
 <div id=warning role=status hidden></div>
-<div id=summary></div>
+<section class=panel id=home hidden></section><div id=summary></div>
 <section id=loads>
 <div class=panel><div class="row tools"><input id=find type=search placeholder="Search loads…" aria-label="Search loads"><select id=busFilter aria-label="Filter by supply"></select><span id=count></span><div id=jump role=group aria-label="Jump to columns"><button data-at="0">Devices</button><button data-at="16">Connected</button><button data-at="21">Summer</button><button data-at="31">Winter</button></div></div>
 <div id=allocation hidden></div><div class=scroll id=sheet><table><thead id=titles></thead><tbody id=rows></tbody><tfoot id=loadTotals></tfoot></table></div>
 
-<details class=sheetHelp><summary>Calculation notes</summary><div class=help>Seasonal peaks use full duty for operating loads. Zero duty stays off. Amber inputs use default values. Select any result for its calculation.</div></details></div>
+<details class=sheetHelp><summary>Calculation notes</summary><div class=help>Seasonal peaks use full duty for operating loads. Zero duty stays off. Amber highlights default power factor or efficiency values. Verify them against the equipment data. Select any result for its calculation.</div></details></div>
 </section>
 <section id=single hidden></section><section id=overview hidden><div class=panel id=projectOverview></div><div class=panel id=balances></div></section>
 <section id=equipment hidden></section><section id=distribution hidden><div class=panel id=network></div></section>
@@ -64,25 +112,27 @@
 <script src=engine.js?v=26></script><script src=worksheet.js?v=41></script><dialog id=component><form id=componentForm>
 <div class=row><h2 id=nodeTitle></h2><button type=button id=closeNode>Close</button></div>
 <div class=pair><label>Equipment tag<input name=tag maxlength=80 required></label>
-<label>Equipment type<input name=kind list=kinds placeholder="Any type"></label>
+<div class=typeField><label for=typeField>Equipment type</label><input id=typeField role=combobox aria-controls=typeList aria-expanded=false aria-autocomplete=list autocomplete=off name=kind placeholder="Select or enter a type"><button type=button tabindex=-1 id=typeToggle aria-label="Show equipment types">▾</button><div id=typeList role=listbox hidden></div></div>
 <datalist id=kinds><option>MCC</option><option>PDP</option><option>Switchboard</option><option>Switchgear</option><option>Panelboard</option><option>Transformer</option><option>Utility</option><option>UPS</option><option>ATS</option></datalist>
 <label>Primary supply<select name=parent></select></label>
 <label>Area<input name=area placeholder="Room or building"></label>
 <label>Output voltage (V)<input type=number min=1 step=any name=volts></label>
 <label>Output phases<select name=phases><option>3</option><option>1</option></select></label>
 <label>Capacity (kVA)<input type=number min=0.001 step=any name=capacity></label>
-<label>Or trip / current limit (A)<input type=number min=0.001 step=any name=rating></label>
+<label>Trip / current limit (A)<input type=number min=0.001 step=any name=rating></label>
 <label>Current rating represents<select name=ratingRole><option value="limit">Equipment current limit</option><option value="trip">Main breaker trip</option></select></label>
 <label>Bus rating (A)<input type=number min=0.001 step=any name=busAmps></label>
 <label>Breaker frame (A)<input type=number min=0.001 step=any name=frame></label>
 <label>Input voltage (V)<input type=number min=1 step=any name=inlet></label>
-<label>Preferred service<select name=service><option value="">Any service</option><option>C</option><option>I</option><option>S</option><option>WR</option></select></label></div>
+<label>Frequency (Hz)<input type=number min=0.01 step=any name=frequency></label>
+<label>Short-circuit rating (kA SCCR)<input type=number min=0.001 step=any name=sccr></label>
+<label>Room number<input name=room></label></div>
 
-<p>Leave the supply blank at the design boundary. Use the applicable limiting rating. Current estimates assume balanced loading.</p>
+<p>You can assign a supply later. Leave unknown ratings blank. Current estimates assume balanced loading.</p>
 <label>Notes and constraints<input name=notes maxlength=500></label>
 <div class=row><button type=button id=deleteNode>Remove</button><button class=green>Save equipment</button></div></form></dialog>
 <datalist id=nodeTags></datalist>
-<script src=topology.js?v=22></script><script src=network.js?v=39></script><dialog id=historyBox>
+<script src=topology.js?v=44></script><script src=network.js?v=44></script><dialog id=historyBox>
 <div class=row><h2>Project revisions</h2><button id=historyClose>Close</button></div>
 <p id=historyTitle></p>
 <form id=revisionForm><input aria-label="Revision name" id=revisionLabel maxlength=70 required placeholder="Revision name, e.g. Received load list"><button class=green>Save revision</button></form>
@@ -107,7 +157,7 @@
 <div id=overlap hidden><label><input type=checkbox id=omit><span id=panelNames></span></label></div><div id=batchSummary role=status></div>
 <div class=scroll><table><thead><tr><th>Tag</th><th>Supply</th><th>Rating</th><th>V</th><th>Ph</th><th>Svc</th><th>Winter</th><th>Summer</th><th>Notes</th></tr></thead><tbody id=batchRows></tbody></table></div>
 <div class=row><span>Append to current project · Undo as one batch</span><button id=commitBatch class=green disabled>Add loads</button></div>
-</dialog><script src=nec.js?v=42></script><script src=register.js?v=42></script><script src=equipment.js?v=41></script><script src=feeders.js?v=22></script><script src=schedules.js?v=41></script><script src=mcc.js?v=41></script><script src=distribution.js?v=41></script><script src=gear.js?v=27></script><script src=workspace.js?v=42></script><script src=import.js?v=41></script><script src=records.js></script><script src=study.js?v=42></script></body></html>
+</dialog><script src=nec.js?v=42></script><script src=register.js?v=42></script><script src=equipment.js?v=44></script><script src=feeders.js?v=22></script><script src=schedules.js?v=44></script><script src=mcc.js?v=44></script><script src=distribution.js?v=44></script><script src=gear.js?v=27></script><script src=workspace.js?v=44></script><script src=import.js?v=41></script><script src=records.js></script><script src=study.js?v=42></script></body></html>
 
 
 

@@ -78,7 +78,7 @@ function schedulePanel(p,box){
  const workbookMcc=!distributionView&&(n.kind==='MCC'||n.kind==='Panelboard'||n.kind==='PDP'||a.match&&!n.buses)
  const val=(x,d=2)=>x==null?"—":x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d})
  if(!workbookMcc){
- const meta=[n.kind,n.area,n.parent?'From '+n.parent:'',n.volts?n.volts+' V':'',(n.phases||3)+'φ',n.buses?n.buses.length+' bus sections':n.busAmps?'Bus '+n.busAmps+' A':'',n.frame?'Frame '+n.frame+' A':'',n.rating?(a.trip?'Main trip ':'Limit ')+n.rating+' A':n.capacity?n.capacity+' kVA':'Unrated']
+ const meta=[n.kind,n.area,n.frequency?n.frequency+' Hz':'',n.sccr?n.sccr+' kA SCCR':'',n.parent?'From '+n.parent:'',n.volts?n.volts+' V':'',(n.phases||3)+'φ',n.buses?n.buses.length+' bus sections':n.busAmps?'Bus '+n.busAmps+' A':'',n.frame?'Frame '+n.frame+' A':'',n.rating?(a.trip?'Main trip ':'Limit ')+n.rating+' A':n.capacity?n.capacity+' kVA':'Unrated']
  box.append($el('h2',n.tag+' · '+(distributionView?p.nodes.filter(c=>c.parent===n.tag).length+' child equipment':a.rows.length+' direct loads')),$el('p',meta.filter(Boolean).join('  ·  ')))
  if(n.notes)box.append($el('p',n.notes))
 
@@ -190,8 +190,8 @@ function supplyMenu(p,n,old){
  top.append($el('h2','Upstream supply'),close)
  dlg.append(top,$el('p','Feeds '+n.tag))
  const create=btn('',()=>{dlg.close();editNode(null,[],true,null,null,n)},'loadOption')
- create.append($el('strong','Create upstream equipment'),$el('span',old?'Insert equipment between '+old.tag+' and '+n.tag+'.':'Connect a new switchboard, transformer, utility or other source.'))
- dlg.append(create)
+ create.append($el('strong','Create upstream equipment'),$el('span',old?'Between '+old.tag+' and '+n.tag:'New source for '+n.tag))
+
  const candidates=p.nodes.filter(x=>!ancestors(p.nodes,x.tag).includes(n.tag))
  if(candidates.length){
   const form=$el('form'),label=$el('label','Existing supply'),pick=$el('select'),bus=$el('select'),section=$el('label','Bus section'),msg=$el('small',null,'bad')
@@ -221,6 +221,7 @@ function supplyMenu(p,n,old){
   }
   dlg.append(form)
  }
+ dlg.append(create)
  dlg.onclose=()=>dlg.remove()
  document.body.append(dlg);dlg.showModal()
 }
@@ -240,19 +241,47 @@ function loadMenu(p,n){
   window.addEventListener('hashchange',()=>{if(page==='loads')newLoadRow(n)},{once:true})
   location.hash='loads'
  })
- const form=$el('form'),label=$el('label','Existing load'),input=$el('input'),list=$el('datalist'),error=$el('small',null,'bad')
- list.id='loadOptions';input.setAttribute('list',list.id);input.placeholder='Search by load tag';input.required=true
- for(const x of p.loads)if(x.bus!==n.tag)list.append(new Option([x.description,x.bus||'Unassigned'].filter(Boolean).join(' · '),x.tag))
- label.append(input)
- form.append(label,list,$el('button','Connect'),error)
- form.onsubmit=e=>{
-  e.preventDefault()
-  const x=p.loads.find(l=>l.tag.toLowerCase()===input.value.trim().toLowerCase())
-  if(!x||x.bus===n.tag){error.textContent=x?'Already assigned here.':'Select a tag from the Load List.';return}
-  if(x.bus&&!confirm('Move '+x.tag+' from '+x.bus+' to '+n.tag+'?'))return
-  dlg.close();change(()=>{x.bus=n.tag})
+ dlg.classList.add('loadPicker')
+ const available=p.loads.filter(x=>x.bus!==n.tag).sort((a,b)=>Number(!!a.bus)-Number(!!b.bus))
+ const chosen=new Set(),search=$el('input'),all=$el('input'),label=$el('label','Existing loads'),group=$el('div',null,'choices')
+ const actions=$el('div',null,'pickerActions'),counter=$el('span'),bulk=$el('label'),connect=btn('Connect',commit,'connectLoad')
+ search.type='search';search.placeholder='Search by tag, description or supply';label.append(search)
+ all.type='checkbox';bulk.append(all,'Select all shown')
+ const checks=$el('div',null,'pickerActions');checks.append(bulk,counter)
+ let shown=[]
+ function update(){
+  const count=shown.filter(x=>chosen.has(x)).length
+  all.disabled=!shown.length;all.checked=!!count&&count===shown.length;all.indeterminate=count>0&&!all.checked
+  counter.textContent=chosen.size+' selected'
+  connect.disabled=!chosen.size;connect.textContent=chosen.size?'Connect ('+chosen.size+')':'Connect'
  }
- dlg.append(form,btn('Open master Load List ↗',()=>{dlg.close();$('find').value=$('busFilter').value='';location.hash='loads'},'textBtn'))
+ function draw(){
+  const q=search.value.trim().toLowerCase(),scroll=group.scrollTop
+  shown=available.filter(x=>[x.tag,x.description,x.bus||'Unassigned'].join(' ').toLowerCase().includes(q))
+  group.replaceChildren()
+  if(!shown.length)group.append($el('p',available.length?'No matching loads.':'No other loads available.'))
+  for(const x of shown){
+   const row=$el('label'),check=$el('input'),info=$el('span')
+   check.type='checkbox';check.checked=chosen.has(x)
+   check.onchange=()=>{if(check.checked)chosen.add(x);else chosen.delete(x);update()}
+   info.append($el('strong',x.tag))
+   if(x.description&&x.description!==x.tag)info.append($el('small',x.description))
+   row.append(check,info,$el('small',x.bus||'Unassigned'));group.append(row)
+  }
+  group.scrollTop=scroll;update()
+ }
+ function commit(){
+  const moved=[...chosen].filter(x=>x.bus)
+  if(!chosen.size||moved.length&&!confirm('Move '+moved.length+' already assigned load(s) to '+n.tag+'?\n'+moved.slice(0,8).map(x=>x.tag+' from '+x.bus).join('\n')+(moved.length>8?'\n…':'')))return
+  dlg.close();change(()=>{for(const x of chosen)x.bus=n.tag})
+ }
+ all.onchange=()=>{for(const x of shown)if(all.checked)chosen.add(x);else chosen.delete(x);draw()}
+ search.oninput=()=>{group.scrollTop=0;draw()}
+ actions.append(btn('Open Load List ↗',()=>{dlg.close();$('find').value=$('busFilter').value='';location.hash='loads'},'textBtn'),connect)
+ const options=$el('div',null,'creation')
+ options.append(...dlg.querySelectorAll('.loadOption'))
+ dlg.append(label,checks,group,actions,options)
+ draw()
  dlg.onclose=()=>dlg.remove()
  document.body.append(dlg);dlg.showModal()
 }
