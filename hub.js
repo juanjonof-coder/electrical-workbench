@@ -58,7 +58,7 @@ function loadStore(){
  if(!Array.isArray(db.items)||db.items.some(p=>!p?.name||!p.id||!Array.isArray(p.loads)))throw Error('format')
  return db
 }
-const openURL=p=>'app.html?v=34&project='+encodeURIComponent(p.id)+'#home'
+const openURL=p=>'app.html?v=35&project='+encodeURIComponent(p.id)+'#home'
 const storageError='Project storage could not be read. Check browser storage before opening or creating projects.'
 function projects(){
  const box=$('projectRows')

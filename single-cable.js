@@ -43,10 +43,10 @@ const SingleCable=(()=>{
   const heading=group('sectionTitle',$el('h1','Cable sizing'),link('#worksheet','Worksheet ↗','more'))
   const example=btn('Use example',()=>{apply({...base,load:'100',distance:'200',multiplier:'1.25'});announce.textContent='Example loaded. Change any value to recalculate.'},'text')
   const clear=btn('Reset',()=>{apply(base);controls.load.focus();announce.textContent='Reset to starting assumptions.'},'text')
-  const controlsBar=group('controlsBar',$el('span','3-phase AC  ·  60 Hz  ·  ≤ 600 V'),example,clear)
+  const controlsBar=group('controlsBar',$el('span','3-phase · 60 Hz · ≤600 V'),example,clear)
   const main=group('runFields'),advanced=$el('details',null,'advanced')
   const summary=$el('summary'),summaryLine=$el('small')
-  summary.append($el('span','Installation & limits'),summaryLine);advanced.append(summary)
+  summary.append($el('span','Settings & limits'),summaryLine);advanced.append(summary)
   function options(c,list){
    c.replaceChildren()
    for(const v of list)c.add(Array.isArray(v)?new Option(v[1],v[0]):new Option(v,v))

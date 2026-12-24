@@ -245,3 +245,29 @@ details p{max-width:80ch;margin:0 0 10px}
  .mathHead output.error{font-size:12px}
 }
 
+.controlsBar .text{white-space:nowrap}
+.advanced summary small{text-wrap:balance}
+@media(max-width:365px){
+ .controlsBar{gap:7px;letter-spacing:-.01em}
+ .controlsBar .text{font-size:12px}
+ .controlsBar span{text-wrap:balance}
+ .controlsBar span,.advanced summary small{white-space:normal}
+ .param .choice select{letter-spacing:-.02em}
+ .param .quantity .choice select{padding-right:20px}
+ .param .quantity .choice:after{right:6px}
+}
+@media(max-width:760px){
+ #worksheet .intro{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:0}
+ #worksheet .intro>div{display:contents}
+ #worksheet .intro h1{grid-area:1/1;align-self:center}
+ #worksheet .intro p{grid-column:1/-1}
+ #undoCable{grid-area:1/2;min-height:44px;padding:0 10px}
+ #cables .scheduleBar{flex-wrap:wrap;gap:6px}
+}
+@media(max-width:760px){
+ #cables .scheduleBar .scheduleActions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:5px}
+ #cables .scheduleBar .scheduleActions button{min-width:0;height:auto;min-height:44px;font-size:13px;padding:4px 1px;line-height:1.2;white-space:normal}
+}
+@media(max-width:400px){
+ #cables .scheduleBar .scheduleActions{grid-template-columns:1fr 1fr}
+}
