@@ -93,7 +93,7 @@ function init(sections){
 }
 function screen(key,p,title){
  hideMenu()
- document.title=title+' · '+p.name+' | Electrical Workbench'
+ document.title=title+' · '+p.name+' | Bifilar'
  $('crumb').textContent=title
  $('projects').title=p.name
  $('dashboardActions').hidden=key!=='home'
@@ -309,6 +309,28 @@ function dashboard(p){
 function mount(){
  sections.home='Dashboard'
  init(sections)
+ const landing=$('welcome')
+ for(const b of landing.querySelectorAll('[data-jump]')){
+  b.onclick=()=>{
+   const target=$(b.dataset.jump)
+   target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+   if(target!==landing)target.focus({preventScroll:true})
+  }
+ }
+ for(const a of landing.querySelectorAll('[data-symbol]'))a.prepend(icon(a.dataset.symbol))
+ $('bf-new').onclick=()=>edit('new')
+ if(typeof firstRoute!=='undefined'&&(!firstRoute||firstRoute==='#welcome'))history.replaceState(null,'',location.pathname+location.search+firstRoute)
+ function entrance(){
+  const start=!location.hash||location.hash==='#welcome'
+  document.body.classList.toggle('atStart',start)
+  landing.hidden=!start
+  if(start){
+   hideMenu()
+   document.title='Bifilar · Electrical design'
+   if(!$('winding').src)$('winding').src='winding.webp'
+  }
+  return start
+ }
  const renderProject=render
  function refresh(){
   const p=project()
@@ -317,8 +339,8 @@ function mount(){
   if(page==='home')dashboard(p)
   if(readFailed)$('storage').className='bad'
  }
- render=function renderWorkbench(){renderProject();refresh()}
- refresh()
+ render=function renderWorkbench(){if(!entrance()){renderProject();refresh()}}
+ if(!entrance())refresh()
 }
 return {mount}
 })()

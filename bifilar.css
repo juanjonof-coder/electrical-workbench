@@ -1,0 +1,222 @@
+/* Bifilar | entrance */
+#welcome{--aqua:#61edd2;--night:#07151c;background:#f6f8f8;color:#112a34;font-family:InterWB,Inter,"Segoe UI",sans-serif}
+#welcome button{border:0;background:none;color:inherit;font-size:14px;font-weight:500;margin:0;padding:0;min-height:44px}
+#welcome :where(a,button):focus-visible{outline:3px solid #27bdaa;outline-offset:5px}
+.bf-wrap{width:min(86%,1440px);margin:auto}
+.bf-night{background:radial-gradient(ellipse at 78% 44%,#13333b 0%,transparent 48%),linear-gradient(114deg,#07141b 15%,#091c24 94%);color:white;overflow:hidden;isolation:isolate}
+.bf-nav,.bf-logo,.bf-links,.bf-start,.bf-cta,.bf-start button,.bf-foot{display:flex;align-items:center}
+.bf-nav{position:relative;height:clamp(76px,6.4vw,100px);gap:44px;border-bottom:1px solid #b3d6dc26;z-index:2}
+.bf-logo{font-size:28px;font-weight:700;letter-spacing:-1.3px;gap:8px;margin-right:auto;color:white}
+.bf-logo img{margin-left:-5px}
+.bf-links{gap:34px;color:#d2e0e4}
+#welcome #bf-new{border:1px solid #a7c4cf63;padding:0 18px;display:flex;align-items:center;gap:8px;font-weight:600;border-radius:9px}
+#bf-new span{font-size:20px;font-weight:400}
+#welcome #bf-new:hover{border-color:var(--aqua);background:#17343c}
+#welcome .bf-night button:hover{color:var(--aqua)}
+.bf-hero{position:relative;display:flex;align-items:center;min-height:clamp(530px,44.8vw,735px);padding:62px 0 72px}
+.bf-copy{position:relative;z-index:1;width:57%}
+.bf-eyebrow,.bf-kicker,.bf-label,.bf-steps small{font:600 11px/1.4 ui-monospace,"SFMono-Regular",Consolas,monospace;letter-spacing:1.7px;text-transform:uppercase}
+.bf-eyebrow,.bf-kicker{display:flex;align-items:center;gap:13px}
+.bf-eyebrow{color:var(--aqua)}
+.bf-eyebrow:before,.bf-kicker:before{content:'';width:30px;height:2px;background:currentColor}
+.bf-copy h1{font-size:clamp(50px,5.45vw,90px);letter-spacing:-.064em;line-height:1.065;color:#fafdfd;margin:25px 0 20px}
+.bf-copy h1 em{color:var(--aqua);font-style:normal}
+.bf-copy p{font-size:clamp(16px,1.28vw,21px);color:#b0c4cd;line-height:1.64;letter-spacing:-.18px;max-width:28em}
+.bf-start{gap:30px;margin-top:34px}
+.bf-cta,.bf-start button{gap:10px;justify-content:center}
+.bf-cta{gap:20px;background:var(--aqua);color:#082927;font-weight:700;font-size:15px;min-height:52px;padding:0 23px;letter-spacing:-.28px;border-radius:9px;transition:background .18s,transform .18s}
+.bf-cta:hover{background:#8bf9e4;transform:translateY(-2px)}
+.bf-start svg{width:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bf-start button svg{color:#aac8ce;width:16px}
+.bf-art{position:absolute;width:52%;aspect-ratio:1640/1480;right:-5.4%;top:50%;transform:translateY(-50%);pointer-events:none}
+.bf-grid{position:absolute;inset:-18%;background-image:linear-gradient(#85c6cf14 1px,transparent 1px),linear-gradient(90deg,#85c6cf14 1px,transparent 1px);background-size:42px 42px;mask-image:radial-gradient(ellipse,#000 33%,transparent 74%)}
+.bf-art img{position:relative;display:block;width:100%;height:auto;mask-image:linear-gradient(90deg,#000 88%,transparent 100%);filter:drop-shadow(-5px 22px 20px #01060a66)}
+.bf-label{position:absolute;right:12%;bottom:10%;display:flex;align-items:center;gap:12px;color:#b6d3d7;font-size:10px;letter-spacing:1.15px;font-weight:400}
+.bf-label span{color:#66e5ce}
+.bf-label:before{content:'';position:absolute;left:0;bottom:calc(100% + 10px);width:100%;height:20px;border-left:1px solid #65cab5aa;border-bottom:1px solid #65cab5aa;transform:skewX(35deg);transform-origin:left bottom}
+.bf-label:after{content:'';width:5px;height:5px;background:#7ef4de;position:absolute;bottom:calc(100% + 28px);left:-17px;border-radius:50%;box-shadow:0 0 0 5px #5ce8bc25}
+.bf-section{padding-block:clamp(36px,3.6vw,66px);outline:0}
+.bf-kicker,.bf-steps small{color:#08776d}
+.bf-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:26px}
+.bf-list a,.bf-steps a{position:relative;display:flex;flex-direction:column;gap:7px;padding-inline:clamp(20px,2.4vw,46px);border-left:1px solid #d4e0e3;line-height:1.55;font-size:14px;color:#556c77}
+.bf-list a:first-child{padding-left:0;border:0}
+.bf-list a:last-child{padding-right:0}
+.bf-list .glyph{height:27px;width:27px;margin-bottom:6px;color:#087e73}
+.bf-list strong,.bf-steps strong{font-size:19px;letter-spacing:-.6px;color:#112a34}
+.bf-list a:after,.bf-steps a:after{position:absolute;content:'↗';right:12%;top:0;color:#57747c;font-size:18px}
+.bf-list a:last-child:after,.bf-steps a:after{right:0}
+.bf-list a:hover strong,.bf-steps a:hover strong,.bf-list a:hover:after,.bf-steps a:hover:after{color:#07816f}
+#bf-flow{display:grid;grid-template-columns:2fr 3fr;border-top:1px solid #d4e0e3;gap:24px}
+#bf-flow h2{font-size:clamp(32px,3.8vw,63px);color:#102830;letter-spacing:-.06em;line-height:1.1;margin-top:24px}
+.bf-steps a{flex-direction:row;padding:20px 30px 20px 0;gap:22px;border:0;border-top:1px solid #d4e0e3}
+.bf-steps a:first-child{border:0;padding-top:0}
+.bf-steps strong{display:block;margin-bottom:4px}
+.bf-steps small{margin-top:7px}
+.bf-steps a:after{top:auto}
+.bf-foot{border-top:1px solid #d4e0e3;gap:20px;padding-block:22px;font-size:13px;color:#536870}
+.bf-foot b{font-size:20px;color:#102830;letter-spacing:-.8px}
+#welcome .bf-foot button{margin-left:auto;font-weight:600;color:#08776d}
+#rail .brand{letter-spacing:-1px;font-size:24px;gap:8px}
+@media(max-width:1050px){
+ .bf-wrap{width:90%}.bf-copy p{width:87%}
+ .bf-label{bottom:3%;font-size:9px}.bf-art{right:-6%}
+ .bf-list a{padding-inline:17px;font-size:13px}
+}
+@media(max-width:900px){
+ .bf-copy h1{font-size:5.55vw}.bf-hero{min-height:450px;padding:50px 0}
+ .bf-copy p{font-size:15px}.bf-start{gap:19px;margin-top:24px}
+ .bf-cta{gap:12px;padding:0 16px;font-size:14px;min-height:48px}
+ .bf-list{grid-template-columns:1fr 1fr;row-gap:26px}
+ .bf-list a:nth-child(odd){border:0;padding-left:0}
+ .bf-list a:nth-child(even){padding-right:0}
+ .bf-list a:nth-child(even):after{right:0}
+}
+@media(max-width:740px){
+ .bf-nav{height:70px}.bf-links{display:none}.bf-logo{font-size:24px;gap:6px}.bf-logo img{width:35px}
+ #welcome #bf-new{font-size:13px;padding-inline:13px;min-height:40px}
+ .bf-hero{display:block;padding:clamp(32px,9vw,56px) 0 0}
+ .bf-copy{width:100%;max-width:510px;margin:auto}
+ .bf-eyebrow,.bf-kicker{font-size:10px;letter-spacing:1.35px;gap:10px}
+ .bf-copy h1{font-size:min(10.15vw,58px);margin:18px 0 16px;line-height:1.08}
+ .bf-copy p{width:100%;font-size:clamp(14px,3.9vw,17px);line-height:1.55}
+ .bf-start{gap:6vw}
+ .bf-cta{font-size:clamp(13px,3.5vw,15px)}
+ #welcome .bf-start button{font-size:13px;gap:5px}
+ .bf-art{position:relative;top:auto;right:auto;transform:none;width:min(106%,460px);left:50%;translate:-50% 0;margin:0 0 20px}
+ .bf-label{bottom:2.5%;right:8%;font-size:8px}
+ .bf-list strong,.bf-steps strong{font-size:16px}
+ .bf-list a{font-size:13px}.bf-list .glyph{width:24px;height:24px}
+ .bf-list a:after{font-size:16px}
+ #bf-flow{grid-template-columns:1fr}
+ #bf-flow h2{margin-top:16px}#bf-flow br{display:none}
+ #bf-flow h2 br+*{margin-left:.2em}
+ .bf-steps a{gap:12px}.bf-foot{display:grid;grid-template-columns:auto auto;gap:4px}
+ .bf-foot span{grid-column:1/-1;grid-row:2}
+}
+@media(max-width:360px){
+ .bf-start{gap:12px}.bf-cta{padding-inline:12px;gap:8px}
+ .bf-nav{gap:12px}.bf-list a{padding-inline:10px}
+ .bf-list strong{font-size:15px}.bf-list a{font-size:12px}
+}
+
+.atStart :is(#workspace,#rail,#shade,#skip){display:none!important}
+.atStart{background:#07151c}
+#rail{position:fixed}
+@media screen and (max-width:860px){
+ #rail{height:100vh;height:100dvh;z-index:101;max-width:90vw;padding-bottom:env(safe-area-inset-bottom)}
+ #shade{z-index:100}
+ #rail .brand{font-size:23px}
+ #rail #nav a,#rail #criteria,#rail #dismiss{min-height:43px}
+ #workspace{margin:0;width:100%;padding-bottom:max(22px,env(safe-area-inset-bottom))}
+ #workspace>section,#workspace .intro>div,.edFields label,.edFields>*,.row>*{min-width:0}
+ #workspace #topbar{position:sticky;top:0;z-index:9;flex-wrap:nowrap}
+ #workspace #topbar :is(#navToggle,#undo,#excelOpen),#dashboardActions #newProject{min-width:42px;min-height:42px}
+ #workspace #topbar #projectPicker{min-width:0;flex:1}
+ #workspace #topbar #projects{min-height:44px;min-width:0;max-width:100%}
+ #workspace .scheduleActions,#workspace .supplyLine{flex-wrap:wrap}
+ #workspace :is(.scroll,.cablePane,.edScroll,.gearScroll,.edDrawing){overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;max-width:100%}
+ #workspace :is(section,div,button,p,label,summary):not(table *){overflow-wrap:anywhere}
+ #workspace .ed .edFields :is(input,select),#workspace .ed .edBar :is(input,select,button),#workspace .scheduleActions button,#workspace .scheduleBar select,#workspace .edTable :is(input,select){min-height:40px}
+ #workspace .ed .edFields label{min-width:0}
+ body dialog{max-width:calc(100% - 24px);max-height:90dvh;overscroll-behavior:contain;padding:16px}
+ body dialog :is(input,select,button,textarea){min-height:42px;max-width:100%}
+ body dialog :is(input,select,textarea),#workspace :is(input:not([type=checkbox]),textarea,select):focus{font-size:16px!important}
+ body dialog label{min-width:0}
+ #workspace .gearBook table .tagCell{max-width:140px;white-space:normal;overflow-wrap:anywhere}
+ #workspace .gearBook table .tagCell button{max-width:135px;white-space:normal}
+ #workspace .sheetTabs{max-width:100%;overflow-x:auto}
+ #workspace .gearBook .gearScroll{scroll-padding-left:130px}
+ #workspace .edScroll{scroll-padding-left:116px}
+ #workspace #cables .cablePane{scroll-padding-left:118px}
+ #workspace .ed .edDrawing{max-width:100%;overflow:auto}
+ #home,.charts{grid-template-columns:minmax(0,1fr)}
+ .assetPanel .widgetTitle{gap:12px}
+ #workspace .pageArrow{height:40px;width:40px}
+ #workspace .assetTools :is(input,select),#workspace .dimension{min-height:38px}
+}
+@media screen and (max-width:680px){
+ #workspace #topbar{gap:6px;min-height:58px}
+ #workspace #topbar .topActions{gap:3px}
+ #workspace #topbar #folderIcon{display:none}
+ #workspace #topbar #projectPicker{max-width:none}
+ #workspace #topbar #projects{font-size:13px}
+ #workspace #topbar #storage{margin-right:4px}
+ #workspace .intro{margin:17px 0 14px}
+ #workspace .intro h1{font-size:22px}
+ #workspace #actions{width:100%;gap:6px}
+ #workspace #actions button{min-height:41px;gap:4px;padding:5px 6px;flex:1}
+ #workspace #actions button .glyph{width:14px}
+ #workspace #home .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #home .statValue{white-space:normal;line-height:1.25}
+ #home .statHead .glyph{flex-shrink:0}
+ #home .stat{min-width:0}
+ #home .assetTable{min-width:0;white-space:normal}
+ #home .assetTable :is(tbody,thead){display:block;position:static}
+ #home .assetTable,.assetTable tr{display:block}
+ #home .assetTable thead tr{display:flex;background:#f2f6f8;justify-content:space-between;padding:0 13px}
+ #home .assetTable th{display:none}
+ #home .assetTable th:is(:first-child,:nth-child(7)){display:block;max-width:none;position:static;box-shadow:none;padding:4px 0;background:none;border:none}
+ #home .assetTable th button{min-height:34px}
+ #home .assetTable tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px 10px;align-items:center;border-top:1px solid #e1e9ed;padding:11px 14px;grid-template-areas:'tag tag use' 'type volts count' 'power power limit'}
+ #home .assetTable td{min-width:0;position:static;background:transparent;box-shadow:none;padding:0;max-width:none;border:none;font-size:12px;overflow-wrap:anywhere;color:#526778;text-align:left}
+ #home .assetTable td:first-child{grid-area:tag}
+ #home .assetTable td.noMatch{grid-column:1/-1}
+ #home .assetTable td:nth-child(2){grid-area:type}
+ #home .assetTable td:nth-child(3){grid-area:volts}
+ #home .assetTable td:nth-child(4){grid-area:count;text-align:right}
+ #home .assetTable td:nth-child(4):after{content:' loads'}
+ #home .assetTable td:nth-child(5){grid-area:power}
+ #home .assetTable td:nth-child(5):before{content:'Design '}
+ #home .assetTable td:nth-child(6){grid-area:limit;text-align:right}
+ #home .assetTable td:nth-child(6):before{content:'Limit '}
+ #home .assetTable td:is(:nth-child(5),:nth-child(6)):after{content:' kVA'}
+ #home .assetTable td:nth-child(7){grid-area:use;text-align:right}
+ #home .assetTable td:nth-child(8){display:none}
+ #home .assetTable button.assetLink{font-size:13px;min-width:0;max-width:100%;gap:6px;min-height:32px}
+ #home .assetTable .util{flex-direction:column-reverse;gap:3px;align-items:flex-end}
+ #home .assetPanel .assetTools{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,40%)}
+ #home .assetTools select{max-width:100%}
+ #home .assetPanel .assetFoot{gap:8px}
+ #home .assetPanel .pages{justify-content:space-between;width:100%}
+ #home .pages>span{margin-right:auto}
+ #home .axisLabel{font-size:10px;overflow-wrap:normal}
+ #home .pairBars:first-child .axisLabel{left:-12px;width:62px}
+ #home .plot{margin-bottom:37px}
+ #home .keys button{min-height:35px}
+ #workspace #loads .tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:10px;gap:8px}
+ #workspace #loads :is(#find,#busFilter){width:100%;max-width:100%;min-height:42px;padding-inline:8px}
+ #workspace #loads :is(#count,#jump){grid-column:1/-1;margin-left:0}
+ #workspace #jump button{flex:1;min-height:37px;padding-inline:3px}
+ #sheet #rows>tr>td>:is(input,button,select){min-height:40px}
+ #workspace #sheet{max-height:65dvh;margin-top:0;scroll-padding-left:114px}
+ #workspace #sheet :is(.pick,th:first-child){position:static}
+ #workspace #sheet :is(.tag,thead#titles th:nth-child(2)){left:0;min-width:109px;width:109px;max-width:109px}
+ #workspace #sheet .description{min-width:186px}
+ #workspace #sheet #loadTotals td:first-child{position:static}
+ #workspace #network .scheduleBar label{flex-wrap:wrap;gap:5px;width:100%}
+ #workspace #network .scheduleBar select{width:100%;flex:1 1 145px}
+ #workspace #network .scheduleActions{gap:6px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #workspace #network .scheduleActions button{width:100%;white-space:normal;line-height:1.25}
+ #workspace .ed .edTable tr :is(td,th):first-child{max-width:105px}
+ #workspace #network>.ed{padding:10px}
+ #workspace #cables .scheduleActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%}
+ #workspace #cables .scheduleBar>span{white-space:normal}
+ #workspace #cables .scheduleActions button{width:100%;white-space:normal}
+ #workspace #cables td :is(input,select){height:42px}
+ #workspace #cables .cablePane{max-height:50dvh}
+ #workspace #deliverables .panel button,#workspace #calculations .link{margin-top:8px;white-space:normal}
+ #workspace #calculations .panel,#workspace #network,#workspace #overview .panel{padding-inline:12px}
+ body dialog :is(.pair,#fields){grid-template-columns:minmax(0,1fr)}
+}
+@media screen and (max-width:380px){
+ :root{--pad:10px}
+ #home .assetTable td{font-size:11px}
+ #home .assetTable .assetLink .glyph{display:none}
+ #home .axisLabel{font-size:9px}
+ #home .statValue{font-size:18px}
+ #home .statValue small{font-size:10px;margin-left:2px}
+ #workspace #topbar #storage:not(.bad){display:none}
+ #workspace #actions button .glyph{display:none}
+}
+@media(prefers-reduced-motion:reduce){.bf-cta:hover{transform:none}}
+
