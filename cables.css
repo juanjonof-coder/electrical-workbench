@@ -1,0 +1,45 @@
+#cables{min-width:0;max-width:100%;font-variant-numeric:tabular-nums}
+#cables .scheduleBar{padding:0 0 10px;font-size:12px;color:#4b5c70;white-space:pre-wrap}
+#cables .cableInfo{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;padding-top:12px;font-size:13px}
+#cables .cableInfo b{color:#15634c}
+#cables .cableHint,#cables .cableInfo span{color:#53667a;font-size:12px;overflow-wrap:anywhere}
+#cables .cableHint{padding:4px 0 12px;min-height:34px;white-space:pre-wrap}
+#cables .cablePane{max-width:100%;overflow:auto;background:white;border:1px solid #cbd5df;margin:0 0 13px;max-height:max(175px,27vh);isolation:isolate;scroll-padding:61px 0 0 116px}
+#cables table{table-layout:fixed;text-align:center;border-spacing:0;white-space:nowrap;font-size:12.5px;width:100%}
+#cables th,#cables td{padding:0;border:0;border-right:1px solid #dce3eb;border-bottom:1px solid #dce3eb;height:33px;text-align:center}
+#cables thead{background:white;position:sticky;top:0;z-index:4}
+#cables th{background:#283540;color:white;height:28px;border-color:#455663;font-size:12px}
+#cables thead tr:first-child th{background:#394859;text-align:left;padding-left:9px;font-size:12.5px;border-color:#becbd6}
+#cables thead tr:first-child th.power{background:#d3e6f6;color:#1a405d}
+#cables thead tr:first-child th.route{background:#f4dfca;color:#68421b}
+#cables thead tr:first-child th.out{background:#cee6db;color:#17513e}
+#cables td{position:relative;background:white}
+#cables tbody tr:nth-child(even) td{background:#f8fafc}
+#cables td:first-child,#cables thead tr:last-child th:first-child{position:sticky;left:0;z-index:2;box-shadow:1px 0 #afc0d0}
+#cables td input,#cables td select{display:block;width:100%;height:32px;padding:0 5px;font:inherit;color:#175b91;background:transparent;border:0;border-radius:0;text-align:center;outline:0;text-overflow:ellipsis}
+#cables td select{text-align:left;appearance:none;padding-right:16px}
+#cables td.choice:after{content:'';position:absolute;pointer-events:none;border:4px solid transparent;border-top-color:#607990;top:45%;right:4px}
+#cables td:first-child input{color:#182d40;font-weight:650}
+#cables .cablePane td.output{background:#eff8f3;color:#126046;font-weight:600}
+#cables .cablePane td.projectValue{background:#eaf3fa}
+#cables .cablePane td.unused{background:#f1f3f5}
+#cables td.unused>*{visibility:hidden}
+#cables td.unused:after{display:none}
+#cables td :disabled{opacity:1;color:#486078;cursor:default}
+#cables .cablePane td.review,#cables .cableInfo b.review{background:#fff2db;color:#85500e}
+#cables .cablePane td.failed,#cables .cableInfo b.failed{color:#9d2332;background:#fff1f1}
+#cables tr.isActive td{box-shadow:inset 0 1px #8baed2,inset 0 -1px #8baed2}
+#cables tr.isActive td:first-child{background:#ddecfb}
+#cables .cablePane td:focus-within{outline:2px solid #166fa8;outline-offset:-2px;background:#f4faff}
+#cables details{font-size:13px;max-width:910px;padding:4px 0 12px}
+#cables details p{margin-top:10px;color:#455367}
+#cables summary{font-weight:600}
+@media(max-width:760px){
+ #cables .cablePane{max-height:39vh;scroll-padding-left:94px}
+ #cables td input:focus{font-size:16px}
+ #cables .scheduleActions{gap:5px}
+ #cables .scheduleBar button{font-size:12px;padding:0 8px}
+ #cables .cableInfo{gap:4px 8px}
+ #cables .cableHint{white-space:normal}
+ #cables th{font-size:11.5px}
+}

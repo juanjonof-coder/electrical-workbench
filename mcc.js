@@ -76,7 +76,7 @@ function mccSheet(p,n,a,box){
    td.textContent=v==null?'':j===9?percent(v):typeof v==='number'&&j>=8?num(v):v
    if(![ 'HP','kW','kVA' ].includes(x.unit)&&j===5)td.textContent=x.kw+' '+x.unit
   })
-  tr.insertCell().append(btn('Unassign',()=>change(()=>{p.loads.find(y=>y.id===x.id).bus=''}),'textBtn'))
+  tr.insertCell().append(btn('Cable',()=>CableSheet.open(n,x),'textBtn'),' · ',btn('Unassign',()=>change(()=>{p.loads.find(y=>y.id===x.id).bus=''}),'textBtn'))
  })
  const totals=body.insertRow();totals.className='subTotal'
  const cell=(tr,value,span=1)=>{const td=tr.insertCell();td.textContent=value;td.colSpan=span;return td}

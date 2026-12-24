@@ -18,9 +18,10 @@ if(typeof publishedGear!=='undefined'){
   if(!location.hash)history.replaceState(null,'','#home')
  }else if(data.idx===existing&&location.hash==='#distribution')activeParent=project().nodes.find(n=>n.buses&&!n.parent)?.id||''
 }
-const sections={overview:'Overview',loads:'Load list',equipment:'Equipment',distribution:'Distribution',single:'Single line',calculations:'Calculations',deliverables:'Deliverables'}
+const sections={overview:'Overview',loads:'Load list',equipment:'Equipment',distribution:'Distribution',cables:'Cable sizing',single:'Single line',calculations:'Calculations',deliverables:'Deliverables'}
 const icons=['M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','M3 4h18v16H3z M3 9h18 M3 14h18 M9 4v16','M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4 M6 16v-4h12v4','M12 2v6M3 8h18M6 8v7m12-7v7M3 15h6v6H3zM15 15h6v6h-6z','M5 2h14v20H5z M8 6h8v3H8z M9 13h1 M14 13h1 M9 17h1 M14 17h1','M5 2h9l5 5v15H5z M14 2v6h5 M9 12h6 M9 16h6']
 icons.splice(2,0,'M4 3h16v18H4z M4 9h16 M4 15h16 M7 6h2 M7 12h2 M7 18h2')
+icons.splice(4,0,'M3 4h6v5H3z M15 15h6v5h-6z M6 9v6a3 3 0 0 0 3 3h6 M18 15V9a3 3 0 0 0-3-3H9')
 for(const [i,[id,title]] of Object.entries(sections).entries()){
  const a=$el('a');a.href='#'+id;a.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><path d="'+icons[i]+'"/></svg>'+title
  if(['equipment','distribution'].includes(id))a.onclick=()=>{
@@ -228,6 +229,10 @@ function render(){
  $('undo').disabled=!prev
  summary()
  if(page==='loads')renderRows()
+ if(page==='cables'){
+  $('byline').textContent='Three-phase AC · 60 Hz · Up to 600 V · Preliminary sizing'
+  CableSheet.render(p)
+ }
  if(page==='single')drawSingle(p)
  if(page==='distribution'||page==='equipment'){
   $(page).append($('network'))
@@ -245,6 +250,7 @@ function render(){
    ['loads',p.loads.length+' loads · '+unassigned+' unassigned'],
    ['equipment',p.nodes.length+' equipment items · Review schedules and connect loads'],
    ['distribution','Manage upstream equipment and bus sections'],
+   ['cables',(p.cables?.length||0)+' cables · Size a cable or select equipment'],
    ['single','Trace equipment connections'],
    ['overview','Review demand and seasonal totals'],
    ['calculations','Inspect calculation details'],

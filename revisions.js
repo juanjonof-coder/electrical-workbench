@@ -21,12 +21,12 @@ function compareProjects(before,after){
   const display=v=>v==null||v===''?'—':String(comparable(v))
   changes.push([label,keys.map(k=>(names[k]||k)+' '+display(x[k])+' → '+display(y[k])).join(' · ')])
  }
- const criteria=({loads,nodes,links,factors,comparison,pending,...rest})=>rest
+ const criteria=({loads,nodes,links,cables,factors,comparison,pending,...rest})=>rest
  fields('Project',criteria(before),criteria(after))
 
  fields('Service factors',before.factors,after.factors)
- for(const [key,label] of [['loads','Load'],['nodes','Equipment'],['links','Link']]){
-  const index=p=>new Map(p[key].map(x=>[x.id,x]))
+ for(const [key,label] of [['loads','Load'],['nodes','Equipment'],['links','Link'],['cables','Cable']]){
+  const index=p=>new Map((p[key]||[]).map(x=>[x.id,x]))
   const a=index(before),b=index(after)
   for(const [id,x] of a){
    if(!b.has(id))changes.push([describe(x),label+' removed'])

@@ -198,7 +198,7 @@ function equipmentHeader(p,box,n){
  picker.onchange=()=>openRecord(p.nodes.find(item=>item.id===picker.value),false)
  label.append(picker)
  const actions=$el('div',null,'scheduleActions')
- actions.append(btn('＋ Add equipment',()=>editNode()),btn('Settings',()=>editNode(n)),btn('＋ Add Load',()=>loadMenu(p,n),'connectLoad'))
+ actions.append(btn('Cable sizing',()=>CableSheet.open(n)),btn('＋ Add equipment',()=>editNode()),btn('Settings',()=>editNode(n)),btn('＋ Add Load',()=>loadMenu(p,n),'connectLoad'))
  bar.append(label,actions)
  box.replaceChildren(bar)
  const upstream=p.nodes.find(item=>item.tag===n.parent)
