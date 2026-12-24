@@ -1,6 +1,35 @@
-# Bifilar power studies · release 39
+# Bifilar power studies · release 40
 
 **Engineering review build.** The studies provide preliminary calculations for the cases described below. Automated checks cover the stated models. Independent engineering acceptance, project data verification and approval for construction remain open.
+
+## Supplemental engineering studies
+
+Choose a study in **Calculators → Power studies** or **Project → Studies**. Use **Try example** for isolated data. On the standalone page a direct link can use `hub.html?v=40&study=flash#powerStudies`. Each extended form has a source field. Include the equipment ID, study state, date, document and revision. The user supplies those details. They are not authentication or approval.
+
+| Study | What to enter and check |
+|---|---|
+| 13 · Protection coordination | Enter downstream maximum clearing and upstream minimum operation in primary A and seconds. Use the current ratio across voltage levels. Review the plot, limiting current and interval. Each domain must cover the study. Vertical knees need separate checks. |
+| 14 · Relay & CT | Enter CT ratio as primary over secondary, pickup in secondary amps and breaker plus output time in seconds. Available curves include SEL U3, three IEEE and three IEC forms. Check minimum sensitivity and excitation separately from the time curve. |
+| 15 · Cable route sections | Enter the fixed 1C trial or select a project cable. Supply each section in order, with actual AC R and X per conductor. The length must match the link. The route check preserves the selected size. |
+| 16 · Grounding conductors | Basic 250.122, 250.66 and 250.102(C)(1) checks plus an optional thermal minimum. Determine exceptions and applicable multiplier independently. |
+| 17 · Grid touch & step | IEEE 80 simplified equal-mesh grid. Use calculated grid-current share and decrement. Check mesh and step separately. Verify surface and soil conditions. |
+| 18 · HRG | Enter a neutral transformer ratio of one for a direct resistor. Compare each system state at voltage and resistor extremes. Confirm continuity monitoring, alarm logic and second-fault response separately. |
+| 19 · Arc flash | IEEE 1584-2018 AC three-phase screen. Select electrode geometry and calculate both currents. Enter total clearing milliseconds separately or use a maximum clearing envelope in seconds. Select a saved coordination case to reuse its downstream envelope. Enter the device to bus current ratio independently. No default clearing time or duration cap. |
+| 20 · Fault range & equipment duty | Enter complete, comparable sequence networks for credible operating cases. Screen phase, residual, peak, short-time and interrupting quantities. No automatic standard-specific interrupting correction. |
+| 21 · Branch & assembly limits | Enter applicable design minimums, maximum protection and tested ratings. Confirm both sides and installed combinations. |
+| 22 · Harmonics & compensation | Enter fundamental plus spectrum, demand, short-circuit level and proposed compensation. Confirm K, distortion, displacement factor and resonance against detailed studies. |
+| 23 · Load pickup & transfers | Order the load changes, then compare vector totals, transient demand and both supply paths. |
+| 24 · UPS & battery duty | Apply interval loads and DC demand to a discharge and recharge budget. Check actual battery discharge curves. |
+| 25 · Protection operating window | Check an inrush or acceleration envelope against earliest operation and maximum clearing against the damage limit. |
+| 26 · Tray support & raceway fill | Check compartment spacing, reserved width, distributed support reaction or common circular raceway fill. Check special rules separately. |
+| 27 · Parallel sources & loops | Enter a balanced single-voltage network with source impedances and constant complex powers. Source angles are degrees. Inspect current residuals, branch loading and losses. This model remains independent of project switching. |
+
+### Limits and verification
+
+Enter only verified project inputs. A hold requires investigation. A result within the entered limits does not establish compliance. Repeat the arc study for every relevant topology, protection mode and work position. Keep a separate study for sources that clear at different times. No DC or single-phase arc model, automatic PPE selection, grounding safety sign-off or release of field settings is included. Verify any exceeded instant pickup, ground path and CT behavior against actual hardware. Always check individual device listings, as-built connections and local requirements.
+
+Methods include the IEEE 1584-2018 physical model and Annex D comparisons, IEEE 80-2013 Annex B comparisons, inverse-time equations, manufacturer envelopes and the NEC-based screening rules indicated in the forms. Reference information is available from [IEEE](https://standards.ieee.org/ieee/1584/5802/) and [OSHA](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.305). The tests exercise numerical methods and boundary behavior. Commissioned settings and site validation are separate.
+
 
 ## Power and cable workflow
 
@@ -23,7 +52,7 @@ Background references include [OSHA 1910.305](https://www.osha.gov/laws-regs/reg
 
 ## Start a study
 
-1. Open **Projects**, choose a project and select **Studies → Power studies**. The equipment register is the first module in a new session. The selector lists all twelve modules.
+1. Open **Projects**, choose a project and select **Studies → Power studies**. The equipment register is the first module in a new session. The selector lists all 27 modules.
 2. For a quick demonstration choose **Try example**. Changes there are isolated from the project. Try **Load flow**, switch to **Generator transfer** and compare the supply path, losses and bus voltages. **Exit example** restores the working inputs.
 3. In a project, complete **Equipment** and the **Load list**. In **Distribution**, check bus assignments, incoming paths, tie positions and saved switch cases. Resolve draft edits. Under **Short circuit → Feeder impedances**, select each path explicitly. Use a bus link only for an intentionally zero-impedance connection. Enter source and machine data for fault studies.
 4. Choose the study and the equipment or bus. A locked field follows the selected record. Check the remaining assumptions, units and **Calculation basis & limits**. The results change as inputs change. A dash means an unavailable or inapplicable result. Review warnings even when numbers appear.
@@ -31,7 +60,7 @@ Background references include [OSHA 1910.305](https://www.osha.gov/laws-regs/reg
 
 Project changes use this site's existing local browser storage. The project does not sync across devices. Check save status after changes, especially with multiple tabs. Standalone studies under **Calculators → Power studies** keep working inputs only until the page reloads. Equipment, network, demand and load flow require a project or the example network.
 
-## Scope by module
+## Original study scope
 
 | Module | What the calculation covers | What needs review |
 | --- | --- | --- |
@@ -65,6 +94,8 @@ Use Node 24 from the repository root. The numerical benchmark also needs Python 
 node power-tests.cjs
 node power-integration.cjs
 node regression-tests.cjs
+node advanced-tests.cjs
+python3 mesh-check.py
 node qa29.cjs
 CHROME=/path/to/chromium node regression-ui.cjs
 python3 power-bench.py /path/to/case33bw.m
@@ -76,11 +107,11 @@ To rerun one module, add its number to the first command, for example `node powe
 | Test | Result |
 | --- | --- |
 | Module checks | 20 deterministic parameterized cases per module, 240 total. Includes invalid inputs, boundary tests and analytical checks. |
-| Integration | 20 synthetic project configurations across all 12 modules. Includes saved switch overlays, alternative supply, equipment links, data removal and checks for unintended project writes. |
+| Integration | 20 synthetic project configurations across the original 12 modules. Includes saved switch overlays, alternative supply, equipment links, data removal and checks for unintended project writes. |
 | Cable coupling | 20 fixed cable configurations compared with manual impedance, including changes in length and invalid links. |
 | Load flow | 33-bus base case and 20 seeded variants compared with a separate rectangular nodal solution. Maximum voltage magnitude difference below 8e-12 pu. Base loss 202.677126 kW and minimum voltage 0.91309048 pu. |
 | Faults | 120 impedance sets at three voltage levels with four fault types each. Maximum phase or residual magnitude difference below 5e-11 kA against a separately formulated phase-domain solution. |
-| Browser | All 12 example forms in both entry points at eight widths from 320 to 1280 pixels. Named case comparison, project reload, HRG, transformer entry and the site overflow checks. |
+| Browser | All 27 example forms in both entry points at eight widths from 320 to 1280 pixels. Named case comparison, project reload, HRG, transformer entry and the site overflow checks. |
 
 The comparisons test numerical implementation against the same modeling assumptions. They do not validate field data, equipment performance, regulatory compliance or all possible projects. The numerical alternatives were authored as part of this release. An independent reviewer should benchmark project cases against approved engineering software, resolve discrepancies, confirm applicable codes and manufacturer curves, and record acceptance before production use.
 

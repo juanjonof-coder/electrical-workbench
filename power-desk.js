@@ -54,6 +54,7 @@ const forms={
  'Thevenin impedances at the point in ohms, including winding connections. Add 3Zn once only. B–C uses one phase-to-phase impedance. B–C–G uses a common fault path. Worst DC offset decays as exp(−2π cycles R/X) with constant AC. Peak uses the worst inception angle for a constant R–L equivalent. Machine decay, converter controls and standard-specific corrections are excluded. No interrupting, making or arc-flash approval.']
 }
 
+Object.assign(forms,A.extra?.forms)
 const keys=Object.keys(forms)
 for(const k of ['transformer','generator','motor','drive','ground'])forms[k][2].unshift(['asset','Equipment nameplate','','asset'])
 for(const k of ['security','demand','transformer','generator','flow','sequence'])forms[k][2].unshift(['op','Switch case','','op'])
@@ -77,6 +78,7 @@ function example(){
  return p
 }
 function visible(id,k,x){
+ if(A.extra?.show[id])return A.extra.show[id](k,x)
  if(id==='transformer'){
   if(k==='loadBasis')return !x.bus
   if(k==='runningKw')return !x.bus&&x.loadBasis==='kW + PF'
@@ -127,6 +129,40 @@ function table(host,headers,rows){
  }
  box.append(t);host.append(box)
 }
+function plot(host,[a,b,lo,hi,w]){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+ svg.setAttribute('viewBox','0 0 480 276')
+ svg.setAttribute('class','pwPlot')
+ svg.setAttribute('role','img')
+ svg.setAttribute('aria-label','Logarithmic time current diagram. Orange at the minimum interval.')
+ const add=(name,props,t)=>{
+  const v=document.createElementNS(svg.namespaceURI,name)
+  for(const k in props)v.setAttribute(k,props[k])
+  if(t!=null)v.textContent=t
+  svg.append(v)
+ }
+ const all=a.concat(b),lg=Math.log10,x0=Math.min(...all.map(v=>lg(v[0]))),x1=Math.max(...all.map(v=>lg(v[0]))),
+ y0=Math.min(...all.map(v=>lg(v[1])))-.1,y1=Math.max(...all.map(v=>lg(v[1])))+.1
+ const X=v=>74+380*(lg(v)-x0)/(x1-x0),Y=v=>218-170*(lg(v)-y0)/(y1-y0)
+ add('rect',{x:X(lo),y:48,width:X(hi)-X(lo),height:170,fill:'#e2eff1'})
+ for(let j=0;j<5;j++){
+  const x=74+j*95,y=218-j*42.5
+  add('line',{x1:x,y1:48,x2:x,y2:218});add('line',{x1:74,x2:454,y1:y,y2:y})
+  add('text',{x:x,y:236,'text-anchor':'middle'},Number((10**(x0+(x1-x0)*j/4)).toPrecision(2)))
+  add('text',{x:65,y:y+4,'text-anchor':'end'},Number((10**(y0+(y1-y0)*j/4)).toPrecision(2)))
+ }
+ for(const [c,color,label,x] of [[a,'#007363','Downstream max',74],[b,'#39549d','Upstream min',275]]){
+  add('path',{d:c.map(([i,t],j)=>(j?'L':'M')+X(i)+' '+Y(t)).join(' '),stroke:color})
+  add('path',{d:'M'+x+' 21h20',stroke:color})
+  add('text',{x:x+25,y:25},label)
+ }
+ add('path',{d:'M'+X(w[0])+' '+Y(w[2])+'V'+Y(w[3]),stroke:'#bd4f09'})
+ add('circle',{cx:X(w[0]),cy:Y(w[2]),r:4,fill:'#bd4f09'})
+ add('text',{x:18,y:25},'s')
+ add('text',{x:260,y:261,'text-anchor':'middle'},'Primary current at downstream device (A)')
+ host.append(svg)
+}
+
 function paint(box,id,p,x){
  box.replaceChildren()
  try{
@@ -138,11 +174,14 @@ function paint(box,id,p,x){
    const pair=el('div');pair.append(el('dt',name),el('dd',print(v)));summary.append(pair)
   }
   box.append(summary)
+  if(x.evidence)box.append(el('p','Basis · '+x.evidence))
   if(result.notes.length)box.append(el('p',result.notes.join(' '),'pwWarning'))
+  if(result.plot&&document.createElementNS)plot(box,result.plot)
   table(box,result.columns,result.rows)
  }catch(e){box.append(el('p',e.message,'pwWarning'))}
 }
 function optionsFor(id,k,mode,p,x){
+ if(mode==='tcCase')return [['','Enter device curve'],...(p.powerStudies?.coord?.cases||[]).map(c=>[c.name,c.name])]
  if(mode==='op')return [['','Active switch positions'],['normal','Normal topology'],...(p.operatingCases||[]).map(c=>['case:'+c.name,c.name])]
  if(mode==='asset')return [['','Enter ratings'],...p.nodes.filter(n=>id==='ground'||D.kind(n)===id).map(n=>[n.id,n.tag])]
  if(mode==='bus')return [['',id==='demand'?'All live buses':'Manual inputs'],...D.ports(p).map(b=>[b.id,b.label])]
@@ -160,6 +199,10 @@ function mount(host,projectData){
  const memory='bifilar.study.'+base.id
  let id=projectMode?'assets':'transformer',sample=false,exp,custom
  try{const k=sessionStorage.getItem(memory);if(keys.includes(k))id=k}catch{}
+ if(!projectMode&&typeof URLSearchParams!=='undefined'){
+  const requested=new URLSearchParams(location.search).get('study')
+  if(keys.includes(requested))id=requested
+ }
  function display(){
   host.replaceChildren()
   const [title,caption,defs,preset,basis]=forms[id]
@@ -208,6 +251,11 @@ function mount(host,projectData){
   }
   function edited(k,v){
    x[k]=v
+   if(id==='flash'&&['bus','op','volts','bf','config','gap','timing'].includes(k)){
+    x.t1=x.t2=x.basisKA=x.basisV=''
+    if(k==='bus'&&!v)x.op=''
+    if(x.timing==='Manual'){persist();display();return}
+   }
    if(k==='bus'&&id==='generator')x.exclude=''
    if(k==='bus'&&!v&&id==='transformer')x.serviceCase=''
    if(k==='asset'||k==='load')x.bound=Object.keys(A.links(id,model,x))
@@ -220,7 +268,7 @@ function mount(host,projectData){
     if(x.cover!=='Solid')x.solid=0
    }
    persist()
-   if(['traySize','loadBasis','energy','asset','method','bus','load','cable','family','route','cover','kind','mode'].includes(k))display()
+   if(['timing','series','tcCase','config','service','basis','application','traySize','loadBasis','energy','asset','method','bus','load','cable','family','route','cover','kind','mode'].includes(k))display()
    else solve()
   }
   const groups={
@@ -233,6 +281,7 @@ function mount(host,projectData){
   }
   for(const [k,label,def,mode] of defs){
    if(!visible(id,k,x))continue
+   if(A.extra?.sections[id]?.[k])editor.append(el('div',A.extra.sections[id][k],'pwSub'))
    if(groups[id]?.[k])editor.append(el('div',groups[id][k],'pwSub'))
    const l=el('label',label),choices=optionsFor(id,k,mode,model,x)
    let ctrl
@@ -250,7 +299,13 @@ function mount(host,projectData){
     else{ctrl.type='number';ctrl.step='any';ctrl.inputMode='decimal'}
     if(id==='demand'&&k.startsWith('factor'))ctrl.placeholder=String(100*(model.factors?.[k.slice(6)]??({C:1,I:.3,S:0,WR:.1})[k.slice(6)]))
     ctrl.value=x[k];ctrl.maxLength=mode==='lines'?8000:500
-    ctrl.oninput=()=>{x[k]=ctrl.value;solve()}
+    ctrl.oninput=()=>{
+     if(id==='flash'&&['volts','bf','gap'].includes(k)&&x.timing==='Manual'){
+      x.t1=x.t2=''
+      for(const t of ['t1','t2']){const f=editor.querySelector('[data-parameter='+t+']');if(f)f.value=''}
+     }
+     x[k]=ctrl.value;solve()
+    }
     ctrl.onchange=()=>edited(k,ctrl.value)
     ctrl.onkeydown=e=>{if(e.key==='Enter'&&ctrl.tagName==='INPUT'){e.preventDefault();ctrl.blur()}}
    }
@@ -279,7 +334,7 @@ function mount(host,projectData){
    const save=action('Save case',()=>{
     const text=name.value.trim()
     if(!text||cases().some(c=>c.name.toLowerCase()===text.toLowerCase())){msg.textContent='Enter a unique name.';return}
-    try{A.run(id,model,x)}catch(e){msg.textContent='Resolve inputs before saving.';return}
+    try{const z=A.run(id,model,x);if(id==='flash'&&z.metrics.Review==='HOLD'){msg.textContent='Confirm the clearing duty before saving.';return}}catch(e){msg.textContent='Resolve inputs before saving.';return}
     persist({cases:[...cases(),{name:text,inputs:{...x}}]})
     display()
    })
@@ -295,7 +350,7 @@ function mount(host,projectData){
      const calc=(args)=>{
       try{
        const z=A.run(id,model,args)
-       return {...z.metrics,Review:z.notes.join(' ')||'—'}
+       return {...z.metrics,Notes:z.notes.join(' ')||'—'}
       }catch(e){return {Review:e.message}}
      }
      cache??=cases().map(c=>calc(c.inputs))

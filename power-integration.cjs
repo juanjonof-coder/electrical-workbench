@@ -29,7 +29,7 @@ const env={matchMedia:()=>({matches:!!process.env.COMPACT,addEventListener(){}})
 env.sessionStorage=env.localStorage;env.window.sessionStorage=env.window.localStorage=env.localStorage
 vm.createContext(env)
 function run(s,f){return vm.runInContext(s,env,{filename:f||'test'})}
-for(let f of ['engine','worksheet','register','topology','network','revisions','nec','equipment','feeders','schedules','mcc','distribution','gear','cables','engineering','desk','power-tools','power-desk','workspace','journey','studio'])run(read(f),f)
+for(let f of ['engine','worksheet','register','topology','network','revisions','nec','equipment','feeders','schedules','mcc','distribution','gear','cables','engineering','desk','advanced','power-tools','power-desk','workspace','journey','studio'])run(read(f),f)
 const host=$('studies'),from=label=>host.all.find(e=>e['aria-label']===label)
 const button=name=>host.all.find(e=>e.textContent===name&&e.tagName==='BUTTON')
 const type=(item,v)=>{assert(item);item.value=v;item.oninput?.();item.onchange?.()}

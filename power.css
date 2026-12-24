@@ -48,3 +48,5 @@
 .pw .pwInputs :disabled{color:#234b48;background:#ebf4f1;border-color:#cadbd6;opacity:1}
 .pw .pwInputs small{color:#126963;font-size:11px;font-weight:400}
 .pw :is(input,select,textarea,button,summary){scroll-margin-block:84px}
+
+.pwPlot{display:block;width:100%;max-width:650px;background:#f4f8f9;border:1px solid #c4d6db;margin:14px auto;color:#183d46;font:13px system-ui}.pwPlot text{fill:currentColor}.pwPlot path{fill:none;stroke-width:2.5}.pwPlot line{stroke:#cbdade}

@@ -19,7 +19,7 @@ server.listen(0,'127.0.0.1',async()=>{
   await page.goto(url+path)
   const area=page.locator(selector),pick=area.getByLabel('Study module')
   const opts=await pick.locator('option').evaluateAll(items=>items.map(e=>e.value))
-  ok.equal(opts.length,12)
+  ok.equal(opts.length,27)
   for(const id of opts){
    await pick.selectOption(id)
    await area.getByText('Try example',{exact:true}).click()
@@ -31,6 +31,39 @@ server.listen(0,'127.0.0.1',async()=>{
    }
    const choose=async(k,v)=>area.locator('[data-parameter='+k+']').selectOption(v)
    const numbers=async()=>{ok(await area.locator('.pwMetrics').count(),id+' '+await area.locator('.pwResult').innerText())}
+   if(id==='coord'){
+    ok.equal(await area.locator('.pwPlot').count(),1)
+    await area.locator('[data-parameter=margin]').fill('1')
+    ok.match(await area.locator('.pwMetrics').innerText(),/HOLD/)
+   }
+   if(id==='flash'){
+    const input=k=>area.locator('[data-parameter='+k+']')
+    const txt=()=>area.locator('.pwMetrics').innerText()
+    ok.match(await txt(),/12.70466/)
+    await input('bf').fill('40')
+    ok.match(await txt(),/HOLD/)
+    await input('bf').blur()
+    await choose('timing','Curve')
+    await numbers()
+    await choose('config','VOA')
+    ok.equal(await input('width').count(),0)
+    await choose('config','VCB')
+    await choose('bus',{label:'MCC-1'})
+    await choose('timing','Manual')
+    ok.match(await txt(),/HOLD/)
+    await choose('bus','')
+    await choose('timing','Curve')
+    await numbers()
+   }
+   if(id==='supports'){
+    await choose('application','Conduit');await numbers()
+   }
+   if(id==='branch'){
+    await choose('application','VFD');await numbers()
+    await choose('series','Tested series')
+    ok.equal(await area.locator('[data-parameter=parentIR]').count(),1)
+   }
+
    if(id==='transformer'){
     await choose('asset','TX-1')
     ok.equal(await area.locator('[data-parameter=hv]').isDisabled(),true)
@@ -62,7 +95,7 @@ server.listen(0,'127.0.0.1',async()=>{
    if(id==='sequence'||id==='transformer')await page.screenshot({path:'/tmp/'+selector.slice(1)+id+'.png'})
    await area.getByText('Exit example').click()
   }
-  console.log(path,'12 examples and 96 widths passed')
+  console.log(path,opts.length+' examples and '+opts.length*8+' widths passed')
   await pick.selectOption('ground')
   await area.locator('[data-parameter=mode]').selectOption('Solid')
   for(const [key,n] of Object.entries({volts:480,rsum:3,xsum:4})){
@@ -91,6 +124,28 @@ server.listen(0,'127.0.0.1',async()=>{
   }
   ok.match(await area.locator('.pwMetrics').innerText(),/1,500/)
   console.log(path,'case save, comparison, recall, new HRG and transformer inputs passed')
+  // Link a saved maximum clearing envelope to both arc-current cases.
+  const fill=async obj=>{
+   for(const [k,v] of Object.entries(obj)){
+    const f=area.locator('[data-parameter='+k+']')
+    await f.fill(String(v));await f.press('Tab')
+   }
+  }
+  await pick.selectOption('coord')
+  await fill({lo:2000,hi:40000,margin:.2,down:'1000 1\n50000 .02',up:'1000 2\n50000 .4'})
+  await area.getByLabel('Case name').fill('Curve 40')
+  await area.getByText('Save case',{exact:true}).click()
+  await pick.selectOption('flash')
+  await area.locator('[data-parameter=timing]').selectOption('Curve')
+  await area.locator('[data-parameter=tcCase]').selectOption('Curve 40')
+  await fill({volts:480,bf:45,gap:32,width:610,height:610,depth:254,distance:609.6,portion:1})
+  ok.match(await area.locator('.pwResult').innerText(),/28.793/)
+  if(selector==='#studies'){
+   await page.reload();ok.match(await area.locator('.pwResult').innerText(),/28.793/)
+  }
+  await area.locator('[data-parameter=bf]').fill('0.2')
+  ok.equal(await area.locator('.pwMetrics').count(),0)
+  console.log(path,'coordination to arc link and out-of-range suppression passed')
  }
  await page.goto(url+'viewport.html')
  await page.locator('#check').click()

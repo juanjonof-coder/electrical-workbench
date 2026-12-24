@@ -769,6 +769,12 @@ api.run=(id,p,x)=>{
  }
  return result
 }
+const ext=typeof module!=='undefined'?require('./advanced.js'):typeof advancedStudies==='function'?advancedStudies:null
+if(ext){
+ const more=ext(C,D,api)
+ Object.assign(api,more.math)
+ api.extra=more
+}
 return api
 })()
 if(typeof module!=='undefined')module.exports=BifilarStudies
