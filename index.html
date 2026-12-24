@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bifilar · Electrical design software</title>
-<meta name="description" content="Bifilar is a design environment for electrical engineers working on power distribution systems.">
-<meta name="theme-color" content="#07151c">
+<title>Bifilar — Industrial power system design</title>
+<meta name="description" content="Model industrial power systems from grid to motor. Trace loads, size cables and study fault currents in Bifilar.">
+<meta name="theme-color" content="#030608">
 <link rel="icon" href="bifilar.svg" type="image/svg+xml">
 <script>
  // Maintain links saved before the workspace moved to its own page.
@@ -16,41 +16,86 @@
  routeBookmark()
  window.addEventListener('hashchange',routeBookmark)
 </script>
-<link rel="stylesheet" href="inter400.css?v=30">
-<link rel="stylesheet" href="inter700.css?v=30">
-<link rel="stylesheet" href="landing.css?v=32">
+<link rel="preload" href="editorial.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="accent.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="orbit.webp" as="image">
+<link rel="stylesheet" href="landing.css?v=36">
+<script defer src="engine.js?v=127"></script>
+<script defer src="preview.js?v=36"></script>
 </head>
 <body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+ <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+</defs></svg>
 <main id="welcome">
- <div class="night">
+ <div class="scene">
+  <img class="earth" src="orbit.webp" width="1672" height="941" fetchpriority="high" alt="">
   <header class="wrap">
-   <a class="logo" href="#welcome" aria-label="Bifilar home"><img alt="" width="40" height="40" src="bifilar.svg">Bifilar</a>
-   <a class="about" href="#about">About Bifilar <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-6-6 6 6 6-6"/></svg></a>
-  </header>
-  <section class="wrap hero" aria-labelledby="headline">
-   <div class="copy">
-    <div class="eyebrow">Electrical engineering</div>
-    <h1 id="headline">Power system<br>design, <em>connected.</em></h1>
-    <p>Bifilar gives electrical engineers a clear view of a facility’s power distribution system, from the incoming supply to the equipment it serves.</p>
-    <a class="enter" href="hub.html?v=35">Open Bifilar <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+  <a class="logo" href="#welcome" aria-label="Bifilar home"><img alt="" width="36" height="36" src="bifilar.svg">Bifilar</a>
+  <nav aria-label="Main">
+   <a href="#about">Platform</a>
+   <a class="navDemo" href="#demo">Live demo</a>
+   <a class="launch" href="hub.html?v=36">Open app <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+  </nav>
+ </header>
+ <section class="hero wrap" aria-labelledby="headline">
+  <div class="copy">
+   <div class="label">Electrical engineering platform</div>
+   <h1 id="headline">Power systems,<br><em>by design.</em></h1>
+   <p>Model your electrical network, size feeders and trace fault currents from the grid to the motor.</p>
+   <div class="actions">
+    <a class="enter" href="hub.html?v=36">Open Bifilar <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+    <a class="tour" href="#demo">Try the demo <svg aria-hidden="true"><use href="#arrow"/></svg></a>
    </div>
-   <figure>
-    <img src="winding.webp" width="1360" height="1227" alt="Copper and teal conductors wound side by side around a toroidal core" fetchpriority="high">
-    <figcaption><span>Fig. 01</span> Bifilar winding</figcaption>
-   </figure>
-  </section>
- </div>
- <section class="wrap story" id="about" aria-labelledby="origin">
-  <div>
-   <div class="eyebrow">About Bifilar</div>
-   <h2 id="origin">Two wires.<br>One core.</h2>
   </div>
-  <div class="detail">
-   <p>In a bifilar winding, two wires follow the same path around a shared core. That pairing inspired our name.</p>
-   <p>We built Bifilar to keep the layout of an electrical system and the engineering behind it together. When a design changes, you can follow its effects through the system.</p>
+  </section>
+  <div class="wrap strip">
+   <a href="#network"><span>01</span>System modelling<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   <a href="#sizing"><span>02</span>Cable sizing<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   <a href="#review"><span>03</span>AI design review<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+  </div>
+ </div>
+ <section class="band" id="demo" aria-labelledby="change">
+  <div class="wrap split">
+   <div class="explain">
+    <div class="label">Interactive demo</div>
+    <h2 id="change">Add a pump.<br><em>Trace the impact.</em></h2>
+    <p>Each pump draws 75 kVA. Switch between two and three running pumps to see how much of the transformer’s rating they use.</p>
+    <div class="choice" role="group" aria-label="Running pumps" hidden>
+     <button type="button" aria-pressed="true" data-n="2">2 pumps</button>
+     <button type="button" aria-pressed="false" data-n="3">3 pumps</button>
+    </div>
+    <noscript>Two pumps use 50% of the rating. Three use 75%.</noscript>
+   </div>
+   <div class="demo" id="model" data-n="2">
+    <svg class="diagram" viewBox="0 0 340 139" aria-hidden="true">
+     <path d="M170 2v17m0 32v13M65 64h210M82 64v28m88-28v28"/>
+     <circle cx="170" cy="29" r="10"/><circle cx="170" cy="41" r="10"/>
+     <path d="M65 64h210" stroke-width="3.4"/>
+     <circle cx="82" cy="105" r="13"/><circle cx="170" cy="105" r="13"/>
+     <g class="third"><path d="M258 64v28"/><circle cx="258" cy="105" r="13"/><text x="258" y="109">M</text></g>
+     <g><text x="82" y="109">M</text><text x="170" y="109">M</text></g>
+     <g class="ids"><text x="225" y="39">300 kVA</text><text x="82" y="135">P-01</text><text x="170" y="135">P-02</text><text x="258" y="135">P-03</text></g>
+    </svg>
+    <div class="meter" aria-live="polite" aria-atomic="true">
+     <div><span>Transformer loading</span><strong id="percent">50%</strong></div>
+     <div class="track" aria-hidden="true"><i></i></div>
+     <div class="scale"><span id="demand">150 kVA</span><span>300 kVA rated</span></div>
+    </div>
+    <small>Illustrative steady state with equal power factors and no other loads.</small>
+   </div>
+  </div>
+ </section>
+ <section id="about" class="wrap split" aria-labelledby="platform">
+  <div><div class="label">Platform</div><h2 id="platform">Inside <em>Bifilar</em></h2></div>
+  <div class="features">
+   <article id="network"><h3>System modelling</h3><p>Trace each load back through its motor control centre, switchgear and transformer. Compare seasonal demand on the single-line diagram.</p></article>
+   <article id="sizing"><h3>Cable sizing</h3><p>Check a single run for ampacity and voltage drop, then compare alternatives side by side in the worksheet.</p></article>
+   <article id="review"><h3>AI design review</h3><p>Turn project data into a review brief. On supported browsers, an on-device AI model can draft questions for your engineering review.</p></article>
+   <a class="enter" href="hub.html?v=36">Open Bifilar <svg aria-hidden="true"><use href="#arrow"/></svg></a>
   </div>
  </section>
 </main>
-<footer class="wrap"><span><img width="25" height="25" src="bifilar.svg" alt="">Bifilar</span><a href="#welcome">Back to top ↑</a></footer>
+<footer class="wrap"><span class="logo"><img src="bifilar.svg" alt="" width="24" height="24">Bifilar</span><a href="#welcome">Back to top <svg aria-hidden="true"><use href="#arrow"/></svg></a></footer>
 </body>
 </html>
