@@ -207,7 +207,7 @@ const sheetDefs={
  down:['Downstream · latest clearing','Primary (A)|Total time (s)'],
  up:['Upstream · earliest operation','Primary (A)|Operating time (s)'],
  faults:['Fault currents','Primary current (A)'],
- sections:['Route sections','Path|Length (ft)|Ambient (°C)|CCC|R (Ω/kft)|X (Ω/kft)','Enter sections in route order. CCC counts current-carrying conductors per raceway. Tray uses 3.'],
+ sections:['Route sections','Path|Length (ft)|Ambient (°C)|CCC|R (Ω/kft)|X (Ω/kft)','Enter sections in route order. CCC counts current-carrying conductors per raceway. Tray uses 3. Use nipple only for an entire independent raceway up to 24 in.'],
  states:['Operating states','Per phase (µF)|Measured (A)','Enter capacitance, measured charging current or both. The larger current governs.'],
  tc:['Device clearing curve','Primary (A)|Total time (s)'],
  networks:['Sequence networks','Prefault (%)|R₁ (Ω)|X₁ (Ω)|R₂ (Ω)|X₂ (Ω)|R₀ (Ω)|X₀ (Ω)|Rn (Ω)|Xn (Ω)','Keep the neutral impedance separate from the zero-sequence values.'],
@@ -223,7 +223,7 @@ const sheetDefs={
  branches:['Lines','From bus|To bus|R (mΩ)|X (mΩ)|Rating (A)','Use total line resistance and reactance per phase. Skip this for a single bus.'],
  demands:['Loads','Bus|Power (kW)|Reactive power','Use the same bus number as the connection point. Choose kvar or power factor for each load.']
 }
-const paths=[['tray','Open tray'],['spaced','Spaced tray'],['covered','Covered tray'],['conduit','Conduit'],['flex','Flex']]
+const paths=[['tray','Open tray'],['spaced','Spaced tray'],['covered','Covered tray'],['conduit','Conduit'],['flex','Flex'],['nipple','Separate raceway ≤24 in']]
 function sheet(id,k,x,onEdit){
  const key=id==='flow'?'overrides':k
  const [title,head,hint]=sheetDefs[key],cols=head.split('|'),N=cols.length
@@ -304,7 +304,7 @@ function sheet(id,k,x,onEdit){
     if(key==='sections'&&h===0){
      const route=select(paths,row[0],name,v=>{
       row[0]=v
-      if(!['flex','conduit'].includes(v))row[3]='3'
+      if(!['flex','conduit','nipple'].includes(v))row[3]='3'
       draw(i);update()
      })
      l.append(route)
@@ -324,7 +324,7 @@ function sheet(id,k,x,onEdit){
      f.dataset.cell=h
      if(!busLabel){f.type='number';f.step='any';f.inputMode='decimal'}
      f.value=row[h].slice(prefix.length)
-     if(key==='sections'&&h===3&&!['flex','conduit'].includes(row[0]))f.disabled=true
+     if(key==='sections'&&h===3&&!['flex','conduit','nipple'].includes(row[0]))f.disabled=true
      if(rating&&h===N-1)f.placeholder='Optional'
      if(isPF)f.placeholder=prefix?'0 < PF ≤ 1':'kvar'
      f.oninput=()=>{
@@ -371,7 +371,7 @@ function sheet(id,k,x,onEdit){
     if(a.length!==N)fail('Expected '+visibleN+' columns. Check the order above.')
     if(key==='sections'){
      a[0]=a[0].toLowerCase()
-     if(!paths.some(([v])=>a[0]===v))fail('Use tray, spaced, covered, conduit or flex.')
+     if(!paths.some(([v])=>a[0]===v))fail('Use tray, spaced, covered, conduit, flex or nipple.')
     }
     for(let h=0;h<N;h++){
      if(!h&&key==='sections')continue
@@ -411,6 +411,10 @@ function mount(host,projectData){
    }
   }
   if(modes&&new URLSearchParams(location.search).get('mode')==='quick')mode='Quick'
+ }
+ const benchmark=typeof location==='undefined'||typeof URLSearchParams==='undefined'?null:new URLSearchParams(location.search).get('feeder')
+ if(!projectData&&id==='mesh'&&typeof Feeder33!=='undefined'&&/^[0123]$/.test(benchmark)){
+  sample=true;exp=example();custom=Feeder33.inputs(+benchmark)
  }
  if(modes&&host.dataset.enterMode){
   mode=host.dataset.enterMode

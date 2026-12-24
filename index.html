@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bifilar — Industrial power system design</title>
-<meta name="description" content="Model industrial power systems from grid to motor. Trace loads, size cables and study fault currents in Bifilar.">
+<meta name="description" content="Model an industrial power network, compare operating cases and study voltage, equipment duty and protection in one workspace.">
 <meta name="theme-color" content="#030608">
 <link rel="icon" href="bifilar.svg" type="image/svg+xml">
 <script>
@@ -19,9 +19,14 @@
 <link rel="preload" href="editorial.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="accent.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="orbit.webp" as="image">
-<link rel="stylesheet" href="landing.css?v=38">
+<link rel="stylesheet" href="landing.css?v=45">
 <script defer src="engine.js?v=127"></script>
-<script defer src="preview.js?v=38"></script>
+<script defer src="cables.js?v=45"></script>
+<script defer src="engineering.js?v=45"></script>
+<script defer src="advanced.js?v=45"></script>
+<script defer src="power-tools.js?v=45"></script>
+<script defer src="feeder33.js?v=45"></script>
+<script defer src="preview.js?v=45"></script>
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
@@ -29,74 +34,88 @@
 </defs></svg>
 <main id="welcome">
  <div class="scene">
-  <img class="earth" src="orbit.webp" width="1672" height="941" fetchpriority="high" alt="">
+  <div class="earth" aria-hidden="true"><img class="planet" src="orbit.webp" width="1672" height="941" fetchpriority="high" alt="">
+  <svg viewBox="0 0 800 450" class="signals" fill="none">
+    <defs>
+     <radialGradient id="pulse"><stop stop-color="#fff9c9"/><stop offset=".16" stop-color="#ffcf74"/><stop offset="1" stop-color="#ff9e33" stop-opacity="0"/></radialGradient>
+     <linearGradient id="gold"><stop stop-color="#e69850"/><stop stop-color="#fff5c4" offset=".52"/><stop stop-color="#ffbc68" offset="1"/></linearGradient>
+    </defs>
+    <g stroke="#c6dfec" opacity=".3" stroke-width=".5"><circle cx="568" cy="225" r="224" stroke-dasharray="1 7"/><path d="M390 384A239 239 0 0 1 435 27M750 71A239 239 0 0 1 728 403"/></g>
+    <g stroke="url(#gold)" stroke-width=".65" stroke-opacity=".72">
+      <path id="leg1" d="M492 192Q457 132 532 124"/>
+      <path id="leg2" d="M532 124Q604 40 677 131"/>
+      <path id="leg3" d="M532 124Q539 88 606 156"/>
+      <path id="leg4" d="M606 156Q679 110 714 251"/>
+      <path id="leg5" d="M492 192Q564 138 645 241"/>
+      <path id="leg6" d="M677 131Q624 142 645 241"/>
+    </g>
+    <g class="nodes"></g>
+   </svg>
+  </div>
   <header class="wrap">
   <a class="logo" href="#welcome" aria-label="Bifilar home"><img alt="" width="36" height="36" src="bifilar.svg">Bifilar</a>
   <nav aria-label="Main">
-   <a href="#about">Workflow</a>
-   <a class="navDemo" href="#demo">Demo</a>
-   <a class="launch" href="hub.html?v=38">Workspace <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   <a href="#about">Platform</a>
+   <a class="navDemo" href="#demo">Live example</a>
+   <a class="navDemo" href="checks.html">Benchmarks</a>
+   <a class="launch" href="hub.html?v=45">Workspace <svg aria-hidden="true"><use href="#arrow"/></svg></a>
   </nav>
  </header>
  <section class="hero wrap" aria-labelledby="headline">
   <div class="copy">
    <div class="label">Industrial power system design</div>
-   <h1 id="headline">One new load.<br><em>What changes?</em></h1>
-   <p>Follow a motor from the load list to the single-line diagram. Check its feeder and see how much demand it adds at the transformer.</p>
+   <h1 id="headline">Power systems,<br><em>in perspective.</em></h1>
+   <p>Model your plant once. See how a new load or a feeder transfer changes voltage, capacity and fault duty across the network.</p>
    <div class="actions">
-    <a class="enter" href="hub.html?v=38">Open workspace <svg aria-hidden="true"><use href="#arrow"/></svg></a>
-    <a class="tour" href="#demo">Try the demo <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+    <a class="enter" href="hub.html?v=45">Open workspace <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+    <a class="tour" href="#demo">Live example <svg aria-hidden="true"><use href="#arrow"/></svg></a>
    </div>
   </div>
   </section>
   <div class="wrap strip">
-   <a href="#network"><span>01</span>Model the system<svg aria-hidden="true"><use href="#arrow"/></svg></a>
-   <a href="#sizing"><span>02</span>Check the feeder<svg aria-hidden="true"><use href="#arrow"/></svg></a>
-   <a href="#review"><span>03</span>Prepare the review<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   <a href="#network"><span>01</span>Network modeling<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   <a href="#sizing"><span>02</span>Power studies<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   <a href="#review"><span>03</span>Design review<svg aria-hidden="true"><use href="#arrow"/></svg></a>
   </div>
  </div>
  <section class="band" id="demo" aria-labelledby="change">
   <div class="wrap split">
    <div class="explain">
-    <div class="label">Interactive demo</div>
-    <h2 id="change">Two pumps<br><em>or three?</em></h2>
-    <p>Two 75 kVA pumps share a 300 kVA transformer. Run the third pump to see how much of the rating remains.</p>
-    <div class="choice" role="group" aria-label="Running pumps" hidden>
-     <button type="button" aria-pressed="true" data-n="2">2 pumps</button>
-     <button type="button" aria-pressed="false" data-n="3">3 pumps</button>
+    <div class="label">Live example &nbsp; / &nbsp; 12.66 kV</div>
+    <h2 id="change">Same loads.<br><em>Different paths.</em></h2>
+    <p>What if you could reduce feeder losses by switching where the power flows? Compare three layouts serving the same 3,715 kW across 33 buses.</p>
+    <div class="choice" role="group" aria-label="Feeder configuration" hidden>
+     <button type="button" aria-pressed="true" data-n="0">Original</button>
+     <button type="button" aria-pressed="false" data-n="1">Lower loss</button>
+     <button type="button" aria-pressed="false" data-n="2">Higher voltage</button>
     </div>
-    <noscript>Two pumps use 50% of the rating. Three use 75%.</noscript>
+    <a class="more" id="study" href="hub.html?study=mesh&amp;feeder=0#powerStudies">Edit this network <svg aria-hidden="true"><use href="#arrow"/></svg></a>
    </div>
-   <div class="demo" id="model" data-n="2">
-    <svg class="diagram" viewBox="0 0 340 139" aria-hidden="true">
-     <path d="M170 2v17m0 32v13M65 64h210M82 64v28m88-28v28"/>
-     <circle cx="170" cy="29" r="10"/><circle cx="170" cy="41" r="10"/>
-     <path d="M65 64h210" stroke-width="3.4"/>
-     <circle cx="82" cy="105" r="13"/><circle cx="170" cy="105" r="13"/>
-     <g class="third"><path d="M258 64v28"/><circle cx="258" cy="105" r="13"/><text x="258" y="109">M</text></g>
-     <g><text x="82" y="109">M</text><text x="170" y="109">M</text></g>
-     <g class="ids"><text x="225" y="39">300 kVA</text><text x="82" y="135">P-01</text><text x="170" y="135">P-02</text><text x="258" y="135">P-03</text></g>
-    </svg>
-    <div class="meter" aria-live="polite" aria-atomic="true">
-     <div><span>Transformer loading</span><strong id="percent">50%</strong></div>
-     <div class="track" aria-hidden="true"><i></i></div>
-     <div class="scale"><span id="demand">150 kVA</span><span>300 kVA rated</span></div>
-     <p id="implication">150 kVA below the transformer rating.</p>
+   <div class="demo" id="model">
+    <div class="figure"><span>Bus voltage</span><span>kV &nbsp; / &nbsp; Bus number</span></div>
+    <svg id="plot" viewBox="0 0 400 160" role="img" aria-label="Voltage at each numbered bus"></svg>
+    <div class="stats" aria-live="polite" aria-atomic="true">
+     <div>Feeder loss<strong id="loss">—</strong></div>
+     <div>Lowest voltage<strong id="min">—</strong></div>
+     <div>Weakest bus<strong id="locationId">—</strong></div>
     </div>
-    <small>Running loads only, with equal power factors. This example excludes motor starting and other loads.</small>
+    <p id="implication"></p>
+    <small id="openSwitch"></small>
+    <small>Baran–Wu test feeder · Balanced steady state · Fixed supply voltage. <a href="checks.html#mesh">See benchmark and assumptions →</a></small>
+    <noscript>Enable JavaScript to run this example.</noscript>
    </div>
   </div>
  </section>
  <section id="about" class="wrap split" aria-labelledby="platform">
-  <div><div class="label">Design workflow</div><h2 id="platform">From load list<br><em>to review.</em></h2></div>
+  <div><div class="label">The platform</div><h2 id="platform">One network.<br><em>Many studies.</em></h2></div>
   <div class="features">
-   <article id="network"><h3><a href="hub.html?v=38#projects">Model the system <svg aria-hidden="true"><use href="#arrow"/></svg></a></h3><p>Enter the loads, assign each one to a bus and trace its supply on the single-line diagram. Compare summer and winter demand.</p></article>
-   <article id="sizing"><h3><a href="hub.html?v=38#sizing">Check the feeder <svg aria-hidden="true"><use href="#arrow"/></svg></a></h3><p>Check ampacity and voltage drop for one cable run. Compare alternatives in the worksheet before you choose a size.</p></article>
-   <article id="review"><h3><a href="hub.html?v=38#design">Prepare the review <svg aria-hidden="true"><use href="#arrow"/></svg></a></h3><p>Build a brief from the project and flag missing inputs. On supported devices, AI can turn the brief into review questions.</p></article>
-   <a class="enter" href="hub.html?v=38">Open workspace <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   <article id="network"><h3><a href="hub.html?v=45#projects">Network modeling <svg aria-hidden="true"><use href="#arrow"/></svg></a></h3><p>Connect sources, transformers, drives and loads. Save normal and alternate switch positions to compare demand and see what loses power during an outage.</p></article>
+   <article id="sizing"><h3><a href="hub.html?v=45#powerStudies">Power studies <svg aria-hidden="true"><use href="#arrow"/></svg></a></h3><p>Start with a quick calculation or use the project network for load flow and fault studies. Check cable sizing, grounding, coordination and arc flash against the inputs you specify.</p></article>
+   <article id="review"><h3><a href="hub.html?v=45#design">Design review <svg aria-hidden="true"><use href="#arrow"/></svg></a></h3><p>Identify missing ratings and unverified assumptions before the next design review. Bring the open questions and the project brief together for your team.</p></article>
+   <a class="enter" href="hub.html?v=45">Open workspace <svg aria-hidden="true"><use href="#arrow"/></svg></a>
   </div>
  </section>
 </main>
-<footer class="wrap"><span class="logo"><img src="bifilar.svg" alt="" width="24" height="24">Bifilar</span><a href="#welcome">Back to top <svg aria-hidden="true"><use href="#arrow"/></svg></a></footer>
+<footer class="wrap"><span class="logo"><img src="bifilar.svg" alt="" width="24" height="24">Bifilar</span><a href="checks.html">Benchmarks</a><a href="#welcome">Back to top <svg aria-hidden="true"><use href="#arrow"/></svg></a></footer>
 </body>
 </html>

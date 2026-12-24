@@ -1,7 +1,7 @@
 // Keep calculated inputs at full precision until the user changes the field.
 function compactDerived(c,read){
  const show=()=>{const raw=String(read());c.value=typeof read()==='number'&&raw.length>8&&Number.isFinite(+raw)?String(Number((+raw).toPrecision(6))):raw}
- c.onfocus=()=>{c.value=read()}
+ c.onfocus=()=>{const raw=String(read());if(c.value!==raw){c.value=raw;c.select()}}
  c.onblur=show
  show()
 }

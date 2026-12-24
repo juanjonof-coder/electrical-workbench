@@ -319,10 +319,12 @@ function converterDemand(p,n,loads,season){
  if(!(eta>0&&eta<=100))fail('Enter converter efficiency')
  if(!(s.linePF>0&&s.linePF<=1))fail('Enter lagging input displacement PF')
  if(!drive&&!known(s.chargeKW))fail('Enter AC charger kW, including zero if idle')
+ const inputPF=positive(s.truepf)?+s.truepf:drive&&d?.asset===n.id&&d.load===loads[0].id&&positive(d.truepf)?+d.truepf:null
+ if(inputPF>s.linePF*1+1e-9)fail('Check true input PF against displacement PF')
  const output=loads.reduce((sum,l)=>sum+watts(p,l,season).kw,0)
  const kw=output*100/eta+(drive?0:+s.chargeKW)
  if(!Number.isFinite(kw)||kw<0)fail('Review output demand')
- return {kw,kvar:kw*Math.sqrt(1/(s.linePF*s.linePF)-1),note:n.tag+' · AC input '+num(kw)+' kW at '+eta+'% efficiency and '+s.linePF+' lagging displacement PF. Output '+num(output)+' kW. Normal conversion only. No bypass, harmonics or output voltage solution.'}
+ return {kw,eta,inputPF,pf:+s.linePF,kvar:kw*Math.sqrt(1/(s.linePF*s.linePF)-1),note:n.tag+' · AC input '+num(kw)+' kW at '+eta+'% efficiency and '+s.linePF+' lagging displacement PF. Output '+num(output)+' kW. Normal conversion only. No bypass, harmonics or output voltage solution.'}
 }
 function faults(p,net=route(p)){
  const results=new Map(),adj=new Map(),injections=new Map()

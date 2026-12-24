@@ -156,6 +156,9 @@ function source(p,id,ref,x,A,path){
  if(type==='record'){
   const n=one(p.nodes,key),s=D.specOf(p,n),hz=D.frequency(p,n)
   const data={hrg:{volts:n.volts,hz},duty:{volts:n.volts,hz,sccr:n.sccr,short:s.shortTime,hold:s.duration},branch:{system:n.volts,sccr:n.sccr},battery:{eff:s.eff},spectrum:{volts:n.volts},stages:{line:n.volts},generator:{hz},motor:{hz},sequence:{hz},flash:{hz}}
+  if(id==='spectrum'&&D.kind(n)==='transformer'&&n.capacity>0&&n.volts>0){
+   data.spectrum.ratedA=1000*n.capacity/(Math.sqrt(3)*n.volts)
+  }
   if(id==='battery')requireValue(D.kind(n)==='ups','Select a UPS.')
   if(['duty','hrg','spectrum','flash','sequence','stages'].includes(id))requireValue(+n.phases===3,'Verify three-phase equipment.')
   return data[id]||{}
@@ -250,6 +253,9 @@ function resolve(id,p,x,A,path=[id]){
    requireValue(Object.hasOwn(data,k)&&(present(data[k])||k==='branches'&&b.type==='mesh'),'Missing linked '+k+' from '+b.label+'. Review the source or unlink it.')
    y[k]=data[k]
   }
+ }
+ if(id==='spectrum')for(const b of x.references||[])if(b.type==='record'&&b.fields.includes('ratedA')){
+  requireValue(+one(p.nodes,b.key).volts===+y.volts,'Transformer secondary voltage differs from the spectrum. Relink both voltage and winding current.')
  }
  return y
 }

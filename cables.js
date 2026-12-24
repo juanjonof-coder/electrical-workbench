@@ -18,6 +18,12 @@ const optsList={7:['A','kVA','kW in','HP out'],11:['TC · Std','TC · All','1C C
 const fresh=()=>['','','','','','','','A','','','', 'TC · Std','Tray',1,30,90,75,75,'Open',0,'None',3,'Auto'];
 const fmt=(v,n=2)=>Number(v.toFixed(n));
 const unit=s=>Number(s)>=250?' kcmil':' AWG';
+// Shared nominal metal area for phase and protective-conductor thermal checks.
+function thermalArea(size){
+ if(+size>=250)return +size*1000*Math.PI*.0254**2/4
+ const gauge=String(size).includes('/')?1-parseInt(size):+size
+ return Math.PI/4*(.127*92**((36-gauge)/39))**2
+}
 function perKft(s,family,route,rx){
  if(isSingleTray(family,route)){
   if(!airRows.some(a=>a[0]===s))return {}
@@ -439,6 +445,6 @@ const notes=[trayNote,
  'Drop assumes one continuous tray cable through a dedicated final raceway under equivalent thermal conditions. Include its length in total feet. Choose Changed when conditions differ to withhold results. Verify fill and bonding. Parallel sets use equal sharing with a separate raceway per set and a 1/0 lower size limit. Confirm actual installation.',
  'Tab moves between inputs, Enter moves down. Paste tab-separated input cells in display order. Each sheet repeats the cable ID. Blue cells are editable, shaded cells follow the project. Amber indicates review. Red indicates an incomplete or failed check. CSV includes pending entries.'
 ]
-return {trayNote,airRows,trayPath,isSingleTray,routesFor,render,open,calc,perKft,registry,evaluate,make,outputs,matrix,reference:()=>({amps,imp,ambient,tc,airRows})}
+return {trayNote,airRows,trayPath,isSingleTray,routesFor,render,open,calc,perKft,thermalArea,registry,evaluate,make,outputs,matrix,reference:()=>({amps,imp,ambient,tc,airRows})}
 })()
 if(typeof module!=='undefined')module.exports=CableSheet

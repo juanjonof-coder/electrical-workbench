@@ -51,7 +51,7 @@ function bank(s){
 const list=x=>[...x.nodes,...x.loads]
 // 01  Nameplate register. The same definitions drive the equipment editor.
 const shared=[['sheet','Data sheet / drawing'],['revision','Data revision'],['serial','Serial number'],['enclosure','Enclosure rating'],['standard','Basis / standard'],['verified','Data source',['','Assumed','Vendor','As built']]]
-const acInput=[['linePF','Input displacement PF · lagging',.001,1],['reverse','Upstream fault contribution',['','No backfeed','Possible / unknown']],['reverseRef','No-backfeed basis · document and mode']]
+const acInput=[['truepf','True input PF · optional RMS check',.001,1],['linePF','Input displacement PF · lagging',.001,1],['reverse','Upstream fault contribution',['','No backfeed','Possible / unknown']],['reverseRef','No-backfeed basis · document and mode']]
 const extra={
  transformer:[['hvBIL','HV BIL kV',.1],['lvBIL','LV BIL kV',.1],['rise','Rise °C',1],['noLoad','Core loss kW',0],['loadLoss','Rated copper loss kW',0],['fanKva','Forced cooling kVA',.01],['ground','Neutral grounding']],
  generator:[['studyR','Load flow source R mΩ',0],['studyX','Load flow source X mΩ',0],['x2','X₂ %',.001],['x0','X₀ %',.001],['xdp','Xd′ %',.001],['ratingClass','Duty'],['ground','Neutral grounding']],
@@ -100,15 +100,44 @@ api.assets=(p,x={})=>{
  }
  return out({'Assets':rows.length,'Review':rows.filter(r=>r.at(-1)!=='—').length},['Tag','Class','V','Ph','Manufacturer','Model','Source','Rev','Basis','Review'],rows)
 }
+// Keep converter output nameplate checks on the load side. Propagate AC input
+// to ancestors once. No cable losses in demand or availability screens.
+function acTotals(p,a,k,scope=null){
+ const tree=scope?[scope]:[...a.roots]
+ for(const b of tree)tree.push(...b.children)
+ for(const b of tree.reverse()){
+  if(D.electronic(b.n)){
+   check(!b.children.length&&b.incoming[0]?.from&&!b.incoming[0].tie&&!(b.n.buses?.length>1),b.label+' requires a single normal converter feeder.')
+   b.input=D.converterDemand(p,b.n,b.loads,k)
+   if(!b.input.inputPF||!(b.n.spec?.inputA>0))a.notes.push(b.label+' · RMS input unverified. Supply true PF and input rating.')
+   if(b.n.spec?.inputA>0&&b.input.kw*1000/(rt*b.n.volts*(b.input.inputPF||b.input.pf))>b.n.spec.inputA){b.over=true;b.limits.push('Input A')}
+  }else if(b.children.some(c=>c.input||c.converted)){
+   b.converted=true
+   const parts=[...b.children.map(c=>c.input||c),...b.loads.map(l=>D.watts(p,l,k))]
+   b.kw=parts.reduce((s,y)=>s+y.kw,0);b.kvar=parts.reduce((s,y)=>s+y.kvar,0)
+   b.kva=hyp(b.kw,b.kvar)
+   b.amps=b.mixed?null:b.kva*1000/(+b.n.volts*Math.sqrt(b.n.phases||3))
+   b.limits=D.ratingIssues(b,b.kw,b.kva,b.amps);b.over=!!b.limits.length
+  }
+ }
+ if(tree.some(b=>b.input))a.notes.push('Normal AC converter inputs include conversion losses and entered charger demand. No feeder losses. Converter ratings apply to output unless marked input.')
+ return a
+}
 // 02  Contingencies are non-mutating overlays on the user's switch positions.
 api.security=(p,x)=>{
- const k=x.season,base=net(p,k),rows=[],notes=[...base.notes]
+ const k=x.season,base=acTotals(p,net(p,k),k),rows=[],notes=[...base.notes]
  check(base.roots.length,'No live incoming source.')
+ check(!base.loose.length,'Assign all loads before evaluating outages.')
+ const converters=base.all.some(b=>D.electronic(b.n))
+ if(converters)notes.push('Lost kW is disconnected end use. Live kW is source demand. No battery ride-through or automatic bypass simulated.')
  const known=new Set(base.all.filter(b=>b.live).flatMap(b=>b.loads))
  const kw=new Map([...known].map(l=>[l,D.watts(p,l,k).kw]))
  const run=(label,v)=>{
   const a=D.route(v,k)
   if(!a.valid){rows.push([label,'—','—','—','—','—',a.errors.join(' · ')]);return}
+  if(converters){
+   try{acTotals(v,a,k)}catch(error){rows.push([label,'—','—','—','—','—',error.message]);return}
+  }
   const lost=a.offline.filter(l=>known.has(l))
   const loss=lost.reduce((sum,l)=>sum+kw.get(l),0)
   const overloaded=a.all.filter(b=>b.live&&b.over).map(b=>b.label)
@@ -135,7 +164,7 @@ api.security=(p,x)=>{
  const rootsKW=base.roots.reduce((w,q)=>w+q.kw,0)
  const candidates=base.all.filter(b=>b.live&&(b.over||b.mixed||b.kva>0&&!(b.rating||+b.n.capacity>0)))
  for(const g of groups.values()){
-  if(base.roots.some(r=>r.mixed)){
+  if(converters||base.roots.some(r=>r.mixed)){
    const switches={...p.switches}
    for(const l of g)switches[l.id]=false
    run('Out · '+(g[0].source?g[0].to.n.tag:g[0].to.label),{...p,switches})
@@ -188,9 +217,14 @@ function demandCase(p,x){
   }
   const tree=b?[b]:[...a.roots]
   check(tree.length,'No energized bus.')
+  acTotals(p,a,key,b)
   let w=0,q=0,scalar=0,n=0
   for(const z of tree){
    tree.push(...z.children)
+   if(z.input){
+    w+=z.input.kw;q+=z.input.kvar;scalar+=hyp(z.input.kw,z.input.kvar);n+=z.loads.length
+    continue
+   }
    for(const l of z.loads){
     const y=D.watts(p,l,key)
     w+=y.kw;q+=y.kvar;scalar+=y.kva;n++
@@ -257,17 +291,26 @@ api.transformer=(p,x)=>{
 const reactive=(kw,pf)=>kw*Math.sqrt(1/(pf*pf)-1)
 api.generator=(p,x)=>{
  const network=x.bus?net(p,x.season):null,a=network?.items.get(x.bus)
+ if(a?.live)acTotals(p,network,x.season,a)
  const notes=[...(network?.notes||[])]
  if(network?.offline.length)notes.push(network.offline.length+' offline loads excluded.')
  check(!x.bus||a?.live,'Select an energized bus.')
  let removed=null
- let w=a?a.kw:val(x.pre,'preload kW'),q=a?a.kvar:w?reactive(w,pos(x.prepf,'preload PF',1)):0
+ if(a?.input)notes.push('Selected converter uses AC input demand.')
+ let w=a?(a.input||a).kw:val(x.pre,'preload kW'),q=a?(a.input||a).kvar:w?reactive(w,pos(x.prepf,'preload PF',1)):0
  if(a&&x.exclude){
   const tree=[a]
   for(const q of tree)tree.push(...q.children)
   const l=tree.flatMap(b=>b.loads).find(l=>l.id===x.exclude)
   check(l,'The new step must be a supplied load in the chosen preload scope.')
-  const y=D.watts(p,l,x.season);removed=y
+  const c=tree.find(b=>b.loads.includes(l))?.input
+  let y=D.watts(p,l,x.season)
+  if(c){
+   const kw=y.kw*100/c.eta
+   y={kw,kvar:reactive(kw,c.pf)}
+   notes.push('Step exclusion removes the AC input share. Charger demand remains in preload. Enter the new step on the input side.')
+  }
+  removed=y
   w=Math.max(0,w-y.kw);q=Math.max(0,q-y.kvar)
   notes.push(l.tag+' removed from preload. Its new duty uses the entered step.')
  }
@@ -367,8 +410,10 @@ api.motor=(p,x)=>{
 api.drive=(p,x)=>{
  const m=shaftData(p,x),v=pos(x.supply,'input V'),eff=pct(x.deff,'drive efficiency')
  const dpf=pos(x.truepf,'true input PF',1),amps=pos(x.fla,'nameplate motor A')
- const input=m.kw*1000/(m.eff*eff*rt*v*dpf)
- const quality={},warnings=[]
+ const disp=x.asset&&p?.nodes?.find(n=>n.id===x.asset)?.spec?.linePF
+ check(!disp||dpf<=+disp+1e-9,'True PF exceeds the linked displacement PF. Check both values.')
+ const inputKW=m.kw/(m.eff*eff),input=inputKW*1000/(rt*v*dpf)
+ const quality={'Est. input kW':inputKW,'Est. input kVA':inputKW/dpf},warnings=[]
  if(filled(x.spectrum)){
   const orders=new Set()
   let h2=0
@@ -434,11 +479,6 @@ api.drive=(p,x)=>{
  return out({...quality,'Est. input A':input,'Effective output A':rated,'Peak limit A':peak,'Cycle RMS A':rms,'Peak demand A':max,'Worst overload s':over,'Cycle length s':seconds,'Min catalog output A':required,'Est. motor A':motorA},['Step','Time s','Motor A','Drive %','Duty'],cycle,notes)
 }
 // 08  Supplement the project worksheet with per-conductor fault energy and second duty.
-function mm(size){
- if(+size>=250)return +size*1000*Math.PI*.0254**2/4
- const gauge=String(size).includes('/')?1-parseInt(size):+size
- return Math.PI/4*(.127*92**((36-gauge)/39))**2
-}
 api.cable=(p,x)=>{
  const link=x.cable&&(p.cables||[]).find(c=>c.id===x.cable)
  check(!x.cable||link,'Cable removed. Select another run.')
@@ -478,7 +518,7 @@ api.cable=(p,x)=>{
   if(z.error)continue
   need=z.need
   const each=Math.min(z.term,z.correct*der,z.singleTray?z.ceiling*der:z.ceiling)
-  const cap=each*z.sets,area=mm(size)
+  const cap=each*z.sets,area=C.thermalArea(size)
   const drop=100*rt*start*(z.R*pf+z.X*Math.sqrt(1-pf*pf))*v[10]/(1000*z.sets*v[3])
   const issues=[cap+1e-8<z.need?'Ampacity':'',!z.okV?'Run VD':'',drop>max+1e-10?'Start VD':'',required>area+1e-8?'Fault':'']
   rows.push([size,area,cap,z.pct,drop,limited?(k*area)**2:k*area/Math.sqrt(t)/1000,issues.filter(Boolean).join(' · ')||'Within inputs'])
@@ -591,7 +631,7 @@ api.flow=(p,x)=>{
   }else if(!['generator','utility'].includes(kind))notes.push(q.label+' assumed to be a regulated incoming source.')
   if(D.electronic(n)){
    const c=D.converterDemand(p,n,q.loads,x.season)
-   b.s=[c.kw/1000,c.kvar/1000];notes.push(c.note)
+   b.input=c;b.s=[c.kw/1000,c.kvar/1000];notes.push(c.note)
   }else for(const l of q.loads){const z=D.watts(p,l,x.season);b.s=add(b.s,[z.kw/1000,z.kvar/1000])}
   buses.set(q.id,b)
  }
@@ -621,7 +661,12 @@ api.flow=(p,x)=>{
   const issues=[100*mag(v)<low-1e-7?'Low V':'',100*mag(v)>high+1e-7?'High V':'',...D.ratingIssues(q,flow[0],mag(flow),amps)].filter(Boolean)
   if(D.electronic(q.n)){
    issues.splice(0,issues.length,...issues.filter(t=>t==='Low V'||t==='High V'))
-   if(+q.n.spec?.inputA>0&&amps>+q.n.spec.inputA)issues.push('Input A')
+   let rms=amps
+   if(b.input.inputPF){
+    rms=b.input.kw*1000/(rt*volts*b.input.inputPF)
+    notes.push(q.label+' · estimated input RMS '+rms.toFixed(2)+' A at true PF '+b.input.inputPF+'. Bus current and feeder losses use fundamental current only.')
+   }else issues.push('RMS input unverified')
+   if(+q.n.spec?.inputA>0&&rms>+q.n.spec.inputA)issues.push('Input A')
    if(!(q.n.spec?.inputA>0))issues.push('Input rating unchecked')
   }
   if(issues.length)flags++
@@ -710,7 +755,7 @@ api.sequence=(p,x,focus=false)=>{
 const mapping={
  transformer:{hv:'inlet',lv:'volts',ph:'phases',rated:'capacity',tap:'spec.tap',z:'spec.z',xr:'spec.xr',core:'spec.noLoad',cu:'spec.loadLoss'},
  generator:{rating:'capacity',engine:'spec.kwRated'},
- drive:{supply:'inlet',maxV:'volts',input:'spec.inputA',output:'spec.outputA',overload:'spec.overload',seconds:'spec.seconds',allowed:'spec.length',filter:'spec.filter',choke:'spec.reactor'},
+ drive:{truepf:'spec.truepf',deff:'spec.eff',supply:'inlet',maxV:'volts',input:'spec.inputA',output:'spec.outputA',overload:'spec.overload',seconds:'spec.seconds',allowed:'spec.length',filter:'spec.filter',choke:'spec.reactor'},
  motor:{rpm:'spec.rpm',lra:'spec.lra',poles:'spec.poles',hz:'frequency'},
  ground:{volts:'volts',hz:'frequency'}
 }
@@ -766,6 +811,7 @@ api.focus=(id,p,inputs)=>{
   const m=shaftData(p,x)
   Object.assign(x,{shaft:m.kw,eff:100*m.eff,volts:m.v,pf:m.pf})
  }
+ if(id==='drive'&&x.asset)Object.assign(x,api.links(id,p,x))
  if(id==='drive'&&x.shaft>0&&x.eff>0&&x.deff>0)x.inputKW=x.shaft*1e4/(x.eff*x.deff)
  if(id==='segments'&&x.cable){
   const {v,z}=reuse.cable(p,x.cable)

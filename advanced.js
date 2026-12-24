@@ -92,7 +92,7 @@ add('relay','Relay & CT check','Convert relay pickups to primary amps and calcul
   const z=f>=ins?d:Infinity,s=Math.min(t,z)
   return [f,f/r,M,v,t===Infinity?null:t,z===Infinity?null:z,s===Infinity?null:s+br,s===Infinity?'No pickup':v>cap?'CT burden':z<=t?'50':'51']
  })
- return result({'Review':status(load<Math.min(ins,i)&&rows.every(q=>q[6]!=null&&q[3]<=cap)),'51 primary A':i,'50 primary A':ins===Infinity?'Off':ins,'Load / 51 %':100*load/i},['Fault A','CT A','51 ×','CT V','51 s','50 s','Clear s','Governs'],rows,['Ideal CT and steady current. Check CT performance before using clearing times.'])
+ return result({'Review':status(load<Math.min(ins,i)&&rows.every(q=>q[6]!=null&&q[3]<=cap)),'51 primary A':i,'50 primary A':ins===Infinity?'Off':ins,'Load / 51 %':100*load/i},['Fault A','CT A','51 ×','CT V','51 s','50 s','Clear s','Governs'],rows,['Each row starts with a fully reset relay. Prior trips, thermal memory and delayed reset can shorten actual operating times. Check CT performance before using clearing times.'])
 })
 
 
@@ -104,7 +104,7 @@ const ccc=n=>n<=3?1:n<=6?.8:n<=9?.7:n<=20?.5:n<=30?.45:n<=40?.4:.35
 add('segments','Cable route sections','Verify one fixed conductor through changing tray, conduit and flexible sections. Compare with a linked worksheet trial.',
  [['cable','Project trial','','cable'],dims('wire','Trial AWG / kcmil'),sel('metal','Metal',metals),['volts','Line V'],['amps','Running A'],['need','Required A'],['pf','Running PF'],['sets','Equal parallel sets',1],sel('ins','Insulation °C',['90','75']),sel('end','Lower terminal °C',['75','60']),['limit','Run drop limit %'],['start','Start A',0],['spf','Start PF'],['smax','Start drop limit %'],['ka','Fault kA per conductor'],['duration','Worst clearing s'],['k','Verified k · A√s/mm²'],list('sections','Path  ·  ft  ·  °C  ·  CCC  ·  R  ·  X')],
  {wire:'4/0',volts:480,amps:175,need:219,pf:.88,limit:3,start:680,spf:.34,smax:10,ka:12,duration:.2,k:143,sections:'tray 220 35 3 .063 .052\nconduit 35 40 3 .063 .048\nflex 6 40 3 .065 .056'},
- 'Single conductors, balanced 60 Hz up to 600 V. One row per section. Enter tray, spaced, covered, conduit or flex followed by length in feet, ambient °C, current-carrying conductors per raceway (enter 3 for tray), actual R and X per conductor in Ω/kft. Use covered for continuous solid unventilated cover over 6 ft. Spaced requires a single uncovered layer with one diameter clear. The lowest section limit applies without short-section relief. Verify installation eligibility, physical spacing, termination ratings, equal sharing and fault division.',
+ 'Single conductors, balanced 60 Hz up to 600 V. One row per section. Enter tray, spaced, covered, conduit, flex or nipple followed by length in feet, ambient °C, current-carrying conductors per raceway (enter 3 for tray), actual R and X per conductor in Ω/kft. Use covered for continuous solid unventilated cover over 6 ft. Spaced requires a single uncovered layer with one diameter clear. The lowest section limit applies. Nipple is for a complete, separate raceway ≤24 in only, with no grouping adjustment. Never split one raceway into short sections to omit adjustment. Verify installation eligibility, physical spacing, termination ratings, equal sharing and fault division.',
  (x,p)=>{
  let s=x.wire,f='1C '+x.metal,V=x.volts,i=x.amps,need=x.need,pf=x.pf,n=x.sets,b=x.ins,e=x.end,length=null
  if(x.cable){
@@ -119,27 +119,31 @@ add('segments','Cable route sections','Verify one fixed conductor through changi
  i=num(i,'current');V=num(V,'volts',1,600);n=exact(n,'sets',1,100);need=num(need,'required A',i);pf=num(pf,'PF',.00001,1)
  const start=num(x.start,'starting A',0),spf=start?num(x.spf,'start PF',.00001,1):1
  const lim=num(x.limit,'drop limit'),slim=start?num(x.smax,'start limit'):1
- const area=cm(s)*.0005067075,req=1000*num(x.ka,'kA')*sqrt(num(x.duration,'time',.1,5))/num(x.k,'material constant')
+ const area=C.thermalArea(s),req=1000*num(x.ka,'kA')*sqrt(num(x.duration,'time',.1,5))/num(x.k,'material constant')
  let ft=0,R=0,X=0
- const rows=String(x.sections||'').trim().split(/\r?\n/).map((line,j)=>{
+ const rows=String(x.sections||'').trim().split(/\r?\n/).map((line,j,sections)=>{
   const a=line.trim().split(/\s+/),path=a.shift().toLowerCase(),name='section '+(j+1)
-  check(j<100&&a.length===5&&['tray','spaced','covered','conduit','flex'].includes(path),'Use path, ft, °C, CCC, R and X for '+name+'.')
+  check(j<100&&a.length===5&&['tray','spaced','covered','conduit','flex','nipple'].includes(path),'Use path, ft, °C, CCC, R and X for '+name+'.')
   const [l,t,k,r,y]=a.map((v,h)=>num(v,name,h===1?0:1e-12))
-  const race=path==='conduit'||path==='flex',cover=path==='covered'
+  const nipple=path==='nipple',race=path==='conduit'||path==='flex'||nipple,cover=path==='covered'
+  if(nipple){
+   check(l<=2,name+' · independent raceway exceeds 24 in. Use conduit or flex.')
+   check(![sections[j-1],sections[j+1]].some(row=>row&&/^\s*(nipple|conduit|flex)\s/i.test(row)),name+' · enter the full raceway length as one section.')
+  }
   check(Number.isInteger(k)&&(race?k>=3:k===3),name+' · check current-carrying conductors.')
   check(!cover||l>6,'Use tray for a standalone solid cover of 6 ft or less.')
   const rx=race?null:{size:s,family:f,route:path==='spaced'?'Tray spaced':'Tray',r,x:y}
   const z=C.calc(['','','',V,i,need,pf,'A','','',l,f,race?'PVC':path==='spaced'?'Tray spaced':'Tray',n,t,b,e,e,cover?'Solid':'Open',cover?l:0,'None',3,s,rx])
   check(!z.error,name+' · '+z.error)
-  const adj=race?ccc(k):1,amp=Math.min(z.term,z.correct*adj)*n
+  const adj=race&&!nipple?ccc(k):1,insulated=z.correct*adj,amp=Math.min(z.term,insulated)*n
   ft+=l;R+=r*l/1000;X+=y*l/1000
-  return [j+1,path,l,t,z.corr,z.trayFactor,adj,amp,status(amp>=need)]
+  return [j+1,path,l,t,z.corr,z.trayFactor,adj,amp,insulated,status(amp>=need)]
  })
  check(length===null||Math.abs(length-ft)<.01,'Sections must total '+length+' ft.')
  const worst=rows.reduce((a,b)=>a[7]<b[7]?a:b)
  const vd=(a,f)=>100*rt*a*(R*f+X*sqrt(1-f*f))/n/V
  const v=vd(i,pf),vs=vd(start,spf)
- return result({'Review':status(worst[7]>=need&&v<=lim&&vs<=slim&&area>=req),'Governing section':worst[0],'Total available A':worst[7],'Required A':need,'Run drop %':v,'Start drop %':start?vs:null,'Area mm²':area,'Fault minimum mm²':req,'Route ft':ft,'Net mΩ R':R*1000/n,'Net mΩ X':X*1000/n},['#','Path','ft','°C','Ambient ×','Tray ×','CCC ×','Total A','Review'],rows,[C.trayNote,'Thermal check uses constant symmetrical current. Verify actual let-through and PE separately.'])
+ return result({'Review':status(worst[7]>=need&&v<=lim&&vs<=slim&&area>=req),'Governing section':worst[0],'Total available A':worst[7],'Required A':need,'Run drop %':v,'Start drop %':start?vs:null,'Area mm²':area,'Fault minimum mm²':req,'Route ft':ft,'Net mΩ R':R*1000/n,'Net mΩ X':X*1000/n},['#','Path','ft','°C','Ambient ×','Tray ×','CCC ×','Total A','Before terminals A/set','Review'],rows,[rows.some(r=>r[1]==='nipple')?'Separate raceway ≤24 in. NEC 310.15(C)(1) grouping adjustment omitted. Ambient and terminal limits still apply.':'',C.trayNote,'Thermal check uses constant symmetrical current. Verify actual let-through and PE separately.'])
  },{sections:'Route in order · R and X in Ω/kft'},(k,x)=>!x.cable||!['wire','metal','volts','amps','need','pf','sets','ins','end'].includes(k))
 const eg=[[15,'14','12'],[20,'12','10'],[60,'10','8'],[100,'8','6'],[200,'6','4'],[300,'4','2'],[400,'3','1'],[500,'2','1/0'],[600,'1','2/0'],[800,'1/0','3/0'],[1000,'2/0','4/0'],[1200,'3/0','250'],[1600,'4/0','350'],[2000,'250','400'],[2500,'350','600'],[3000,'400','600'],[4000,'500','750'],[5000,'700','1250'],[6000,'800','1250']]
 add('bond','Grounding conductors','Screen equipment grounding, grounding electrode or common supply-side bonding sizes.',
@@ -147,6 +151,8 @@ add('bond','Grounding conductors','Screen equipment grounding, grounding electro
  {oc:400,actual:'2',phaseSize:'500',energy:4e6,k:143},
  'General NEC table screens 250.122, 250.66 and 250.102(C)(1). Apply the EGC area multiplier only where required. Verify special electrodes, parallel paths, motor exceptions, conductor caps, routing, effective fault path and bonding. Large dissimilar-metal bonds require separate equivalent sizing.',
  x=>{
+ check(['Equipment ground','Electrode conductor','Main or supply bond'].includes(x.basis)&&metals.includes(x.metal),'Select the grounding function and metal.')
+ if(x.basis!=='Equipment ground')check(metals.includes(x.phaseMetal),'Select phase conductor metal.')
  const al=x.metal==='Al',idx=al?2:1
  let s,req,basis,thermal=0
  if(x.basis==='Equipment ground'){
@@ -161,8 +167,10 @@ add('bond','Grounding conductors','Screen equipment grounding, grounding electro
   if(j===6&&basis!=='250.66'){check(x.phaseMetal===x.metal,'Large bond · verify the equivalent phase area in the bonding material.');req=.125*phase;s='12.5%'}else req=cm(s)
  }
  if(filled(x.energy)||filled(x.k))thermal=sqrt(num(x.energy,'fault energy'))/num(x.k,'material constant')
- const min=Math.max(req,thermal/.0005067075),candidate=sizes.find(a=>cm(a)>=min)
- return result({'Table':basis,'Base':s,'Required cmil':min,'Thermal min mm²':thermal||null,'Screened size':candidate||'Outside range','Proposed':status(cm(x.actual)>=min)},[],[],['Sizes through 4/0 are AWG. Larger sizes are kcmil. Confirm installation-specific minimums.'])
+ // Use table cmil for code sizing, nominal geometry for thermal withstand.
+ const min=Math.max(req,thermal/(Math.PI*.0254**2/4))
+ const meets=a=>cm(a)>=req&&C.thermalArea(a)+1e-8>=thermal,candidate=sizes.find(meets)
+ return result({'Table':basis,'Base':s,'Required cmil':min,'Thermal min mm²':thermal||null,'Screened size':candidate||'Outside range','Proposed':status(meets(x.actual))},[],[],['Sizes through 4/0 are AWG. Larger sizes are kcmil. Confirm installation-specific minimums.'])
  },{},(k,x)=>['oc','increase'].includes(k)?x.basis==='Equipment ground':['phaseMetal','phaseSize','runs'].includes(k)?x.basis!=='Equipment ground':true)
 
 
@@ -266,15 +274,17 @@ function arc(x,p){
  const G=num(x.gap,'gap mm',lv?6.35:19.05,lv?76.2:254),d=num(x.distance,'distance mm',305)
  const ec=x.config,open=['VOA','HOA'].includes(ec)
  check(Object.hasOwn(model,ec)&&[50,60].includes(+x.hz),'Select the electrode arrangement and frequency.')
- let cf=1,box='Open air'
+ let cf=1,box='Open air',sizeNote=''
  if(!open){
-  const w=num(x.width,'width mm',1,1244.6),h=num(x.height,'height mm',1,1244.6),depth=num(x.depth,'depth')
+  const w=num(x.width,'width mm',1),h=num(x.height,'height mm',1),depth=num(x.depth,'depth')
+  // IEEE 1584-2018 §4.8.1 limits correction dimensions independently.
+  if(w>1244.6||h>1244.6)sizeNote='Enclosure opening exceeds the test range. Correction uses '+Math.min(w,1244.6)+' × '+Math.min(h,1244.6)+' mm per IEEE 1584-2018 §4.8.1. Verify applicability.'
   check(w>4*G,'Enclosure width must exceed four gaps.')
   const shallow=w<508&&h<508&&v<.6&&depth<=203.2
   box=shallow?'Shallow':'Typical'
   const k=ec==='VCB'?(v+4)/20:(v+10)/(ec==='VCBB'?24:22)
   const eq=(z,height)=>z<508&&!shallow?20:z<=660.4||height&&ec==='VCB'?z/25.4:26+(z-660.4)*k/25.4
-  const size=(eq(w,false)+eq(h,true))/2
+  const size=(eq(Math.min(w,1244.6),false)+eq(Math.min(h,1244.6),true))/2
   const arrays={VCB:[[.4325,.03441,-.000302],[.6222,-.02556,.002222]],VCBB:[[.479,.032,-.0002976],[-.2778,.1194,-.002778]],HCB:[[.6899,.01935,-.0001923],[.4778,.03722,-.0005556]]}
   cf=shallow?1/poly(arrays[ec][1],size):poly(arrays[ec][0],size)
   check(cf>0,'Enclosure correction outside model.')
@@ -287,7 +297,7 @@ function arc(x,p){
  const ratio=tt?num(x.portion,'clearing-device A per bus A'):1
  const currents=[nominal,nominal*reduced]
  const prelim={'3φ bolted kA':B,'Arc kA':nominal,'Reduced arc kA':currents[1],'Enclosure':box,'CF':cf}
- if(!tt&&x.bus&&(!x.basisKA||Math.abs(+x.basisKA-B)>Math.max(.000005,B*1e-7)||+x.basisV!==+volts))return result({...prelim,'Line V':volts,Review:'HOLD'},[],[],['Confirm the displayed fault kA and voltage in the timing inputs. Recheck both times for this operating case.'])
+ if(!tt&&x.bus&&(![x.basisKA,x.basisV].every(t=>['string','number'].includes(typeof t)&&Number.isFinite(+t)&&+t>0)||Math.abs(+x.basisKA-B)>Math.max(.000005,B*1e-7)||+x.basisV!==+volts))return result({...prelim,'Line V':volts,Review:'HOLD'},[],[],['Confirm the displayed fault kA and voltage in the timing inputs. Recheck both times for this operating case.'])
  if(!tt&&(!filled(x.t1)||!filled(x.t2)))return result({...prelim,Review:'HOLD'},[],[],['Enter both total clearing times for the displayed arcing currents.'])
  const rows=currents.map((current,j)=>{
   const time=tt?at(a,current*1000*ratio)*1000:num(j?x.t2:x.t1,'arc duration ms')
@@ -304,7 +314,7 @@ function arc(x,p){
  const worst=rows[0][4]>=rows[1][4]?rows[0]:rows[1]
  return result({'Max cal/cm²':worst[5],'Boundary mm':Math.max(...rows.map(r=>r[6])),'Governing energy':worst[0],...prelim},
  ['Case','Arc kA','Device kA','Total ms','J/cm²','cal/cm²','Boundary mm'],rows,
- [x.bus?'Linked initial fault current. Review every source contribution and operating state.'+boundary:'',tt?'Uses the downstream maximum clearing envelope. Confirm current division remains constant.':'Times entered independently. Recheck both times after any input change.', 'No time cap. Single-stage AC model only. Verify field geometry, work location, upstream device and arc duration. Do not issue labels or choose PPE from this screen.'])
+ [sizeNote,x.bus?'Linked initial fault current. Review every source contribution and operating state.'+boundary:'',tt?'Uses the downstream maximum clearing envelope. Confirm current division remains constant.':'Times entered independently. Recheck both times after any input change.', 'No time cap. Single-stage AC model only. Verify field geometry, work location, upstream device and arc duration. Do not issue labels or choose PPE from this screen.'])
 }
 add('flash','Arc flash','Evaluate normal and reduced arcing current, clearing time, incident energy and boundary.',
  [['op','Switch case','','op'],['bus','Faulted bus','','bus'],['volts','Line V'],['bf','3φ bolted kA'],sel('hz','Frequency Hz',['60','50']),sel('config','Electrodes',['VCB','VCBB','HCB','VOA','HOA']),['gap','Conductor gap mm'],['distance','Working distance mm'],['width','Box width mm'],['height','Box height mm'],['depth','Box depth mm'],sel('timing','Timing',['Manual','Curve']),['basisKA','Timing basis · bolted kA'],['basisV','Timing basis · V'],['t1','Normal total ms'],['t2','Reduced total ms'],['tcCase','Saved coordination inputs','','tcCase'],['portion','Device A per bus A'],list('tc','Device A and total clearing seconds')],
@@ -342,6 +352,7 @@ add('branch','Branch & assembly limits','Check conductor, protection and assembl
  {rated:160,factor:1.25,mca:200,required:200,amp:230,minTrip:180,maxTrip:400,marked:300,trip:225,system:480,device:480,duty:21,ir:25,sccr:25},
  'Use verified motor FLC or drive input current, marked HVAC limits, or engineering minimum for the remaining applications. Enter the governing rules and maximums for the exact installation. For tested series combinations verify the listed pair, markings, line-side rating, device class and intervening motors. Do not use a series rating as an assembly rating. Confirm inrush, damage curves, overload protection, voltage configuration and manufacturer conditions separately.',
  x=>{
+ check(['Motor','VFD','HVAC','Feeder / tie','Transformer','Busway'].includes(x.application)&&['Fully rated','Tested series'].includes(x.series),'Choose a branch application and protection basis.')
  const special=['Motor','VFD'].includes(x.application)
  const need=special?num(x.rated,'current')*num(x.factor,'multiplier',1):x.application==='HVAC'?num(x.mca,'MCA'):num(x.required,'required A')
  const cap=num(x.amp,'capacity'),trip=num(x.trip,'protection'),ir=num(x.ir,'IR'),duty=num(x.duty,'duty')
@@ -354,25 +365,27 @@ add('branch','Branch & assembly limits','Check conductor, protection and assembl
  return result({'Limits':status(limits.every(([,a,b])=>a<=b)),'Required A':need,'Conductor margin A':cap-need},['Item','Demand','Limit','Margin','Review'],limits.map(([k,a,b])=>[k,a,b,b-a,status(a<=b)]),['User-entered limits. Verify equipment-specific protection and listing conditions.'])
  },{},(k,x)=>['rated','factor'].includes(k)?['Motor','VFD'].includes(x.application):k==='mca'?x.application==='HVAC':k==='required'?!['Motor','VFD','HVAC'].includes(x.application):['pair','motors','mark','parentIR','parentKA'].includes(k)?x.series==='Tested series':true)
 add('spectrum','Harmonics & compensation','Compare transformer harmonic duty and power factor correction at the selected load.',
- [['kw','Active input kW'],['pf','Lagging displacement PF'],['target','Target displacement PF'],['volts','Line voltage V'],['demand','Maximum demand A'],['bank','Proposed capacitor kvar'],['available','Short circuit MVA'],list('harmonics','Harmonic order and line RMS A')],
+ [['kw','Active input kW'],['pf','Lagging displacement PF'],['target','Target displacement PF'],['volts','Line voltage V'],['demand','Maximum demand A'],['bank','Proposed capacitor kvar'],['available','Short circuit MVA'],['ratedA','Winding rated A · optional · links use secondary'],list('harmonics','Harmonic order and line RMS A')],
  {kw:300,pf:.8,target:.96,volts:480,demand:540,bank:130,available:22,harmonics:'1 451.055\n5 31\n7 22\n11 8'},
- 'Balanced 3φ, sinusoidal supply voltage. Enter the complete load current spectrum, including the fundamental. K is normalized by total RMS current squared. TDD uses the entered maximum demand current. Resonance is a first-order estimate for a plain bank on an inductive system. Verify frequency response and manufacturer losses before selecting a bank or transformer.',
+ 'Balanced 3φ, sinusoidal supply voltage. Enter the complete load current spectrum, including the fundamental. Enter transformer rated amps on the measured winding for a rated-current K factor. With that field blank, K uses the measured RMS base and describes the spectrum only. TDD uses the maximum demand current. Resonance is a first-order estimate for a plain bank on an inductive system. Verify frequency response and manufacturer losses before selecting a bank or transformer.',
  x=>{
  const p=num(x.kw,'kW'),v=num(x.volts,'volts'),pf=num(x.pf,'displacement PF',.001,1),target=num(x.target,'target PF',pf,1),q=num(x.bank,'bank'),sc=num(x.available,'MVA')
  const a=lines(x.harmonics,2,'spectrum'),seen=new Set()
  let sum=0,h2=0,i1=0
  for(const [h,i] of a){exact(h,'harmonic order',1,100);check(!seen.has(h),'Repeated order.');seen.add(h);sum+=i*i;h2+=sq(h*i);if(h===1)i1=i}
  check(i1>0,'Enter the fundamental current.')
- const total=sqrt(sum),dist=sqrt(Math.max(0,sum-i1*i1)),kvar=p*Math.tan(Math.acos(pf)),need=kvar-p*Math.tan(Math.acos(target))
+ const total=sqrt(sum),dist=Math.hypot(...a.filter(([h])=>h!==1).map(([,i])=>i)),kvar=p*Math.tan(Math.acos(pf)),need=kvar-p*Math.tan(Math.acos(target))
+ const rated=filled(x.ratedA)?num(x.ratedA,'winding rated A'):null,base2=rated?sq(rated):sum
  const expected=p*1000/(rt*v*pf),match=Math.abs(expected-i1)<=.01*expected
- return result({'Input match':status(match),'Fundamental expected A':expected,'Total RMS A':total,'K factor':h2/sum,'THD I %':100*dist/i1,'TDD %':100*dist/num(x.demand,'demand'),'Target kvar':need,'Corrected displacement PF':p/Math.hypot(p,kvar-q),'Parallel resonance order':sqrt(1000*sc/q)},['Order','A','% fundamental','K contribution'],a.map(([h,i])=>[h,i,100*i/i1,sq(h*i)/sum]),[!match?'Fundamental differs from the kW and PF basis by over 1%.':'',q>kvar?'Bank produces leading PF.':'','Check partial loading, switching, detuning and PCC measurements.'])
+ return result({'Input match':status(match),'Fundamental expected A':expected,'Total RMS A':total,'K factor':h2/base2,'K basis':rated?'Rated winding current':'Measured RMS only',...(rated?{'Winding load %':100*total/rated,'Harmonic loss factor':h2/sum}:{}),'THD I %':100*dist/i1,'TDD %':100*dist/num(x.demand,'demand'),'Target kvar':need,'Corrected displacement PF':p/Math.hypot(p,kvar-q),'Parallel resonance order':sqrt(1000*sc/q)},['Order','A','% fundamental','K contribution'],a.map(([h,i])=>[h,i,100*i/i1,sq(h*i)/base2]),[!rated?'Enter rated winding amps before comparing K with a transformer rating.':total>rated?'Winding RMS current exceeds rating.':'',!match?'Fundamental differs from the kW and PF basis by over 1%.':'',q>kvar?'Bank produces leading PF.':'','Check partial loading, switching, detuning and PCC measurements.'])
 })
 add('stages','Load pickup & transfers','Follow running demand and short starting steps across an ordered transfer or restart sequence.',
- [['rated','Usable bank kVA'],['engine','Usable bank kW'],['step','Available transient kVA'],['line','Bus V'],['path','Path or ATS A'],['bypass','Alternate path A'],list('steps','Each step · change kW · change kvar · inrush kVA · start PF')],
+ [['rated','Usable bank kVA'],['engine','Usable bank kW'],['step','Total transient capacity kVA'],['line','Bus V'],['path','Path or ATS A'],['bypass','Alternate path A'],list('steps','Each step · change kW · change kvar · inrush kVA · start PF')],
  {rated:1000,engine:800,step:1350,line:480,path:1200,bypass:1000,steps:'250 140 0 1\n220 130 980 .3\n180 75 0 1'},
  'Enter preload first. For starting steps the incoming inrush replaces the new load during starting. Signed changes permit shedding. Enter site-derated capacity and the transient limit at the allowed dip. This is a vector load sequence, excluding motor dynamics, regulation and automatic switching logic.',
  x=>{
  const rated=num(x.rated,'bank kVA'),power=num(x.engine,'bank kW'),step=num(x.step,'transient capacity'),v=num(x.line,'V'),amp=num(x.path,'path A'),alt=num(x.bypass,'alternate A')
+ check(power<=rated,'Usable bank kW cannot exceed usable bank kVA.')
  let P=0,Q=0
  const rows=lines(x.steps,4,'steps',-1e9).map(([p,q,s,f],j)=>{
   num(s,'start',0);num(f,'start PF',0,1)
@@ -381,7 +394,8 @@ add('stages','Load pickup & transfers','Follow running demand and short starting
   const kva=Math.hypot(P,Q),i=kva*1000/(rt*v)
   return [j+1,P,Q,kva,i,transient,[P>power?'Engine':'',kva>rated?'Bank':'',i>amp?'Normal':'',i>alt?'Alternate':'',transient>step?'Starting':''].filter(Boolean).join(' · ')||'Within inputs']
  })
- return result({'Peak kVA':Math.max(...rows.map(a=>a[3])),'Peak kW':Math.max(...rows.map(a=>a[1])),'Peak A':Math.max(...rows.map(a=>a[4])),'Flagged':rows.filter(a=>a[6]!=='Within inputs').length},['Stage','kW','kvar','kVA','A','Start kVA','Review'],rows,['Check transfer withstand and closing ratings, synchronization, open or closed transition, frequency and recovery records.'])
+ const starts=rows.map(a=>a[5]).filter(s=>s!==null)
+ return result({'Peak kVA':Math.max(...rows.map(a=>a[3])),'Peak kW':Math.max(...rows.map(a=>a[1])),'Peak A':Math.max(...rows.map(a=>a[4])),'Peak start kVA':starts.length?Math.max(...starts):'Not evaluated','Flagged':rows.filter(a=>a[6]!=='Within inputs').length},['Stage','kW','kvar','kVA','A','Start kVA','Review'],rows,['Transient checks use total starting kVA, including preload, only on rows with inrush. Path currents are steady-state. Check transfer withstand and closing ratings, synchronization, frequency and recovery records.'])
 })
 add('battery','UPS & battery duty','Check DC discharge demand, UPS loading and recharge headroom over a duty cycle.',
  [['kw','UPS usable kW'],['kva','UPS usable kVA'],['eff','Inverter efficiency %'],['dc','Minimum bus V'],['age','Aging multiplier'],['temp','Temperature multiplier'],['reserve','Design reserve %'],['charge','Charger A'],['standing','Ongoing DC A'],['hours','Recharge hours'],['returnFactor','Charge return multiplier'],['capacity','Available battery Ah at duty'],list('dutyCycle','Minutes · UPS kW · PF · additional DC A')],
@@ -389,6 +403,7 @@ add('battery','UPS & battery duty','Check DC discharge demand, UPS loading and r
  'Use minimum DC voltage and separately verified battery capacity at the actual rate and end voltage. DC A includes all direct loads during each discharge interval. Recharge uses unadjusted discharged Ah and the return multiplier. Confirm actual cell curves, float and equalize voltages, aging, cable losses, bypass and redundancy.',
  x=>{
  const v=num(x.dc,'minimum DC'),eta=num(x.eff,'efficiency',1,100)/100,p=num(x.kw,'kW'),s=num(x.kva,'kVA')
+ check(p<=s,'Usable UPS kW cannot exceed usable UPS kVA.')
  let ah=0
  const rows=lines(x.dutyCycle,4,'duty').map(([t,w,f,a])=>{
   const kva=w/num(f,'PF',.001,1),i=w*1000/(eta*v)+a
@@ -404,8 +419,20 @@ add('battery','UPS & battery duty','Check DC discharge demand, UPS loading and r
 add('window','Protection operating window','Check a breaker, relay or fuse against an inrush or starting envelope and a damage limit on one current base.',
  [list('fast','Earliest operation · A and s'),list('slow','Latest total clearing · A and s'),list('ride','Inrush / starting limit · A and s'),list('damage','Equipment withstand · A and s'),['margin','Required additive margin s',0]],
  {fast:'100 20\n500 2\n2500 .1\n20000 .02',slow:'100 40\n500 5\n2500 .2\n20000 .06',ride:'200 4\n500 1\n1300 .1',damage:'500 9\n2500 .5\n20000 .12'},
- 'All envelopes must be on the same primary RMS ampere base. Enter piecewise log–log straight lines, one A and seconds pair per row. Starting must end before earliest operation. Latest total clearing must precede the withstand limit. Use verified damage limits and inrush envelopes. A full dynamic simulation and instantaneous energy selectivity remain separate.',
+ 'All envelopes must be on the same primary RMS ampere base. Enter one A and seconds pair per row. Use a single row at the same current in all four tables for a point check, or two or more rows per curve for log–log interpolation. Starting must end before earliest operation. Latest total clearing must precede the withstand limit. Verify damage limits and inrush envelopes. Dynamic simulation and instantaneous energy selectivity remain separate.',
  x=>{
+ const sets=[x.fast,x.slow,x.ride,x.damage]
+ if(sets.some(v=>!String(v).trim().includes('\n'))){
+  const points=sets.map(v=>lines(v,2,'point check',1e-12))
+  check(points.every(a=>a.length===1&&a[0][0]===points[0][0][0]),'Use one matching current in all four tables, or at least two points per curve.')
+  const i=points[0][0][0],[operate,clear,start,limit]=points.map(v=>v[0][1]),margin=num(x.margin,'margin',0)
+  check(operate<=clear,'Earliest operation exceeds latest clearing.')
+  const rows=[['Start',i,start,operate],['Damage',i,clear,limit]].map(row=>{
+   const d=row[3]-row[2]
+   return [...row,d,status(d>0&&d+1e-12>=margin)]
+  })
+  return result({'Review':rows.every(q=>q[5]==='Within inputs')?'Point only':'HOLD','Ride-through margin s':rows[0][4],'Damage margin s':rows[1][4]},['Check','A','Earlier s','Later s','Margin s','Review'],rows,['Only the supplied current was checked. Include interruption time in total clearing. Check the full operating range separately.'])
+ }
  const f=curve(x.fast,'operate'),s=curve(x.slow,'clear'),a=curve(x.ride,'start'),d=curve(x.damage,'damage')
  const cross=(u,v,lo,hi,margin)=>math.coord({}, {down:u,up:v,lo,hi,margin,scale:1})
  check(f[0][0]===s[0][0]&&f.at(-1)[0]===s.at(-1)[0],'Match the device curves’ first and last currents.')
@@ -419,6 +446,7 @@ add('supports','Tray support & raceway fill','Check compartment widths, support 
  {width:600,barrier:5,span:3,maxspan:3,limit:60,dead:14,point:2,reserve:10,idmm:140,groups:'5 28 2 15 300\n8 20 1.1 8 280'},
  'Tray assumes one rectangular compartment per group and one layer. Gap is between adjacent cables only. Enter an approved cable load for the span, and an interior support with one full tributary span, static distributed loading. Conduit uses the ordinary NEC Chapter 9 count screen for circular conductors or cables. Include grounds and use 0 for both trailing inputs in conduit. Check count rules and actual products. No special nipple relief.',
  x=>{
+ check(['Tray','Conduit'].includes(x.application),'Choose a support or conduit application.')
  const tray=x.application==='Tray',f=1-num(x.reserve,'reserve',0,99)/100
  const a=lines(x.groups,5,'group'),rows=[]
  let w=0,mass=0,area=0,n=0,largest=[]
@@ -444,7 +472,7 @@ add('supports','Tray support & raceway fill','Check compartment widths, support 
 add('mesh','Parallel sources & loops','Link the connected network or enter one common voltage base manually.',
  [['volts','Nominal line V'],['low','Low alert %',95],['high','High alert %',105],list('sources','Sources · bus, V %, angle °, R mΩ, X mΩ, rating A'),list('branches','Lines · from bus, to bus, R mΩ, X mΩ, rating A'),list('demands','Loads · bus, kW, kvar')],
  {volts:480,low:95,high:105,sources:'1 100 0 3 14 1200\n2 100 0 5 16 1200',branches:'1 3 2 3 700\n2 3 3 4 700\n1 2 2 2 900',demands:'3 480 230\n2 120 45'},
- 'Project import refers impedances to the lowest voltage at nominal ratios. Manual rows use one voltage level. Number buses consecutively from 1. Use signed kvar or a lagging or leading displacement power factor for consuming loads. Use kvar for export. Blank current ratings skip only the utilization check. The editable 95% and 105% alerts are study assumptions. Enter positive-sequence impedance per phase and lump source impedance behind each fixed internal voltage. Enter a zero load for an unloaded case. Omit the branch list for parallel sources on one bus. No AVR, droop, transient stability or synchronism check. Verify phasing and switching feasibility separately.',
+ 'Project import refers impedances to the lowest voltage at nominal ratios. Manual rows use one voltage level. Number buses consecutively from 1. Use signed kvar or a lagging or leading displacement power factor for consuming loads. Use kvar for export. Blank current ratings skip only the utilization check. The editable 95% and 105% alerts are study assumptions. Enter 0 for both source R and X only for a fixed ideal voltage bus. Leave unknown values blank. Enter positive-sequence impedance per phase and lump source impedance behind each fixed internal voltage. Enter a zero load for an unloaded case. Omit the branch list for parallel sources on one bus. No AVR, droop, transient stability or synchronism check. Verify phasing and switching feasibility separately.',
  x=>{
  const V=num(x.volts,'volts')/rt,low=num(x.low,'low',10,100),high=num(x.high,'high',100,150)
  // A dash explicitly omits the rating. Never use a placeholder ampacity.
@@ -465,7 +493,7 @@ add('mesh','Parallel sources & loops','Link the connected network or enter one c
  const zero=()=>[0,0],vec=()=>Array.from({length:n},zero),Y=Array.from({length:n},vec),rhs=vec(),S=vec()
  const sum=([a,b],[c,d],k=1)=>[a+k*c,b+k*d],mul=([a,b],[c,d])=>[a*c-b*d,b*c+a*d],mag=([a,b])=>Math.hypot(a,b)
  const inv=([a,b])=>{const k=a*a+b*b;check(k>1e-18,'Isolated bus or invalid impedance.');return [a/k,-b/k]}
- const lineset=[]
+ const lineset=[],ideal=new Map()
  function link(i,j,r,z,cap,e){
   const a=index(i),b=e?null:index(j),y=inv([num(r,'R',0)/1000,num(z,'X',0)/1000])
   check(a!==b,'Choose two different buses for the line at bus '+i+'.')
@@ -474,12 +502,23 @@ add('mesh','Parallel sources & loops','Link the connected network or enter one c
   else{Y[b][b]=sum(Y[b][b],y);Y[a][b]=sum(Y[a][b],y,-1);Y[b][a]=sum(Y[b][a],y,-1)}
   lineset.push({a,b,e,y,cap,r})
  }
- src.forEach(([i,v,t,r,z,c])=>{const u=V*num(v,'source %',50,150)/100,deg=num(t,'angle',-180,180)*pi/180;link(i,0,r,z,c,[u*Math.cos(deg),u*Math.sin(deg)])})
+ src.forEach(([i,v,t,r,z,c])=>{const u=V*num(v,'source %',50,150)/100,deg=num(t,'angle',-180,180)*pi/180;const e=[u*Math.cos(deg),u*Math.sin(deg)]
+  if(r===0&&z===0){
+   const a=index(i)
+   check(!ideal.has(a),'Use a single ideal voltage source per bus.')
+   ideal.set(a,{a,e,cap:c})
+  }else link(i,0,r,z,c,e)
+ })
  branches.forEach(q=>link(...q))
  loads.forEach(([i,P,Q])=>{S[index(i)]=sum(S[index(i)],[P*1000/3,Q*1000/3])})
  const live=new Set(src.map(r=>r[0]))
  for(let j=0;j<n;j++)for(const [a,b] of branches)if(live.has(a)||live.has(b)){live.add(a);live.add(b)}
  for(let j=1;j<=n;j++)check(live.has(j),'Bus '+j+' has no path to a source. Connect it or number buses consecutively from 1.')
+ // Fixed voltage boundary. Retain its original current balance for the source current.
+ for(const [a,d] of ideal){
+  d.row=Y[a];d.rhs=rhs[a];d.load=S[a]
+  Y[a]=vec();Y[a][a]=[1,0];rhs[a]=d.e;S[a]=zero()
+ }
  // Solve with a pivoted inverse, then check residuals against the original circuit.
  const M=Y.map((row,i)=>row.concat(vec().map((_,j)=>[+(j===i),0])))
  for(let i=0;i<n;i++){
@@ -511,10 +550,15 @@ add('mesh','Parallel sources & loops','Link the connected network or enter one c
   const cur=mag(mul(sum(e||u[a],e?u[a]:u[b],-1),y)),kw=3*cur*cur*r/1e6
   loss+=kw
   const amps=x.networkBase?cur*x.volts/x.networkBase[a].v:cur
-  rows.push([e?'Source → '+(a+1):(a+1)+' → '+(b+1),null,null,amps,cap==null?null:100*amps/cap,kw,cap==null?'Rating missing':status(cur<=cap)])
+  rows.push([e?'Source → '+(a+1):(a+1)+' → '+(b+1),null,null,amps,cap==null?null:100*amps/cap,kw,cap==null?'Rating missing':status(amps<=cap)])
  }
- const missing=lineset.filter(l=>l.cap==null).length
- return result({...(missing?{'Ratings unchecked':missing}:{}),'Flags':rows.filter(r=>r.at(-1)==='HOLD').length,'Loss kW incl. sources':loss,'Residual A':err,'Iterations':iterations+1},['Item','V %','Angle °','A','Utilization %','Loss kW','Review'],rows,[missing?'Voltage and current only where ratings are blank. Add amp ratings to check utilization.':'',x.networkBase?'Nominal ratios, local phase references, sending-side amps. Fixed internal voltages at 100%. Normal converter input demand only. No bypass, harmonics or converter output solution.':'Independent network. Project switch cases and fault duty remain separate.'])
+ for(const {a,row,rhs:infeed,load,cap} of ideal.values()){
+  const [re,im]=mul(load,inv(u[a]))
+  const amps=mag(sum(sum(dot(row,u),infeed,-1),[re,-im]))*(x.networkBase?x.volts/x.networkBase[a].v:1)
+  rows.push(['Ideal source → '+(a+1),null,null,amps,cap==null?null:100*amps/cap,0,cap==null?'Rating missing':status(amps<=cap)])
+ }
+ const missing=lineset.filter(l=>l.cap==null).length+[...ideal.values()].filter(d=>d.cap==null).length
+ return result({...(missing?{'Ratings unchecked':missing}:{}),'Flags':rows.filter(r=>r.at(-1)==='HOLD').length,'Loss kW incl. sources':loss,'Residual A':err,'Iterations':iterations+1},['Item','V %','Angle °','A','Utilization %','Loss kW','Review'],rows,[ideal.size?'Fixed ideal voltage at bus '+[...ideal.keys()].map(a=>a+1).join(', ')+'. Source impedance and internal losses excluded there.':'',missing?'Voltage and current only where ratings are blank. Add amp ratings to check utilization.':'',x.networkBase?'Nominal ratios, local phase references, sending-side amps. Fixed internal voltages at 100%. Normal converter input demand only. No bypass, harmonics or converter output solution.':'Independent network. Project switch cases and fault duty remain separate.'])
 })
 
 return {forms,math,show,sections,arcCurrent}

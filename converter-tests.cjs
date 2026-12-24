@@ -51,3 +51,23 @@ near(fault().metrics['3φ kA'],k)
 const f=flow().metrics
 near(f['Source kW']-f['Loss kW'],30/.95)
 console.log('20 linked converter scenarios × four studies, stale timing, missing inputs, output boundaries and open feeder checks passed')
+// Coupled converter regression. Match lossless source demand to load-flow input.
+p.switches={}
+const v=p.nodes[3],m=p.loads[0]
+v.spec.eff=88;v.spec.inputA=110;m.kw=75
+p.powerStudies={drive:{inputs:{asset:v.id,load:m.id,deff:97,truepf:.80}}}
+const drive=p.powerStudies.drive.inputs
+const kw=75/.94/.88
+near(A.focus('drive',p,drive).inputKW,kw)
+near(A.links('drive',p,drive).deff,88)
+const result=flow()
+assertWarning(result.rows.find(r=>r[0].startsWith('V ·')).at(-1))
+function assertWarning(s){ok.match(s,/Input A/)}
+const live=A.run('security',p,{season:'installed',outages:'All paths'})
+ok.match(live.rows[0][5],/V/)
+near(live.rows[0][2],kw+30/.95)
+near(A.run('demand',p,{growth:0,spare:0}).rows[0][2],live.rows[0][2])
+near(result.metrics['Source kW']-result.metrics['Loss kW'],live.rows[0][2])
+ok.equal(arc('invalid').metrics.Review,'HOLD')
+delete drive.truepf
+ok.match(flow().rows.find(r=>r[0].startsWith('V ·')).at(-1),/RMS input unverified/)
