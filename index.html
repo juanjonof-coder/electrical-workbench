@@ -18,15 +18,15 @@
 </script>
 <link rel="preload" href="editorial.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="accent.woff" as="font" type="font/woff" crossorigin>
-<link rel="preload" href="orbit.webp" as="image">
-<link rel="stylesheet" href="landing.css?v=45">
+<link rel="preload" href="americas.webp" as="image">
+<link rel="stylesheet" href="landing.css?v=49">
 <script defer src="engine.js?v=127"></script>
 <script defer src="cables.js?v=45"></script>
 <script defer src="engineering.js?v=47"></script>
 <script defer src="sel48.js?v=48"></script><script defer src="device48.js?v=48"></script><script defer src="protection48.js?v=48"></script><script defer src="advanced.js?v=48"></script>
 <script defer src="power-tools.js?v=47"></script>
 <script defer src="feeder33.js?v=45"></script>
-<script defer src="preview.js?v=45"></script>
+<script defer src="preview.js?v=49"></script>
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
@@ -34,21 +34,14 @@
 </defs></svg>
 <main id="welcome">
  <div class="scene">
-  <div class="earth" aria-hidden="true"><img class="planet" src="orbit.webp" width="1672" height="941" fetchpriority="high" alt="">
+  <div class="earth" aria-hidden="true"><img class="planet" src="americas.webp" width="2240" height="1260" fetchpriority="high" alt="">
   <svg viewBox="0 0 800 450" class="signals" fill="none">
     <defs>
      <radialGradient id="pulse"><stop stop-color="#fff9c9"/><stop offset=".16" stop-color="#ffcf74"/><stop offset="1" stop-color="#ff9e33" stop-opacity="0"/></radialGradient>
      <linearGradient id="gold"><stop stop-color="#e69850"/><stop stop-color="#fff5c4" offset=".52"/><stop stop-color="#ffbc68" offset="1"/></linearGradient>
     </defs>
     <g stroke="#c6dfec" opacity=".3" stroke-width=".5"><circle cx="568" cy="225" r="224" stroke-dasharray="1 7"/><path d="M390 384A239 239 0 0 1 435 27M750 71A239 239 0 0 1 728 403"/></g>
-    <g stroke="url(#gold)" stroke-width=".65" stroke-opacity=".72">
-      <path id="leg1" d="M492 192Q457 132 532 124"/>
-      <path id="leg2" d="M532 124Q604 40 677 131"/>
-      <path id="leg3" d="M532 124Q539 88 606 156"/>
-      <path id="leg4" d="M606 156Q679 110 714 251"/>
-      <path id="leg5" d="M492 192Q564 138 645 241"/>
-      <path id="leg6" d="M677 131Q624 142 645 241"/>
-    </g>
+    <g class="routes" stroke="url(#gold)" stroke-width=".62" stroke-opacity=".78"></g>
     <g class="nodes"></g>
    </svg>
   </div>
@@ -117,5 +110,10 @@
  </section>
 </main>
 <footer class="wrap"><span class="logo"><img src="bifilar.svg" alt="" width="24" height="24">Bifilar</span><a href="checks.html">Benchmarks</a><a href="#welcome">Back to top <svg aria-hidden="true"><use href="#arrow"/></svg></a></footer>
+<div class="wrap globe-source">
+ <details><summary>Globe credits</summary>
+ <p>Night lights from <a href="https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/">NASA Earth Observatory, Black Marble 2016</a> by Joshua Stevens and Miguel Román. Geography from <a href="https://www.naturalearthdata.com/">Natural Earth</a>. Clouds from <a href="https://www.solarsystemscope.com/textures/">Solar System Scope</a> under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Bifilar projected and relit these layers. The city connections are illustrative.</p>
+ </details>
+</div>
 </body>
 </html>

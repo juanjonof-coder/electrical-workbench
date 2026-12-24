@@ -11,18 +11,55 @@
   parent.append(e)
   return e
  }
- const nodes=document.querySelector('.nodes')
- for(const [cx,cy] of [[492,192],[532,124],[677,131],[606,156],[645,241],[714,251]]){
-  svg('circle',{cx,cy,r:10,fill:'url(#pulse)',opacity:.75},nodes)
-  svg('circle',{cx,cy,r:4.3,stroke:'#ffdd99','stroke-width':.6},nodes)
-  svg('circle',{cx,cy,r:1.7,fill:'white'},nodes)
+ // Same spherical camera as the pre-rendered Americas map. The image and
+ // overlay share a 16:9 coordinate space, including during narrow-screen crops.
+ const layer=document.querySelector('.routes'),nodes=document.querySelector('.nodes')
+ function project(lat,lon){
+  const rad=Math.PI/180,phi=17*rad,lambda=(lon+84)*rad
+  const north=Math.sin(lat*rad),equator=Math.cos(lat*rad),along=equator*Math.cos(lambda)
+  const z=north*Math.sin(phi)+along*Math.cos(phi),scale=205*Math.sqrt(5.5**2-1)/(5.5-z)
+  return [568+scale*equator*Math.sin(lambda),226-scale*(north*Math.cos(phi)-along*Math.sin(phi))]
  }
- if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
-  for(let i=1;i<=6;i++){
-   const beacon=svg('circle',{r:4,fill:'url(#pulse)'},nodes)
-   svg('animateMotion',{path:by('leg'+i).getAttribute('d'),dur:(4+i/2)+'s',begin:-i+'s',repeatCount:'indefinite'},beacon)
-  }
+ // Illustrative connections, not physical grid routes or live telemetry.
+ const cities={
+  Calgary:[51.045,-114.071], 'Los Angeles':[34.052,-118.244], Austin:[30.267,-97.743],
+  'New York':[40.713,-74.006], 'Mexico City':[19.433,-99.133], 'Bogotá':[4.711,-74.072],
+  'São Paulo':[-23.551,-46.633], Santiago:[-33.449,-70.669]
  }
+ const points={}
+ for(const [city,coords] of Object.entries(cities)){
+  const [cx,cy]=points[city]=project(...coords)
+  const mark=svg('g',{'data-city':city},nodes)
+  svg('circle',{cx,cy,r:11,fill:'url(#pulse)',opacity:.81},mark)
+  svg('circle',{cx,cy,r:4.1,stroke:'#ffdc93','stroke-width':.65},mark)
+  svg('circle',{cx,cy,r:1.7,fill:'#fff9e7'},mark)
+ }
+ const paths=[
+  ['Los Angeles','Calgary',-.36],['Calgary','New York',-.38],
+  ['Los Angeles','Austin',-.25],['Austin','New York',-.28],
+  ['Los Angeles','Mexico City',.22],['Austin','Bogotá',-.29],
+  ['Mexico City','Bogotá',.23],['Bogotá','São Paulo',-.39],
+  ['Bogotá','Santiago',.2],['Santiago','São Paulo',-.17]
+ ]
+ for(const [from,to,curve] of paths){
+  const [x,y]=points[from],[u,v]=points[to]
+  const d='M'+x+' '+y+'Q'+((x+u)/2-(v-y)*curve)+' '+((y+v)/2+(u-x)*curve)+' '+u+' '+v
+  svg('path',{d,'data-from':from,'data-to':to},layer)
+ }
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+ const pulses=svg('g',{},nodes)
+ function animate(){
+  pulses.replaceChildren()
+  if(reduced.matches)return
+  ;[...layer.children].forEach((route,i)=>{
+   const point=svg('g',{},pulses)
+   svg('circle',{r:4.5,fill:'url(#pulse)'},point)
+   svg('circle',{r:.78,fill:'#fff9d9'},point)
+   svg('animateMotion',{path:route.getAttribute('d'),dur:(2.6+route.getTotalLength()/56)+'s',begin:(-1.23*i)+'s',repeatCount:'indefinite'},point)
+  })
+ }
+ animate()
+ reduced.addEventListener?.('change',animate)
  const base=Feeder33.solve(BifilarStudies,0)
  function show(n){
   const z=n?Feeder33.solve(BifilarStudies,n):base

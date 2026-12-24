@@ -221,3 +221,22 @@ header{border-bottom:1px solid #dfecff14}
  .browse input{padding-inline:9px}
 }
 @media(min-width:1000px){.earth{width:min(94%,1740px)}}
+
+.globe-source{margin-top:-18px;padding-bottom:20px;font:12px/1.65 Body,sans-serif;color:#afbcc1}
+.globe-source summary{width:fit-content;padding:8px 0;cursor:pointer}
+.globe-source a{color:var(--gold);text-decoration:underline;text-underline-offset:.18em}
+.globe-source p{max-width:75ch}
+@media(max-width:760px){
+ .scene:before{background:linear-gradient(transparent 86%,#03060844 95%,#030608 100%)}
+ .earth{mask-image:linear-gradient(transparent,#000 6%,#000 94%,transparent)}
+}
+@media(min-width:761px) and (max-width:1180px){
+ .earth{width:94%;right:-3%}
+ .copy p{max-width:min(42vw,26em)}
+}
+@media(min-width:761px) and (max-width:960px){
+ .actions{gap:18px}
+ .actions .enter{font-size:14px;padding-inline:17px;gap:16px;min-height:46px}
+ .actions .tour{font-size:13px;gap:5px}
+ .copy p{font-size:15px}
+}

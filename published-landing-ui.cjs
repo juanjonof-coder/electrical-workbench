@@ -21,6 +21,39 @@ for(const width of [360,320,390,768,820,1024,1440]){
  await page.goto(url+'index.html')
  await page.evaluate(()=>document.fonts.ready)
  ok.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
+ const globe=await page.evaluate(()=>{
+  const image=document.querySelector('.planet'),overlay=document.querySelector('.signals')
+  const rect=el=>{const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height]}
+  const cities=[...overlay.querySelectorAll('g[data-city]')].map(mark=>{
+   const el=mark.querySelector('circle'),[x,,w]=rect(el)
+   return [mark.dataset.city,el.cx.baseVal.value,el.cy.baseVal.value,x+w/2]
+  })
+  const routes=[...overlay.querySelectorAll('.routes path')].map(path=>{
+   const a=path.getPointAtLength(0),b=path.getPointAtLength(path.getTotalLength())
+   return [[path.dataset.from,a.x,a.y],[path.dataset.to,b.x,b.y]]
+  })
+  return {pixels:image.naturalWidth,image:rect(image),overlay:rect(overlay),cities,routes}
+ })
+ ok.equal(globe.pixels,2240)
+ globe.image.forEach((v,i)=>ok(Math.abs(v-globe.overlay[i])<.25,'Map and SVG bounds differ'))
+ const landmarks={Calgary:[494.50,89.62],'Los Angeles':[457.58,146.60],Austin:[518.01,168.32],
+  'New York':[599.74,128.16],'Mexico City':[507.77,213.28],'Bogotá':[609.99,276.94],
+  'São Paulo':[693.37,360.11],Santiago:[611.67,399.52]}
+ ok.deepEqual(globe.cities.map(c=>c[0]).sort(),Object.keys(landmarks).sort())
+ for(const [name,,,cx] of globe.cities)ok(cx>0&&cx<width,name+' clipped at '+width)
+ ok.equal(globe.routes.length,10)
+ for(const [name,x,y] of [...globe.cities,...globe.routes.flat()]){
+  const [u,v]=landmarks[name]
+  ok(Math.hypot(x-u,y-v)<.025,'Check projection at '+name+' '+x+', '+y)
+ }
+ ok.equal(await page.locator('animateMotion').count(),10)
+ if(width===390){
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.waitForFunction(()=>!document.querySelector('animateMotion'))
+  ok.equal(await page.locator('.routes path').count(),10)
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.waitForFunction(()=>document.querySelectorAll('animateMotion').length===10)
+ }
  for(const [i,v] of ['202.68','139.55','139.98'].entries()){
   await page.locator('[data-n="'+i+'"]').click()
   ok.equal(await page.locator('#loss').textContent(),v+' kW')
