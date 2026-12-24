@@ -143,3 +143,18 @@ footer svg{transform:rotate(-90deg)}
  .earth{animation:reveal 1.25s ease-out}
  @keyframes reveal{from{opacity:.35;filter:brightness(.65)}to{opacity:1;filter:brightness(1)}}
 }
+
+#implication{margin:18px 0 0;color:var(--aqua);font-size:15px;line-height:1.5}
+.features h3 a{justify-content:space-between;min-height:44px}
+.features h3 svg{transform:rotate(-45deg);color:var(--gold)}
+@media(max-width:480px){
+ .actions{gap:16px}
+ .actions a{white-space:nowrap}
+ .enter{padding-inline:16px;gap:9px}
+}
+@media(max-width:365px){
+ .actions{gap:12px}
+ .actions .enter{padding-inline:12px;font-size:13px}
+ .tour svg,nav .launch svg{display:none}
+ nav a,footer a{font-size:12px}
+}

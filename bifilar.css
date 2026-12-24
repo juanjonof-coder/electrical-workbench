@@ -147,3 +147,17 @@
 @media(max-width:400px){
  #cables .scheduleBar .scheduleActions{grid-template-columns:1fr 1fr}
 }
+
+@font-face{font-family:Brand;src:url(display.woff) format("woff");font-weight:700;font-display:swap}
+
+#rail .brand{font-family:Brand,Arial,sans-serif;min-height:72px}
+#rail .brand small{display:block;letter-spacing:.03em;font:500 11px/1.5 system-ui,sans-serif;color:#a9c6cf}
+#rail .brand:hover small{color:#82eedc}
+#rail #nav{flex-shrink:0}
+#rail .version b{white-space:nowrap}
+#rail #nav a[data-group]{margin-top:35px}
+#rail #nav a[data-group]:first-child{margin-top:30px}
+@media(min-width:861px){
+ .compactRail #rail #nav a[data-group]{margin-top:20px}
+ .compactRail #rail #nav a[data-group]:first-child{margin-top:0}
+}

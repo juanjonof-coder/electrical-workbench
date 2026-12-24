@@ -11,6 +11,7 @@
   const percent=100*demand/rating
   document.getElementById('percent').textContent=percent+'%'
   document.getElementById('demand').textContent=demand+' kVA'
+  document.getElementById('implication').textContent=(rating-demand)+' kVA below the transformer rating.'
   model.style.setProperty('--used',percent+'%')
   model.dataset.n=n
   for(const b of buttons)b.setAttribute('aria-pressed',String(+b.dataset.n===n))

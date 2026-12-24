@@ -19,9 +19,9 @@
 <link rel="preload" href="editorial.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="accent.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="orbit.webp" as="image">
-<link rel="stylesheet" href="landing.css?v=36">
+<link rel="stylesheet" href="landing.css?v=37">
 <script defer src="engine.js?v=127"></script>
-<script defer src="preview.js?v=36"></script>
+<script defer src="preview.js?v=37"></script>
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
@@ -33,34 +33,34 @@
   <header class="wrap">
   <a class="logo" href="#welcome" aria-label="Bifilar home"><img alt="" width="36" height="36" src="bifilar.svg">Bifilar</a>
   <nav aria-label="Main">
-   <a href="#about">Platform</a>
-   <a class="navDemo" href="#demo">Live demo</a>
-   <a class="launch" href="hub.html?v=36">Open app <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   <a href="#about">Workflow</a>
+   <a class="navDemo" href="#demo">Demo</a>
+   <a class="launch" href="hub.html?v=37">Workspace <svg aria-hidden="true"><use href="#arrow"/></svg></a>
   </nav>
  </header>
  <section class="hero wrap" aria-labelledby="headline">
   <div class="copy">
-   <div class="label">Electrical engineering platform</div>
-   <h1 id="headline">Power systems,<br><em>by design.</em></h1>
-   <p>Model your electrical network, size feeders and trace fault currents from the grid to the motor.</p>
+   <div class="label">Industrial power system design</div>
+   <h1 id="headline">One new load.<br><em>What changes?</em></h1>
+   <p>Follow a motor from the load list to the single-line diagram. Check its feeder and see how much demand it adds at the transformer.</p>
    <div class="actions">
-    <a class="enter" href="hub.html?v=36">Open Bifilar <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+    <a class="enter" href="hub.html?v=37">Open workspace <svg aria-hidden="true"><use href="#arrow"/></svg></a>
     <a class="tour" href="#demo">Try the demo <svg aria-hidden="true"><use href="#arrow"/></svg></a>
    </div>
   </div>
   </section>
   <div class="wrap strip">
-   <a href="#network"><span>01</span>System modelling<svg aria-hidden="true"><use href="#arrow"/></svg></a>
-   <a href="#sizing"><span>02</span>Cable sizing<svg aria-hidden="true"><use href="#arrow"/></svg></a>
-   <a href="#review"><span>03</span>AI design review<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   <a href="#network"><span>01</span>Model the system<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   <a href="#sizing"><span>02</span>Check the feeder<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   <a href="#review"><span>03</span>Prepare the review<svg aria-hidden="true"><use href="#arrow"/></svg></a>
   </div>
  </div>
  <section class="band" id="demo" aria-labelledby="change">
   <div class="wrap split">
    <div class="explain">
     <div class="label">Interactive demo</div>
-    <h2 id="change">Add a pump.<br><em>Trace the impact.</em></h2>
-    <p>Each pump draws 75 kVA. Switch between two and three running pumps to see how much of the transformer’s rating they use.</p>
+    <h2 id="change">Two pumps<br><em>or three?</em></h2>
+    <p>Two 75 kVA pumps share a 300 kVA transformer. Run the third pump to see how much of the rating remains.</p>
     <div class="choice" role="group" aria-label="Running pumps" hidden>
      <button type="button" aria-pressed="true" data-n="2">2 pumps</button>
      <button type="button" aria-pressed="false" data-n="3">3 pumps</button>
@@ -81,18 +81,19 @@
      <div><span>Transformer loading</span><strong id="percent">50%</strong></div>
      <div class="track" aria-hidden="true"><i></i></div>
      <div class="scale"><span id="demand">150 kVA</span><span>300 kVA rated</span></div>
+     <p id="implication">150 kVA below the transformer rating.</p>
     </div>
-    <small>Illustrative steady state with equal power factors and no other loads.</small>
+    <small>Running loads only, with equal power factors. This example excludes motor starting and other loads.</small>
    </div>
   </div>
  </section>
  <section id="about" class="wrap split" aria-labelledby="platform">
-  <div><div class="label">Platform</div><h2 id="platform">Inside <em>Bifilar</em></h2></div>
+  <div><div class="label">Design workflow</div><h2 id="platform">From load list<br><em>to review.</em></h2></div>
   <div class="features">
-   <article id="network"><h3>System modelling</h3><p>Trace each load back through its motor control centre, switchgear and transformer. Compare seasonal demand on the single-line diagram.</p></article>
-   <article id="sizing"><h3>Cable sizing</h3><p>Check a single run for ampacity and voltage drop, then compare alternatives side by side in the worksheet.</p></article>
-   <article id="review"><h3>AI design review</h3><p>Turn project data into a review brief. On supported browsers, an on-device AI model can draft questions for your engineering review.</p></article>
-   <a class="enter" href="hub.html?v=36">Open Bifilar <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   <article id="network"><h3><a href="hub.html?v=37#projects">Model the system <svg aria-hidden="true"><use href="#arrow"/></svg></a></h3><p>Enter the loads, assign each one to a bus and trace its supply on the single-line diagram. Compare summer and winter demand.</p></article>
+   <article id="sizing"><h3><a href="hub.html?v=37#sizing">Check the feeder <svg aria-hidden="true"><use href="#arrow"/></svg></a></h3><p>Check ampacity and voltage drop for one cable run. Compare alternatives in the worksheet before you choose a size.</p></article>
+   <article id="review"><h3><a href="hub.html?v=37#design">Prepare the review <svg aria-hidden="true"><use href="#arrow"/></svg></a></h3><p>Build a brief from the project and flag missing inputs. On supported devices, AI can turn the brief into review questions.</p></article>
+   <a class="enter" href="hub.html?v=37">Open workspace <svg aria-hidden="true"><use href="#arrow"/></svg></a>
   </div>
  </section>
 </main>

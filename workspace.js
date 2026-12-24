@@ -36,11 +36,11 @@ if(location.search){
  const wanted=new URLSearchParams(location.search).get('project')
  if(wanted){
   const selected=data.items.findIndex(p=>p.id===wanted)
-  if(selected<0){location.replace('hub.html?v=35#projects');throw Error('Project is not on this device')}
+  if(selected<0){location.replace('hub.html?v=37#projects');throw Error('Project is not on this device')}
   data.idx=selected
  }
 }
-const sections={overview:'Overview',loads:'Load list',equipment:'Equipment',distribution:'Distribution',cables:'Cable sizing',protection:'Protection',faults:'Short circuit',single:'Single line',calculations:'Calculations',deliverables:'Deliverables'}
+const sections={overview:'Demand',loads:'Load list',equipment:'Equipment',distribution:'Distribution',cables:'Cable sizing',protection:'Protection',faults:'Short circuit',single:'Single-line diagram',calculations:'Calculations',deliverables:'Deliverables'}
 const icons=['M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','M3 4h18v16H3z M3 9h18 M3 14h18 M9 4v16','M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4 M6 16v-4h12v4','M12 2v6M3 8h18M6 8v7m12-7v7M3 15h6v6H3zM15 15h6v6h-6z','M5 2h14v20H5z M8 6h8v3H8z M9 13h1 M14 13h1 M9 17h1 M14 17h1','M5 2h9l5 5v15H5z M14 2v6h5 M9 12h6 M9 16h6']
 icons.splice(2,0,'M4 3h16v18H4z M4 9h16 M4 15h16 M7 6h2 M7 12h2 M7 18h2')
 icons.splice(4,0,'M3 4h6v5H3z M15 15h6v5h-6z M6 9v6a3 3 0 0 0 3 3h6 M18 15V9a3 3 0 0 0-3-3H9')
@@ -88,7 +88,7 @@ function change(fn){prev=structuredClone(data);fn();$('find').value='';persist()
 $('undo').onclick=()=>{if(prev){data=prev;prev=null;persist()}}
 $('projects').onchange=e=>{
  const v=e.target.value
- if(v==='library'){e.target.value=data.idx;location.href='hub.html?v=35#projects';return}
+ if(v==='library'){e.target.value=data.idx;location.href='hub.html?v=37#projects';return}
  data.idx=Number(v);prev=null;focusTag='';$('find').value=$('busFilter').value='';persist()
 }
 const settings=[['name','Project name'],['brief','Description'],['v','Default load voltage (V)',1,100000],['kva','Capacity (kVA)',1,1e7],['limit','Design limit (%)',1,100],['growth','Growth contingency (%)',0,1000],['spare','Spare allowance (%)',0,1000],['C','Continuous (C)',0,1],['I','Intermittent (I)',0,1],['S','Standby (S)',0,1],['WR','Welding (WR)',0,1]]

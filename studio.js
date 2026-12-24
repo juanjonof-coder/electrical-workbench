@@ -31,7 +31,7 @@ function icon(k){
 }
 const el=(tag,cls='',text)=>$el(tag,text,cls)
 const group=(parent,cls,...children)=>{const a=el('div',cls);a.append(...children);parent.append(a);return a}
-const groups=[['Workspace','home','loads','equipment','distribution'],['Engineering','overview','cables','protection','faults','calculations'],['Documentation','single','deliverables']]
+const groups=[['Project','home','loads','equipment','distribution'],['Studies','overview','cables','protection','faults','calculations'],['Outputs','single','deliverables']]
 let small,drawer=false,collapsed=false
 function navigation(){
  const mobile=small.matches,t=$('navToggle')
@@ -68,6 +68,14 @@ function init(sections){
    nav.append(a)
   }
  }
+ for(const [to,title,k] of [['calculators','Calculators','calculations'],['library','Reference library','layers'],['design','AI review','pulse']]){
+  const a=el('a')
+  if(to==='calculators')a.dataset.group='Workspace tools'
+  a.href='hub.html?v=37&from=project#'+to
+  a.setAttribute('aria-label',title);a.title=title
+  a.append(icon(k),el('span','navText',title+' ↗'))
+  nav.append(a)
+ }
  for(const [id,k] of Object.entries({criteria:'settings',dismiss:'close',undo:'undo',excelOpen:'upload',folderIcon:'folder',projectChevron:'down',newProject:'settings',openLine:'single',importLoads:'upload',export:'download',add:'add'}))$(id).prepend(icon(k))
  $('criteria').title='Project settings';$('criteria').setAttribute('aria-label','Project settings')
  $('excelOpen').setAttribute('aria-label','Import Excel switchgear')
@@ -93,16 +101,23 @@ function init(sections){
 }
 function screen(key,p,title){
  hideMenu()
+ if(typeof Journey!=='undefined'&&!readFailed&&!failed)Journey.remember(p.id,key)
  document.title=title+' · '+p.name+' | Bifilar'
  $('crumb').textContent=title
  $('projects').title=p.name
  $('dashboardActions').hidden=key!=='home'
  $('heading').textContent=key==='home'?p.name:title
  const descriptions={
-  home:p.brief||'Project dashboard',loads:'Select rows to assign a supply. Amber values use default power factor or efficiency.',
-  equipment:'',distribution:'Normal connections, bus sections and operating cases',
-  overview:p.brief||'',calculations:'Demand, service factors and feeder checks',single:'',
-  deliverables:'Schedules, technical reports and project revisions',protection:'Breakers, fuses and trip settings',faults:'Initial symmetrical current for the active operating case'
+  home:p.brief||'Review demand and trace each load back to its supply.',
+  loads:'Select rows to assign a supply. Amber values use default power factor or efficiency.',
+  equipment:'Add equipment and set its voltage and ratings before connecting loads.',
+  distribution:'Connect bus sections and compare operating cases.',
+  overview:'Compare connected load with summer and winter demand.',
+  calculations:'Review the demand, service factors and feeder checks behind your totals.',
+  single:'Follow each connection from the source to the load.',
+  deliverables:'Export schedules and reports, or save a revision before the next change.',
+  protection:'Review breaker and fuse ratings alongside trip settings.',
+  faults:'Compare initial symmetrical fault currents for the active operating case.'
  }
  $('byline').textContent=descriptions[key]||''
  for(const a of $('nav').children){
@@ -295,13 +310,13 @@ function dashboard(p){
  }else{
   const blank=group(box,'surface startPanel',icon('loads'))
   const message=group(blank,'')
-  message.append(el('h2','',hasDraft()?'Finish your load edits':'Add your first loads'),el('p','',hasDraft()?'Complete the highlighted rows to refresh the dashboard.':'Import an Excel switchgear workbook or enter loads in the worksheet.'))
+  message.append(el('h2','',hasDraft()?'Finish your load edits':'Add your first loads'),el('p','',hasDraft()?'Complete the highlighted rows to refresh the dashboard.':'Enter loads in the worksheet or import a switchgear workbook. Assign each load to its supply.'))
   const go=link('loads','link');go.textContent='Open load list';blank.append(go)
  }
  if(p.nodes.length)equipmentTable(box,p,ready)
  else{
   const newGear=btn('Add equipment',()=>editNode(),'green')
-  group(box,'surface startPanel',icon('equipment'),el('h2','','Create an equipment record'),newGear)
+  group(box,'surface startPanel',icon('equipment'),el('h2','','Add the equipment that supplies your loads'),newGear)
  }
 }
 // Mount after the project runtime has restored the browser's records.

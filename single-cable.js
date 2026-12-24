@@ -121,7 +121,7 @@ const SingleCable=(()=>{
    save.disabled=true
   },'secondary')
   const out=group('runOutput',screen,breakdown,limits,save,announce)
-  box.replaceChildren(heading,controlsBar,group('runGrid',group('runInputs',main,advanced),out))
+  box.replaceChildren(heading,$el('p','Enter the load and one-way length. Check the assumptions, then add a run to the worksheet to compare options.','runHint'),controlsBar,group('runGrid',group('runInputs',main,advanced),out))
   function apply(values){
    Object.assign(x,values)
    options(controls.route,routes(x.family.startsWith('TC')))
