@@ -37,6 +37,12 @@ const positive=x=>Number.isFinite(+x)&&+x>0
 const known=x=>x!=null&&String(x).trim()!==''&&Number.isFinite(+x)&&+x>=0
 const num=(x,d=2)=>Number.isFinite(x)?Number(x.toFixed(d)).toLocaleString('en-US',{maximumFractionDigits:d}):'—'
 const specOf=(p,n)=>p.loadSpecs?.[n.id]||n.spec||{}
+function frequency(p,n){
+ if(positive(n.frequency))return +n.frequency
+ if(!p.factors?._workbook)return null
+ const hz=typeof bookGear!=='undefined'&&kind(n)==='gear'?bookGear[n.tag]?.[1]:null
+ return positive(hz)?+hz:60
+}
 function profile(p,n){
  const type=kind(n),s=specOf(p,n),problems=[],fields=spec[type]
  const isLoad=p.loads.includes(n)
@@ -97,7 +103,7 @@ function route(p,season='installed'){
    const v=tx?y.inlet:tie?y.volts:y.inlet||y.volts
    if(!positive(v)||+x.volts!==+v||(!tie&&!tx&&+v!==+y.volts))add(from.label+' → '+to.label+' · voltage mismatch or unknown')
    if(+(x.phases||3)!==+(y.phases||3))add(to.label+' · phase mismatch')
-   if(+x.frequency&&+y.frequency&&+x.frequency!==+y.frequency)add(to.label+' · frequency mismatch')
+   if(frequency(p,x)&&frequency(p,y)&&frequency(p,x)!==frequency(p,y))add(to.label+' · frequency mismatch')
    if(tie&&from.id===to.id)add('Tie returns to the same bus')
   }
   const q=items.get(to.id)
@@ -454,6 +460,6 @@ function oneLine(p,season='installed',includeLoads=false,rootId=''){
  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+width+' '+(y+28)+'" width="'+width+'" height="'+(y+28)+'" font-family="Arial,sans-serif"><rect width="100%" height="100%" fill="white"/>'+draw.join('')+labels.join('')+'</svg>'
  return {svg,nodes,errors:[]}
 }
-return {kind,schedule,oneLine,downstream,faults,machines,branchZ,circuits,protect,isMotor,converter,ratings,ports,portFor,edges,circuit,route,capture,compatible,labels,spec,validate,specOf,num,profile,targets,watts,cases}
+return {kind,frequency,schedule,oneLine,downstream,faults,machines,branchZ,circuits,protect,isMotor,converter,ratings,ports,portFor,edges,circuit,route,capture,compatible,labels,spec,validate,specOf,num,profile,targets,watts,cases}
 })()
 if(typeof module!=='undefined')module.exports=Design

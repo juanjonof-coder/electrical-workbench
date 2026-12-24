@@ -92,6 +92,7 @@ const page=name=>{env.location.hash='#'+name;run('render()')}
 run('data.idx=0')
 const real=run('project()'),D=run('Design')
 const baseline=JSON.stringify(real)
+assert.equal(D.frequency(real,real.nodes[0]),60)
 const inspect=(id,selector)=>{const s=$(id).text;console.log(id,s.slice(0,98));assert(s.includes(selector),selector)}
 for(const name of ['equipment','distribution','faults','protection','deliverables','single','overview','calculations']){
  page(name)

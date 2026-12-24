@@ -28,7 +28,7 @@ The separate simulated DOM harness ran with standard and compact layout settings
 
 ### Discrepancies corrected and retested
 
-- Equipment treated an explicit zero phase count as a default. Invalid phases now suppress nameplate current. Creating a new supply also initializes its bus before attachment.
+- Equipment treated an explicit zero phase count as a default. Invalid phases now suppress nameplate current. Creating a new supply also initializes its bus before attachment. Live review also caught an empty frequency field alongside a workbook value. The equipment form and case comparison now use the workbook frequency when there is no explicit override.
 - Distribution accepted line-to-neutral data on an explicitly three-wire three-phase panel. It now holds that case. A missing sizing result also caused a parent worksheet to stop rendering. The unavailable cell now displays a dash.
 - The protection screen could suggest a device from an undersized manual motor input or overlook a low trip rating when the entered pickup was higher. Both cases now trigger checks. A local main fuse entry also stays separate from the equipment breaker trip.
 - Two duty equality cases initially failed because of floating-point roundoff. The SCCR and interrupting rating comparisons now allow a relative numerical tolerance of 1e-12. A moved machine must have its bus-specific contribution reviewed again.

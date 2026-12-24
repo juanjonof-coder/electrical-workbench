@@ -58,7 +58,7 @@ function hierarchy(r,i){
  case 16:c.busAmps=1;ok(bus(c).over);break
  case 17:c.parent='missing';ok(!run().valid);break
  case 18:p.links=[{from:'B',to:'C'}];eq(bus(c).source,'A');break
- case 19:cut(c);tie(b,c);b.frequency=50;c.frequency=60;ok(!run().valid);break
+ case 19:cut(c);tie(b,c);b.frequency=50;c.frequency=60;ok(!run().valid);delete c.frequency;p.factors={...p.factors,_workbook:true};ok(!run().valid);break
  }
  const untouched=JSON.stringify(p);run();eq(JSON.stringify(p),untouched)
 }

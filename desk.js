@@ -81,13 +81,13 @@ function equipment(p,n,box){
   if(jump.options.length>1)bar.append(jump)
   const x=p.loads.find(l=>l.id===selectedLoad&&l.bus===n.tag)
   if(x){bar.append(btn('Back to equipment',()=>{selectedLoad='';render()}));equipment(p,x,area);return}
-  const common=[['volts','Output V',1],['phases','Phases',['1','3']],['frequency','Hz',.01],['sccr','SCCR kA',.001],['area','Area'],['room','Room']]
+  const common=[['volts','Output V',1],['phases','Phases',['1','3']],['frequency',!+n.frequency&&D.frequency(p,n)?'Hz · workbook':'Hz',.01],['sccr','SCCR kA',.001],['area','Area'],['room','Room']]
   if(['transformer','drive','ups'].includes(a.type))common.unshift(['inlet','Input V',1])
   if(!+n.rating)common.push(['capacity','Rated kVA',.001])
   if(!+n.capacity)common.push(['rating',hasMainTrip(p,n)?'Trip A':'Limit A',.001])
   if(!(n.buses?.length>1))common.push(['busAmps','Bus A',.001])
   common.push(['frame','Frame A',.001])
-  fields(area,n,common,{...n,phases:n.phases||3},(k,v)=>{
+  fields(area,n,common,{...n,frequency:D.frequency(p,n),phases:n.phases||3},(k,v)=>{
    n[k]=v
    if(k==='busAmps'&&n.buses?.length===1)n.buses[0].rating=v||null
   })
@@ -292,7 +292,7 @@ function deliver(p,box){
  const cables=rec=>rec.links.map(c=>c.tag).join(', ')||'—'
  const mains=D.circuits(p,n).filter(r=>r.main).map(full).join(' / ')
  note(paper,[n.parent?'From '+n.parent:'Upstream unassigned',n.volts?n.volts+' V':'Voltage missing',(n.phases||3)+'φ',n.busAmps?'Bus '+n.busAmps+' A':'',n.sccr?'SCCR '+n.sccr+' kA':'','Main '+mains,n.room].filter(Boolean).join('   ·   '))
- const totals='Connected '+num(s.connected.kva)+' kVA   ·   '+D.cases[season]+' '+num(s.selected.kw)+' kW / '+num(s.selected.kvar)+' kvar / '+num(s.selected.kva)+' kVA'
+ const totals=(season==='installed'?'':'Connected '+num(s.connected.kva)+' kVA   ·   ')+D.cases[season]+' '+num(s.selected.kw)+' kW / '+num(s.selected.kvar)+' kvar / '+num(s.selected.kva)+' kVA'
  note(paper,totals)
  const lines=[[p.name,n.tag,title,D.cases[season]],[totals],['Normal assignments · Preliminary only',n.volts?n.volts+' V':'Voltage missing',n.parent||'Upstream unassigned','Main '+mains]]
  if(panelMode){
@@ -344,10 +344,10 @@ function deliver(p,box){
   if(s.items.some(r=>!r.manual&&!r.hint)){note(paper,'Automatic circuit positions are provisional.',true);lines.push(['Provisional positions'])}
   for(const msg of s.problems){note(paper,msg,true);lines.push([msg])}
  }else{
-  const labels=['Unit / feeder','Description','Bus','Rating','Service','Connected kVA',D.cases[season]+' kVA','Device','Frame A','Cable']
+  const labels=['Unit / feeder','Description','Bus','Rating','Service','Connected kVA',...season==='installed'?[]:[D.cases[season]+' kVA'],'Device','Frame A','Cable']
   const row=table(paper,labels);lines.push(labels)
   for(const r of s.items){
-   const x=r.x,values=[r.label,x.description||x.kind||'',r.bus?.b.name||'Unassigned',r.load?x.kw+' '+x.unit:x.capacity?x.capacity+' kVA':x.rating?x.rating+' A':'—',x.service||'—',num(r.connected.kva),num(r.selected.kva),full(r),r.dev.frame||'—',cables(r)]
+   const x=r.x,values=[r.label,x.description||x.kind||'',r.bus?.b.name||'Unassigned',r.load?x.kw+' '+x.unit:x.capacity?x.capacity+' kVA':x.rating?x.rating+' A':'—',x.service||'—',num(r.connected.kva),...season==='installed'?[]:[num(r.selected.kva)],full(r),r.dev.frame||'—',cables(r)]
    row(...values);lines.push(values)
   }
  }
