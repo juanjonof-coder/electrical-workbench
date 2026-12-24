@@ -160,6 +160,7 @@ function caseCurve(p,ref){
 // Linked settings form one unit. Check the live source, then the full
 // comparison range, even when the relay case was tested at fewer points.
 function relaySettings(p,id,ref,x,A,a){
+ requireValue(!a.relayMode||a.relayMode==='Generic','Choose SEL-751 pair for a saved SEL-751 case.')
  const side=ref.side
  requireValue(id==='coord'&&['up','down'].includes(side)&&ref.key&&x.coordMode==='Relay pair','Select Relay pair to compare saved relay cases, or unlink the relay.')
  const out=A.relay(p,a)
@@ -199,7 +200,7 @@ function source(p,id,ref,x,A,path){
  if(type==='load'){
   const l=one(p.loads,key),s=D.specOf(p,l),w=power(p,l)
   requireValue(w.ph==='Three-phase','Choose a three-phase load.')
-  return ({cable:{volts:w.v,amps:w.a,pf:w.pf},segments:{volts:w.v,amps:w.a,pf:w.pf},spectrum:{kw:w.kw,volts:w.v},relay:{loadA:w.a},generator:{step:w.kw,pf:w.pf},branch:{system:w.v,rated:x.application==='VFD'?s.inputA:null},stages:{line:w.v}})[id]||{}
+  return ({cable:{volts:w.v,amps:w.a,pf:w.pf},segments:{volts:w.v,amps:w.a,pf:w.pf},spectrum:{kw:w.kw,volts:w.v},relay:x.relayMode==='SEL-751'?(x.selSignal==='Phase'?{selLoad:w.a}:{}):{loadA:w.a},generator:{step:w.kw,pf:w.pf},branch:{system:w.v,rated:x.application==='VFD'?s.inputA:null},stages:{line:w.v}})[id]||{}
  }
  if(type==='circuit'){
   const rec=p.nodes.flatMap(n=>D.circuits(p,n)).filter(r=>r.key===key)
@@ -309,6 +310,7 @@ function choices(p,id){
   const add=(key,label,inputs)=>{
    if(study==='coord'&&![undefined,'','Manual envelopes'].includes(inputs?.coordMode))return
    if(study==='relay'){
+    if(inputs?.relayMode&&inputs.relayMode!=='Generic')return
     if(key)for(const side of ['down','up'])put('study',key,(side==='down'?'Downstream':'Upstream')+' relay · '+label,{study,side})
     return
    }

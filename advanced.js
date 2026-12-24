@@ -1,6 +1,9 @@
 // Supplemental Bifilar studies. Model inputs stay in the local study case.
 function advancedStudies(C,D,base){
 'use strict'
+const S=typeof module==='undefined'?Sel48:require('./sel48.js')
+const DV=typeof module==='undefined'?Device48:require('./device48.js')
+const P=typeof module==='undefined'?Protection48:require('./protection48.js')
 const forms={},math={},show={},sections={}
 const check=(v,msg)=>{if(!v)throw Error(msg)}
 const filled=v=>v!=null&&String(v).trim()!==''
@@ -207,10 +210,15 @@ function eatonPair(x){
    'Use only on the stated grounded wye system. Review low-current magnetic and short-delay coordination separately. Verify exact devices, settings, voltage and individual interrupting ratings. No series rating inferred.'])
 }
 add('coord','Protection coordination','Compare relay settings and clearing envelopes or check published breaker limits.',
- [sel('coordMode','Comparison',['Manual envelopes','Relay pair',ml,et]),...mlFields,...etFields,txt('downName','Downstream device'),txt('upName','Upstream device'),['lo','Minimum through A'],['hi','Maximum through A'],['margin','Required interval s'],['scale','Upstream A per downstream A',1],...pairFields,list('down','Downstream max · A and total s'),list('up','Upstream min · A and operate s')],
- {mlSensor:400,mlPickup:.8,mlDelay:'4',lineFault:67,branchFault:10.968,downName:'Feeder',upName:'Main',lo:250,hi:15000,margin:.2,down:lower,up:upper,downPickup:100,downIn:100,downDial:1,downOpen:.066,upPickup:200,upIn:200,upDial:4,downTol:5,upTol:5},
+ [sel('coordMode','Comparison',['Manual envelopes','Relay pair',P.mode,DV.mode,ml,et]),...DV.fields,...P.pairFields,...mlFields,...etFields,txt('downName','Downstream device'),txt('upName','Upstream device'),['lo','Minimum through A'],['hi','Maximum through A'],['margin','Required interval s'],['scale','Upstream A per downstream A',1],...pairFields,list('down','Downstream max · A and total s'),list('up','Upstream min · A and operate s')],
+ {...DV.example,selDuty:P.demoPair.selDuty,mlSensor:400,mlPickup:.8,mlDelay:'4',lineFault:67,branchFault:10.968,downName:'Feeder',upName:'Main',lo:250,hi:15000,margin:.2,down:lower,up:upper,downPickup:100,downIn:100,downDial:1,downOpen:.066,upPickup:200,upIn:200,upDial:4,downTol:5,upTol:5},
  'Relay pair uses primary amperes, a fixed current ratio and fully reset inverse laws. Enter SEL dial, IEC multiplier or Sepam T in seconds at 10 Is. Set both time adjustments to zero for nominal comparison. Manual envelopes use one current and time per row. Include tolerances, CT and breaker delays. Split changes of slope at each knee. Log–log interpolation tests all breakpoints and internal extrema. Current-limiting performance, simultaneous sources, transfer logic and instantaneous overlap need manufacturer data.',
- x=>{
+ (x,p)=>{
+ if(x.coordMode===DV.mode){
+  check(!x.references?.length,'Unlink previous device references first.')
+  return DV.run(x,p)
+ }
+ if(x.coordMode===P.mode)return P.pair(x,p)
  if(x.coordMode===ml)return mlPoints(x)
  if(x.coordMode===et)return eatonPair(x)
  const l=num(x.lo,'minimum'),h=num(x.hi,'maximum'),m=num(x.margin,'interval',0),r=num(x.scale,'ratio')
@@ -234,6 +242,8 @@ add('coord','Protection coordination','Compare relay settings and clearing envel
  [(x.downName||'Downstream')+' → '+(x.upName||'Upstream')+'. Envelope comparison only. Verify selectivity tables and high-current limits separately.'],{plot:[a,b,l,h,w]})
 },{lineFault:'208Y/120 V · 225 A LG electronic → 35 A QBHW · RMS symmetrical',mlCurve:'Schneider Electric · published long-time points',downLaw:'Downstream · clearing',upLaw:'Upstream · operation'},(k,x)=>{
  if(k==='coordMode'||k==='evidence')return true
+ if(x.coordMode===DV.mode||DV.fields.some(f=>f[0]===k))return x.coordMode===DV.mode&&DV.show(k,x)
+ if(x.coordMode===P.mode||P.pairFields.some(f=>f[0]===k))return x.coordMode===P.mode&&P.showPair(k,x)
  if(k==='mlShort')return x.coordMode===ml&&x.mlCurve==='Standard I²t'&&x.mlDelay==='Minimum'
  if(mlFields.some(f=>f[0]===k))return x.coordMode===ml
  if(etFields.some(f=>f[0]===k))return x.coordMode===et
@@ -244,10 +254,12 @@ add('coord','Protection coordination','Compare relay settings and clearing envel
  return pair||!pairFields.some(f=>f[0]===k)
 })
 add('relay','Relay & CT check','Convert relay pickups to primary amps and calculate 50/51 operation and clearing times.',
- [sel('law','Inverse curve',laws),['sepamIn','Sepam In · CT primary A'],['ctr','CT ratio primary ÷ secondary'],['pickup','51 pickup secondary A'],['dial','Dial, multiplier or Sepam T at 10 Is (s)'],['delay','51 adder s',0],['floor','51 minimum s',0],['instant','50 pickup secondary A · optional'],['definite','50 delay s',0],['open','Trip path + breaker s'],['loadA','Maximum load primary A'],['burden','Loop burden Ω incl. CT'],['limitV','Available CT excitation V'],list('faults','Primary fault A · one per line')],
+ [sel('relayMode','Relay model',['Generic',P.relayMode]),...S.fields,sel('law','Inverse curve',laws),['sepamIn','Sepam In · CT primary A'],['ctr','CT ratio primary ÷ secondary'],['pickup','51 pickup secondary A'],['dial','Dial, multiplier or Sepam T at 10 Is (s)'],['delay','51 adder s',0],['floor','51 minimum s',0],['instant','50 pickup secondary A · optional'],['definite','50 delay s',0],['open','Trip path + breaker s'],['loadA','Maximum load primary A'],['burden','Loop burden Ω incl. CT'],['limitV','Available CT excitation V'],list('faults','Primary fault A · one per line')],
  {ctr:120,sepamIn:600,pickup:4,dial:1,instant:80,definite:.04,open:.066,loadA:385,burden:.65,limitV:100,faults:'1200\n3500\n12500'},
  '51 time = dial × [A / (M^p − 1) + B], with M = current / pickup. Add the entered constant after the minimum. Earliest of 50 and 51 plus output and interruption time. CT voltage is a steady-state burden screen only. Separately verify transient saturation, allowable curve range, relay firmware, logic, wiring and tolerances.',
- x=>{
+ (x,p)=>{
+ if(x.relayMode===P.relayMode)return S.study(P.relayInputs(p,x))
+ check(!x.relayMode||x.relayMode==='Generic','Select the relay model.')
  const r=num(x.ctr,'CT ratio'),i=r*num(x.pickup,'51 pickup'),td=num(x.dial,'time dial'),ins=filled(x.instant)?r*num(x.instant,'50 pickup'):Infinity
  const device=inverse(x.law,i,td,x.sepamIn)
  const br=num(x.open,'trip and breaker time'),load=num(x.loadA,'maximum load',0)
@@ -260,7 +272,7 @@ add('relay','Relay & CT check','Convert relay pickups to primary amps and calcul
   return [f,f/r,M,v,t===Infinity?null:t,z===Infinity?null:z,s===Infinity?null:s+br,s===Infinity?'No pickup':v>cap?'CT burden':z<=t?'50':'51']
  })
  return result({'Review':status(load<Math.min(ins,i)&&rows.every(q=>q[6]!=null&&q[3]<=cap)),'51 primary A':i,'50 primary A':ins===Infinity?'Off':ins,'Load / 51 %':100*load/i},['Fault A','CT A','51 ×','CT V','51 s','50 s','Clear s','Governs'],rows,['Each row starts with a fully reset relay. Prior trips, thermal memory and delayed reset can shorten actual operating times. Check CT performance before using clearing times.',...lawNotes(x.law)])
-},{},(k,x)=>k!=='sepamIn'||sepam(x.law))
+},{selRatio:'CT ratio and pickup',selOutput:'Trip circuit',selError:'Current and CT limits'},(k,x)=>x.relayMode===P.relayMode?S.show(k,x):!S.fields.some(f=>f[0]===k)&&(k!=='sepamIn'||sepam(x.law)))
 
 
 const metals=['Cu','Al'], sizes=C.reference().amps.map(a=>a[0]).filter(s=>s!=='16')
@@ -488,6 +500,95 @@ function mtzBound(p,x,volts,B,currents,net,f){
  if(x.bus&&(!x.mtzRecord||x.mtzRecord!==signature))return hold('The main breaker, mode or fault basis has changed. Review the linked settings and reconfirm the path.')
  return {info,ms:x.mtzSpeed==='Fast'?30:50}
 }
+// IEEE 1584-2018, §4.6–4.10. Each term is energy at distance D as k D^r.
+// At fixed voltage, electrodes, geometry and location the exponents do
+// not depend on current. Accumulate k at each reference voltage before
+// interpolating a boundary, never sum or average distances.
+function arcTerms(fit,B,G,lv,cf,j,time){
+ const {bands,ref,reduced,nominal}=fit
+ const current=nominal*(j?reduced:1)
+ return bands.map((z,i)=>{
+  const [,,,coeff,scale,g,k,b,r,exp]=z
+  const m=ref[i]*(lv||!j?1:reduced)
+  const base=scale*time*G**g*Math.exp(k*m/(B*poly(coeff,B)))*B**b*(lv?current:m)**exp/cf
+  check(Number.isFinite(base)&&base>0&&r<0,'Review inputs outside empirical fit.')
+  return [base,r]
+ })
+}
+const atDistance=(terms,blend,d)=>blend(terms.map(([k,r])=>k*d**r))
+const arcBoundary=(terms,blend)=>blend(terms.map(([k,r])=>(k/5.0208)**(-1/r)))
+// Independent distance check for the cumulative 1.2 cal/cm² contour.
+// Interpolation of distances differs from solving the interpolated
+// energy function, particularly between reference voltages.
+function arcContour(terms,blend){
+ const energy=d=>atDistance(terms,blend,d)
+ let hi=305,lo=0
+ while(energy(hi)>5.0208){
+  lo=hi;hi*=2
+  check(Number.isFinite(hi),'Boundary outside numerical range.')
+ }
+ for(let step=0;step<96;step++){
+  const d=(lo+hi)/2
+  if(energy(d)>5.0208)lo=d
+  else hi=d
+ }
+ check(Math.abs(energy(hi)-5.0208)<1e-7,'Could not bracket the cumulative contour.')
+ return hi
+}
+// For method and an example of changing bolted duties see EasyPower,
+// Practical Solution Guide to Arc Flash Hazards, 3rd ed. pp. 46–47,
+// Fig 4.4. See also S&C, article 2000-R158, eq. 1. End times represent
+// completed interruptions, including operating memory and opening time.
+function sequentialArc(x,v,B,G,ec,cf,d,prelim,sizeNote){
+ const lv=v<=.6,hold=(msg,cols=[],rows=[])=>result({...prelim,Review:'HOLD'},cols,rows,[msg])
+ if(x.bus||x.op||x.references?.length)return hold('Use manual voltage and initial duty for sequential clearing. Unlink the bus, switch case and other study data first.')
+ const columns=['Case','Stage','Bolted kA','Arc kA','End ms','Interval ms']
+ try{
+  const rows=[],summary=[],visible=[]
+  for(const [j,key] of ['arcNormal','arcReduced'].entries()){
+   const name=j?'Reduced':'Normal'
+   const raw=String(x[key]??'').replace(/(?:\r?\n)+$/,'').split(/\r?\n/)
+   check(filled(x[key])&&raw.length<=300,name+' · enter 1–300 clearing stages.')
+   let last=0,prior=B,terms,blend
+   for(const [i,line] of raw.entries()){
+    const tag=name+' stage '+(i+1)
+    const pair=/[\t;,]/.test(line)?line.split(/[\t;,]/):line.trim().split(/\s+/)
+    check(pair.length===2&&pair.every(v=>/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(v.trim())),tag+' · enter the remaining total bolted kA and the cumulative end time in ms.')
+    const duty=num(pair[0],tag+' bolted kA',lv?.5:.2,lv?106:65),end=num(pair[1],tag+' end ms')
+    check(i||duty===B,tag+' · first duty must match initial 3φ bolted kA.')
+    check(duty<=prior,tag+' · identify total remaining duty at each removal. Increasing duty requires a separate study.')
+    check(end>last,tag+' · end times from arc initiation must increase.')
+    const fit=arcFit(v,duty,G,ec),dt=end-last
+    blend=fit.blend
+    const current=fit.nominal*(j?fit.reduced:1)
+    const entry=[name,i+1,duty,current,end,dt]
+    visible.push(entry)
+    const interval=arcTerms(fit,duty,G,lv,cf,j,dt)
+    terms=terms?terms.map(([k,r],h)=>[k+interval[h][0],r]):interval
+    const added=atDistance(interval,blend,d),total=atDistance(terms,blend,d)
+    check(Number.isFinite(total)&&added>0&&total>0,tag+' · outside the energy fit.')
+    rows.push([...entry,added/4.184,total/4.184])
+    last=end;prior=duty
+   }
+   const energy=atDistance(terms,blend,d)/4.184
+   const boundary=arcBoundary(terms,blend),contour=arcContour(terms,blend)
+   check(Number.isFinite(boundary)&&boundary>0,'Boundary outside model.')
+   summary.push({name,energy,boundary,contour,count:raw.length})
+  }
+  if(x.stageCheck!=='Confirmed')return hold('Verify both sequences through final interruption. Account for actual device current, operating memory and breaker time at every stage.',columns,visible)
+  const [n,r]=summary,boundary=Math.max(n.boundary,r.boundary),contour=Math.max(n.contour,r.contour)
+  return result({'Max cal/cm²':Math.max(n.energy,r.energy),'Boundary mm':boundary,
+   'Governing energy':n.energy>=r.energy?'Normal':'Reduced','Governing boundary':n.boundary>=r.boundary?'Normal':'Reduced',
+   'Normal cal/cm²':n.energy,'Reduced cal/cm²':r.energy,'Normal boundary mm':n.boundary,'Reduced boundary mm':r.boundary,
+   '1.2 contour mm':contour,'Normal stages':n.count,'Reduced stages':r.count,...prelim,Review:'Screen only'},
+   [...columns,'Added cal/cm²','Cumulative cal/cm²'],rows,[
+    sizeNote,
+    'At each supplied duty, the study recalculates arc current and adds energy only for the elapsed interval. Normal and reduced histories are independent. No automatic time cap.',
+    'Boundary uses accumulated reference energies and IEEE 1584-2018 distance interpolation. The 1.2 contour independently solves the summed energy at 1.2 cal/cm². Review the larger distance where they differ.',
+    Math.min(boundary,contour)<305?'A calculated distance is below the minimum 305 mm working distance. Verify applicability.':'',
+    'Assumes unchanged fault location, voltage and geometry, a sustained arc and final interruption at the last end time. Supply verified total RMS bolted duties for each topology. No automatic source splitting, current decay, trip simulation or reclosure. Do not issue labels or choose PPE from this screen.'])
+ }catch(e){return hold(e.message)}
+}
 function arc(x,p){
  let volts=x.volts,bf=x.bf,boundary='',net,f
  if(x.bus){
@@ -529,8 +630,8 @@ function arc(x,p){
   cf=shallow?1/poly(arrays[ec][1],size):poly(arrays[ec][0],size)
   check(cf>0,'Enclosure correction outside model.')
  }
- const {nominal,reduced,blend,bands,ref}=arcFit(v,B,G,ec)
- check(['Manual','Curve','MTZ2 H1'].includes(x.timing),'Select the clearing time basis.')
+ const fit=arcFit(v,B,G,ec),{nominal,reduced,blend}=fit
+ check(['Manual','Curve','MTZ2 H1',P.timing,'Sequential'].includes(x.timing),'Select the clearing time basis.')
  const tt=x.timing==='Curve',saved=x.tcCase&&tt?p.powerStudies?.coord?.cases?.find(c=>c.name===x.tcCase):null
  if(x.tcCase&&tt)check(saved,'Select a current coordination case.')
  check([undefined,'','Manual envelopes'].includes(saved?.inputs?.coordMode),'Use verified total clearing curves for arc flash. Relay and breaker screens cannot supply clearing times.')
@@ -538,36 +639,55 @@ function arc(x,p){
  const ratio=tt?num(x.portion,'clearing-device A per bus A'):1
  const currents=[nominal,nominal*reduced]
  const prelim={'3φ bolted kA':B,'Arc kA':nominal,'Reduced arc kA':currents[1],'Enclosure':box,'CF':cf}
+ if(x.timing==='Sequential')return sequentialArc(x,v,B,G,ec,cf,d,prelim,sizeNote)
+ const selTrip=x.timing===P.timing?P.arcTimes(p,x,+volts,B,currents,net,f):null
+ if(selTrip){
+  Object.assign(prelim,selTrip.info,{Review:selTrip.msg?'HOLD':'Screen only'})
+  if(selTrip.msg)return result(prelim,[],[],[selTrip.msg])
+ }
  const mtz=x.timing==='MTZ2 H1'?mtzBound(p,x,+volts,B,currents,net,f):null
  if(mtz){
   Object.assign(prelim,mtz.info,{Review:mtz.msg?'HOLD':'Screen only'})
   if(mtz.msg)return result(prelim,[],[],[mtz.msg])
   prelim['Maximum break ms']=mtz.ms
  }
- if(!mtz&&!tt&&x.bus&&(![x.basisKA,x.basisV].every(t=>['string','number'].includes(typeof t)&&Number.isFinite(+t)&&+t>0)||Math.abs(+x.basisKA-B)>Math.max(.000005,B*1e-7)||+x.basisV!==+volts))return result({...prelim,'Line V':volts,Review:'HOLD'},[],[],['Confirm the displayed fault kA and voltage in the timing inputs. Recheck both times for this operating case.'])
- if(!mtz&&!tt&&(!filled(x.t1)||!filled(x.t2)))return result({...prelim,Review:'HOLD'},[],[],['Enter both total clearing times for the displayed arcing currents.'])
+ if(!selTrip&&!mtz&&!tt&&x.bus&&(![x.basisKA,x.basisV].every(t=>['string','number'].includes(typeof t)&&Number.isFinite(+t)&&+t>0)||Math.abs(+x.basisKA-B)>Math.max(.000005,B*1e-7)||+x.basisV!==+volts))return result({...prelim,'Line V':volts,Review:'HOLD'},[],[],['Confirm the displayed fault kA and voltage in the timing inputs. Recheck both times for this operating case.'])
+ if(!selTrip&&!mtz&&!tt&&(!filled(x.t1)||!filled(x.t2)))return result({...prelim,Review:'HOLD'},[],[],['Enter both total clearing times for the displayed arcing currents.'])
  const rows=currents.map((current,j)=>{
-  const time=mtz?mtz.ms:tt?at(a,current*1000*ratio)*1000:num(j?x.t2:x.t1,'arc duration ms')
-  const c=bands.map((z,i)=>{
-   const [,,,coeff,scale,g,k,b,r,exp]=z
-   const m=ref[i]*(lv||!j?1:reduced)
-   const base=scale*time*G**g*Math.exp(k*m/(B*poly(coeff,B)))*B**b*(lv?current:m)**exp/cf
-   return [base*d**r,(base/5.0208)**(-1/r)]
-  })
-  const e=blend(c.map(q=>q[0])),boundary=blend(c.map(q=>q[1]))
+  const time=selTrip?selTrip.ms[j]:mtz?mtz.ms:tt?at(a,current*1000*ratio)*1000:num(j?x.t2:x.t1,'arc duration ms')
+  const terms=arcTerms(fit,B,G,lv,cf,j,time)
+  const e=atDistance(terms,blend,d),boundary=arcBoundary(terms,blend)
   check(e>0&&boundary>0,'Review inputs outside empirical fit.')
-  return [j?'Reduced':'Normal',current,tt||mtz?current*ratio:null,time,e,e/4.184,boundary]
+  return [j?'Reduced':'Normal',current,tt||mtz||selTrip?current*ratio:null,time,e,e/4.184,boundary]
  })
  const worst=rows[0][4]>=rows[1][4]?rows[0]:rows[1]
+ let opticalNote=''
+ if(selTrip?.opt){
+  const estimates=currents.map((current,j)=>{
+   // Both paths must use the same breaker. Preserve the unmitigated
+   // result and compare each arcing current against its own fallback.
+   const ms=Math.min(rows[j][3],selTrip.opt.ms[j])
+   const terms=arcTerms(fit,B,G,lv,cf,j,ms)
+   const energy=atDistance(terms,blend,d)/4.184,boundary=arcBoundary(terms,blend)
+   check(energy>0&&boundary>0,'Optical result outside fit.')
+   prelim[(j?'Reduced':'Normal')+' with AFD ms']=ms
+   return [energy,boundary]
+  })
+  prelim['With AFD cal/cm²']=Math.max(...estimates.map(z=>z[0]))
+  prelim['With AFD boundary mm']=Math.max(...estimates.map(z=>z[1]))
+  opticalNote='Optical comparison · '+x.optReport+'. Requires independent phase 50PAF and light supervision in the same zone. Uses the faster verified trip path with the same breaker. Maximum energy and the main table retain the 50/51 backup. Verify coverage, trip matrix and field test timing separately.'
+ }
  return result({'Max cal/cm²':worst[5],'Boundary mm':Math.max(...rows.map(r=>r[6])),'Governing energy':worst[0],...prelim},
  ['Case','Arc kA','Device kA','Total ms','J/cm²','cal/cm²','Boundary mm'],rows,
- [sizeNote,x.bus?'Linked initial fault current. Review every source contribution and operating state.'+boundary:'',mtz?'Schneider MasterPacT MTZ2 H1 ANSI · MicroLogic '+mtz.info.MicroLogic+' · '+x.mtzSpeed+'. DOCA0102EN-12 pp. 114–115 lists maximum break time at 2 × threshold and ±10% pickup. Bifilar restricts the instantaneous plateau to at least twice the upper pickup in both cases. Assume full sustained current through the main. Verify X/R, temperature, active settings and actual line-side interrupting duty. See catalog 0614CT1701. Duty check only per Schneider 0100DB0501 and Eaton DG081001EN p. 49. Unknown X/R uses the upper limit of the peak correction.':tt?'Uses the downstream maximum clearing envelope. Confirm current division remains constant.':'Times entered independently. Recheck both times after any input change.', 'No time cap. Single-stage AC model only. Verify field geometry, work location, upstream device and arc duration. Do not issue labels or choose PPE from this screen.'])
+ [sizeNote,opticalNote,x.bus?'Linked initial fault current. Review every source contribution and operating state.'+boundary:'',selTrip?selTrip.note:mtz?'Schneider MasterPacT MTZ2 H1 ANSI · MicroLogic '+mtz.info.MicroLogic+' · '+x.mtzSpeed+'. DOCA0102EN-12 pp. 114–115 lists maximum break time at 2 × threshold and ±10% pickup. Bifilar restricts the instantaneous plateau to at least twice the upper pickup in both cases. Assume full sustained current through the main. Verify X/R, temperature, active settings and actual line-side interrupting duty. See catalog 0614CT1701. Duty check only per Schneider 0100DB0501 and Eaton DG081001EN p. 49. Unknown X/R uses the upper limit of the peak correction.':tt?'Uses the downstream maximum clearing envelope. Confirm current division remains constant.':'Times entered independently. Recheck both times after any input change.', 'No time cap. Single-stage AC model only. Verify field geometry, work location, upstream device and arc duration. Do not issue labels or choose PPE from this screen.'])
 }
 add('flash','Arc flash','Evaluate normal and reduced arcing current, clearing time, incident energy and boundary.',
- [['op','Switch case','','op'],['bus','Faulted bus','','bus'],['volts','Line V'],['bf','3φ bolted kA'],sel('hz','Frequency Hz',['60','50']),sel('config','Electrodes',['VCB','VCBB','HCB','VOA','HOA']),['gap','Conductor gap mm'],['distance','Working distance mm'],['width','Box width mm'],['height','Box height mm'],['depth','Box depth mm'],sel('timing','Timing',['Manual','Curve','MTZ2 H1']),...mtzFields,['basisKA','Timing basis · bolted kA'],['basisV','Timing basis · V'],['t1','Normal total ms'],['t2','Reduced total ms'],['tcCase','Saved coordination inputs','','tcCase'],['portion','Device A per bus A'],list('tc','Device A and total clearing seconds')],
+ [['op','Switch case','','op'],['bus','Faulted bus','','bus'],['volts','Line V'],['bf','3φ bolted kA'],sel('hz','Frequency Hz',['60','50']),sel('config','Electrodes',['VCB','VCBB','HCB','VOA','HOA']),['gap','Conductor gap mm'],['distance','Working distance mm'],['width','Box width mm'],['height','Box height mm'],['depth','Box depth mm'],sel('timing','Timing',['Manual','Curve','MTZ2 H1',P.timing,'Sequential']),list('arcNormal','Normal clearing'),list('arcReduced','Reduced clearing'),sel('stageCheck','Stage duties and end times verified',['Unconfirmed','Confirmed']),...P.flashFields,...mtzFields,['basisKA','Timing basis · bolted kA'],['basisV','Timing basis · V'],['t1','Normal total ms'],['t2','Reduced total ms'],['tcCase','Saved coordination inputs','','tcCase'],['portion','Device A per bus A'],list('tc','Device A and total clearing seconds')],
  {volts:480,bf:45,gap:32,distance:609.6,width:610,height:610,depth:254,t1:61.3,t2:319,portion:1,tc:'5000 .65\n26000 .315\n28500 .063\n45000 .04'},
- 'IEEE 1584-2018 empirical screen, three-phase AC only. VCB vertical, VCBB vertical terminating at a barrier and HCB horizontal inside a box. VOA vertical and HOA horizontal in open air. Enter the actual gap and distance to the worker. In curve mode use one primary A and maximum total seconds pair per row or a saved downstream envelope. Include breaker interruption. MTZ2 H1 uses the linked bus main or the entered ANSI 3-pole unit. Match frame to sensor In. Verify the active trip unit and instantaneous mode, site conditions and installed ratings. Only for steady utility faults downstream of the breaker with no other contribution. Both currents must reach 2.2 × Ii. Duty correction uses linked bus X/R, or a bounding factor of 2√2 / 2.29 when unavailable. Repeat for all credible fault levels and topologies. Never assume a two-second cutoff.',
+ 'IEEE 1584-2018 empirical screen, three-phase AC only. VCB vertical, VCBB vertical terminating at a barrier and HCB horizontal inside a box. VOA vertical and HOA horizontal in open air. Enter the actual gap and distance to the worker. In curve mode use one primary A and maximum total seconds pair per row or a saved downstream envelope. Include breaker interruption. For sequential clearing, use standalone inputs. Enter each stage with total bolted kA remaining during the interval and the end time from arc initiation in ms. Both first duties must match the initial fault. Verify the last interruption clears all sources. Use separate normal and reduced sequences. MTZ2 H1 uses the linked bus main or the entered ANSI 3-pole unit. Match frame to sensor In. Verify the active trip unit and instantaneous mode, site conditions and installed ratings. Only for steady utility faults downstream of the breaker with no other contribution. Both currents must reach 2.2 × Ii. Duty correction uses linked bus X/R, or a bounding factor of 2√2 / 2.29 when unavailable. Repeat for all credible fault levels and topologies. Never assume a two-second cutoff.',
  arc,{timing:'Clearing device'},(k,x)=>{
+ if(['arcNormal','arcReduced','stageCheck'].includes(k))return x.timing==='Sequential'
+ if(P.flashFields.some(f=>f[0]===k))return P.showFlash(k,x)
  if(mtzFields.some(([name])=>name===k))return x.timing==='MTZ2 H1'&&(!x.bus||['mtzSpeed','mtzPath'].includes(k))
  if(['width','height','depth'].includes(k))return !['VOA','HOA'].includes(x.config)
  if(['volts','bf'].includes(k))return !x.bus

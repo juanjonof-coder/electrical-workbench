@@ -1,6 +1,31 @@
-# Bifilar power studies · release 47
+# Bifilar power studies · release 48
 
 **Engineering review build.** The studies provide preliminary calculations for the cases described below. Automated checks cover the stated models. Independent engineering acceptance, project data verification and approval for construction remain open.
+
+## Protection studies in release 48
+
+Open **Power studies** in the project. Enter relay settings once in **Relay & CT check** and save each device under its tag. Under **Protection coordination**, select **SEL-751 pair** and the two tags. Under **Arc flash**, select **SEL-751**, the faulted bus and the phase relay for the upstream breaker. Confirm the path after checking the installed CT locations. Changing the source or timing basis requires another review.
+
+For a three-phase feeder dedicated to a single load, **Reuse project data** supplies that load's connected current. Use it only when it represents maximum normal primary current through the phase CT. Enter the maximum separately for a group of loads. Residual and neutral elements require their own current basis. Enter the CT ratio as primary divided by secondary. For example, 500/5 gives 100.
+
+| Open an isolated example | Benchmark and scope | Required engineering inputs |
+| --- | --- | --- |
+| [SEL inverse timing](https://juanjonof-coder.github.io/electrical-workbench/hub.html?study=relay&vendor=1#powerStudies) | [SEL 6110, p. 9](https://cdn.selinc.com/assets/Literature/Publications/Technical%20Papers/6110_Understanding_Web.pdf#page=9) gives 6.53, 1.21 and 0.74 seconds at 2, 5 and 8 times pickup on U3. The tests reproduce these ideal times. | Installed model, firmware, enabled 50/51 elements, dial and delays, CT ratio and uncertainty, thermal limits, output circuit and breaker interruption. Confirm the setting group, full reset and trip logic. |
+| [R4 and R2](https://juanjonof-coder.github.io/electrical-workbench/hub.html?study=coord&vendor=1&event=sel#powerStudies) | [SEL Table IV](https://selinc.com/api/download/135603/?lang=en#page=5) supplies phase pickups and U3 dials. The SEL-751 implementation, 500/5 CTs, ideal CT accuracy, standard contacts, 50 ms breakers, 625–1,000 A through current and 100 ms additional interval are examples. | Choose **Through range** for a fixed current ratio, **Fault cases** for separate device currents or **Project bus** for one steady three-phase radial fault with both phase CTs in series at that voltage. Study all source combinations separately. |
+| [Original fuses](https://juanjonof-coder.github.io/electrical-workbench/hub.html?study=coord&vendor=1&event=original#powerStudies) · [Partial](https://juanjonof-coder.github.io/electrical-workbench/hub.html?study=coord&vendor=1&event=partial#powerStudies) · [Low-Peak](https://juanjonof-coder.github.io/electrical-workbench/hub.html?study=coord&vendor=1&event=fuses#powerStudies) | [Eaton Bussmann 3002](https://www.eaton.com/content/dam/eaton/products/electrical-circuit-protection/fuses/technical-literature/bus-ele-br-3002-spd-2017.pdf) figures 4.2.4.2.b and 4.2.5.a. Only the last configuration meets both ratios. The example uses 480 V and the publication's 200 kA envelope. | Use KRP-C-SP, LPJ-SP, LPS-RK-SP, FRS-R or JKS ratings in a radial AC path up to 600 V. A project can provide the main and outgoing fuse plus common bus duty. Verify catalog codes, case sizes, class, interrupting rating, SCCR and applicable notes. Obtain total clearing curves separately. |
+| [Relay-controlled arc](https://juanjonof-coder.github.io/electrical-workbench/hub.html?study=flash&vendor=1&event=sel#powerStudies) | Illustrative 480 V fault. The normal arc reaches 50P and clears by 91.33 ms. The reduced arc needs the 51P backup bound of 305.16 ms and governs incident energy. | Use a single sustained utility contribution downstream of the breaker with the entire duty through the phase CTs. Verify current path, X/R, breaker duty, location, electrode arrangement, enclosure, gap and working distance. |
+| [Eaton 480 V](https://juanjonof-coder.github.io/electrical-workbench/hub.html?study=flash&vendor=1&event=eaton#powerStudies) | [Eaton WP027022EN](https://www.eaton.com/content/dam/eaton/services/eess/eess-documents/eaton-understanding-effect-electrode-configuration-on-incident-energy-and-arc-flash-boundary-wp027022en-us.pdf) gives 105.0, 145.3 and 188.6 cal/cm² for VCB, VCBB and HCB at 50 kA and 2 seconds. Changing geometry clears both durations. | Re-enter 2,000 ms in each row only to reproduce this benchmark. Use independently verified device times for the site. |
+| [Sequential interruption](https://juanjonof-coder.github.io/electrical-workbench/hub.html?study=flash&vendor=1&event=stages#powerStudies) | [EasyPower Fig. 4.4](https://easypowerdownloads-gmfcfmaebjccfnej.z02.azurefd.net/resources/Practical_Solution_Guide_to_Arc_Flash_Hazards_3rd-Ed.pdf#page=56) supplies 7.208, 4.058 and 3.998 kA. The example uses illustrative geometry and times. | Enter remaining total bolted kA and cumulative time in ms after fault inception. Establish independent normal and reduced sequences, including final interruption. The study sums energy over elapsed intervals. It does not simulate relay memory or allocate current among sources. |
+
+### What a result means
+
+The SEL-751 calculation supports conventional 1 A and 5 A inputs and one 50 and one 51 on the same phase, residual or neutral quantity. It covers U1–U5, C1–C5 and E1–E3. See the [SEL-751 data sheet](https://selinc.com/api/download/10734?id=10734any#page=39) and the [manual for the installed device](https://selinc.com/products/751/docs/). The 51 timing envelope uses 2–30 times pickup within the linear input range. A possible fast pickup can limit the earliest trip. Only a guaranteed trip can bound latest clearing. Confirm CT performance and DC offset, including transient overreach, outside the steady RMS model.
+
+For each supported continuous interval the software subtracts the latest downstream clearing at the left endpoint from the earliest upstream operation at the right endpoint. It refines this conservative bound around the minimum. **HOLD** indicates invalid or incomplete evidence, uncertain coverage or insufficient interval. **Screen only** indicates a calculation within the selected assumptions. A 100 ms example interval is not a recommendation.
+
+**Optical comparison** keeps the 50/51 result visible. To compare 50PAF with point or fiber detection, supply tested light coverage, both phase currents, the zone test reference and verified maximum times from fault onset through contact closure. The saved external trip delay and breaker time are added once. The faster supported path is evaluated at each current. [SEL commissioning guidance](https://cdn.selinc.com/assets/Literature/Publications/Technical%20Papers/6909_TechniquesCommissioning_MC_20190404_Web.pdf?v=20191008-203943) explains why an internal trip indication alone cannot establish clearing time.
+
+Still outside this release are directional and negative-sequence elements, differential and communications logic simulation, automatic CT saturation, breaker failure, automatic time-dependent source decay and multi-source trip ordering. Other relay models, unlisted fuse pairs and industry-wide breaker families require additional validated manufacturer data. Verify settings and timing with an independent study and field tests before releasing settings, labels or PPE decisions.
 
 ## Manufacturer studies in release 47
 
@@ -128,6 +153,11 @@ Project changes use this site's existing local browser storage. The project does
 Use Node 24 from the repository root. The numerical benchmark also needs Python 3, NumPy and SciPy. The browser checks use Playwright and a local Chromium executable. The browser test uses a fresh isolated context and a temporary loopback server. Use a disposable development environment.
 
 ```sh
+node sel48.cjs
+node device48.cjs
+node flash48.cjs
+node protection48.cjs
+CHROME=/path/to/chromium node release48-ui.cjs
 node protection47.cjs
 node gen47.cjs
 node ups47.cjs
