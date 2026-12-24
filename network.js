@@ -210,6 +210,7 @@ function editNode(node,assign=[],asParent=false,busId=null,gear=null,child=null)
     source.sections[(node||x).id]=section.value||source.buses[0].id
    }
    if(child){
+    makeParent(x)
     placeChild(p,x,child,x.buses[0].id)
     activeSupply='';activeParent=x.id
    }

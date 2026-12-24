@@ -154,13 +154,13 @@ function schedulePanel(p,box){
   }else if(!a.trip&&a.limit){
    lines.push(['Limit loading',t=>percent(t.pct)],['Limit spare',t=>percent(t.spare)])
   }
-  const summary=tableFor(['Parameter',...a.results.map(t=>t.label),'Governing + allowances','NEC estimate'],lines.map(([label,fn])=>[label,...cases.map(fn)]))
+  const summary=tableFor(['Parameter',...a.results.map(t=>t.label),'Governing + allowances','NEC estimate'],lines.map(([label,fn])=>[label,...cases.map(t=>t?fn(t):'—')]))
   summary.classList.add('caseTable')
   const ix=a.governing===a.sizing?cases.length:a.results.indexOf(a.operating)+1
   for(const row of summary.querySelectorAll('tr'))row.cells[ix].classList.add('governing')
   summary.querySelectorAll('tbody tr').forEach((tr,i)=>{
    const key=lines[i][2]
-   if(key)cases.forEach((t,j)=>{if(t[key]?.remaining<0)tr.cells[j+1].classList.add('overLimit')})
+   if(key)cases.forEach((t,j)=>{if(t?.[key]?.remaining<0)tr.cells[j+1].classList.add('overLimit')})
   })
   const amps=t=>t==null?'—':val(t,1)+' A'
   const metrics=$el('div',null,'protectionStats')
@@ -210,6 +210,7 @@ function equipmentHeader(p,box,n){
  }else supply.append($el('span','No upstream supply assigned'))
  supply.append(btn(upstream?'Manage supply':'＋ Add supply',()=>supplyMenu(p,n,upstream),'supplyAction'))
  box.append(supply)
+ if(typeof Desk!=='undefined')Desk.equipment(p,n,box)
 }
 function supplyMenu(p,n,old){
  const dlg=$el('dialog',null,'loadMenu'),top=$el('div',null,'row')

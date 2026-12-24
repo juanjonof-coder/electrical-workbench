@@ -1,5 +1,5 @@
 <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Electrical Workbench</title><link rel=stylesheet href=ui.css?v=32>
-<link rel=stylesheet href=schedules.css?v=31><link rel=stylesheet href=mcc.css?v=31><link rel=stylesheet href=cables.css?v=28><style>
+<link rel=stylesheet href=schedules.css?v=31><link rel=stylesheet href=mcc.css?v=31><link rel=stylesheet href=cables.css?v=28><link rel=stylesheet href=desk.css?v=29><style>
 .intro[hidden]{display:none}
 #equipment #network{margin-top:20px;padding:0 22px 18px}
 .scheduleBar,.scheduleActions,.scheduleBar label,.supplyLine{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -94,7 +94,7 @@ dialog h2{font-size:17px}
 <button class=green id=excelOpen style="margin-top:10px">Import Excel switchgear</button><input hidden type=file id=excelInput accept=".xlsx,.xlsm">
 
 <nav id=nav></nav>
-<div class=bottom><button id=criteria>⚙　Project settings</button><span>Local workspace · Beta 28</span></div>
+<div class=bottom><button id=criteria>⚙　Project settings</button><span>Local workspace · Beta 29</span></div>
 </aside><dialog id=excelPicker><h3>Import switchgear</h3><select id=excelSelect aria-label="Switchgear sheet"></select><p id=excelStatus role=status></p><form method=dialog><button>Cancel</button> <button type=button class=green id=excelRun disabled>Import loads</button></form></dialog><main>
 <header class=row><span id=crumb></span><div><span id=storage role=status></span> <button id=undo title="Undo last edit">↶ Undo</button></div></header>
 <div class="row intro"><div><h1 id=heading></h1><p id=byline></p></div><div id=actions><button id=importLoads>↓　Import</button> <button id=export>↑　Export</button> <button id=add class=green>＋ Add row</button></div></div>
@@ -108,9 +108,9 @@ dialog h2{font-size:17px}
 </section>
 <section id=single hidden></section><section id=overview hidden><div class=panel id=projectOverview></div><div class=panel id=balances></div></section>
 <section id=equipment hidden></section><section id=distribution hidden><div class=panel id=network></div></section>
-<section id=cables hidden></section>
+<section id=protection hidden></section><section id=faults hidden></section><section id=cables hidden></section>
 <section id=calculations hidden><div id=analysis></div><a class=link href="#cables">Cable sizing ↗</a> <a class=link href="pump.html">Pump feeder quick check ↗</a></section>
-<section id=deliverables hidden><div class=panel><h2>Project records</h2><p>Save a named baseline or print the current load calculations to PDF.</p><button id=historyButton>Revisions</button> <button class=green id=report>Print technical report</button><details><summary>Local project checkpoints</summary><p>Store a separate copy of this project in this browser. Clearing site data removes checkpoints and local edits.</p><button id=checkpoint>Save checkpoint</button> <select id=checkpoints aria-label="Open checkpoint" hidden></select><p id=archiveStatus role=status></p></details></div><div id=printReport></div></section>
+<section id=deliverables hidden><div id=edSchedules></div><div class=panel><h2>Project records</h2><p>Save a named baseline or print the current load calculations to PDF.</p><button id=historyButton>Revisions</button> <button class=green id=report>Print technical report</button><details><summary>Local project checkpoints</summary><p>Store a separate copy of this project in this browser. Clearing site data removes checkpoints and local edits.</p><button id=checkpoint>Save checkpoint</button> <select id=checkpoints aria-label="Open checkpoint" hidden></select><p id=archiveStatus role=status></p></details></div><div id=printReport></div></section>
 <footer>Preliminary engineering · Browser storage only · Verify design inputs before use</footer>
 </main>
 <dialog id=editor><form id=form><div class=row><h2 id=title></h2><button type=button id=cancel>Close</button></div><div id=fields></div><label>Project calculation basis<select name=sheetBasis><option value="">Standard</option><option value="workbook">Workbook comparison · 0.746 kW/HP, 1.732</option></select></label><p>Growth and spare are defaults for distribution sheets. Use a shared capacity only where applicable. Service multipliers are editable assumptions.</p><button class=green>Save project</button></form></dialog>
@@ -120,7 +120,7 @@ dialog h2{font-size:17px}
 <div class=row><h2 id=nodeTitle></h2><button type=button id=closeNode>Close</button></div>
 <div class=pair><label>Equipment tag<input name=tag maxlength=80 required></label>
 <div class=typeField><label for=typeField>Equipment type</label><input id=typeField role=combobox aria-controls=typeList aria-expanded=false aria-autocomplete=list autocomplete=off name=kind placeholder="Select or enter a type"><button type=button tabindex=-1 id=typeToggle aria-label="Show equipment types">▾</button><div id=typeList role=listbox hidden></div></div>
-<datalist id=kinds><option>MCC</option><option>PDP</option><option>Switchboard</option><option>Switchgear</option><option>Panelboard</option><option>Transformer</option><option>Utility</option><option>UPS</option><option>ATS</option></datalist>
+<datalist id=kinds><option>MCC</option><option>PDP</option><option>Switchboard</option><option>Switchgear</option><option>Panelboard</option><option>Transformer</option><option>Utility</option><option>UPS</option><option>ATS</option><option>VFD</option><option>Generator</option><option>Distribution panel</option><option>Motor</option></datalist>
 <label>Primary supply<select name=parent></select></label>
 <label>Area<input name=area placeholder="Room or building"></label>
 <label>Output voltage (V)<input type=number min=1 step=any name=volts></label>
@@ -139,7 +139,7 @@ dialog h2{font-size:17px}
 <label>Notes and constraints<input name=notes maxlength=500></label>
 <div class=row><button type=button id=deleteNode>Remove</button><button class=green>Save equipment</button></div></form></dialog>
 <datalist id=nodeTags></datalist>
-<script src=topology.js?v=127></script><script src=network.js?v=127></script><dialog id=historyBox>
+<script src=topology.js?v=127></script><script src=network.js?v=130></script><dialog id=historyBox>
 <div class=row><h2>Project revisions</h2><button id=historyClose>Close</button></div>
 <p id=historyTitle></p>
 <form id=revisionForm><input aria-label="Revision name" id=revisionLabel maxlength=70 required placeholder="Revision name, e.g. Received load list"><button class=green>Save revision</button></form>
@@ -164,7 +164,7 @@ dialog h2{font-size:17px}
 <div id=overlap hidden><label><input type=checkbox id=omit><span id=panelNames></span></label></div><div id=batchSummary role=status></div>
 <div class=scroll><table><thead><tr><th>Tag</th><th>Supply</th><th>Rating</th><th>V</th><th>Ph</th><th>Svc</th><th>Winter</th><th>Summer</th><th>Notes</th></tr></thead><tbody id=batchRows></tbody></table></div>
 <div class=row><span>Append to current project · Undo as one batch</span><button id=commitBatch class=green disabled>Add loads</button></div>
-</dialog><script src=nec.js?v=127></script><script src=register.js?v=127></script><script src=equipment.js?v=128></script><script src=feeders.js?v=127></script><script src=schedules.js?v=127></script><script src=mcc.js?v=128></script><script src=distribution.js?v=128></script><script src=gear.js?v=127></script><script src=cables.js?v=28></script><script src=workspace.js?v=129></script><script src=import.js?v=127></script><script src=records.js?v=127></script><script src=study.js?v=127></script></body></html>
+</dialog><script src=nec.js?v=127></script><script src=register.js?v=127></script><script src=equipment.js?v=130></script><script src=feeders.js?v=127></script><script src=schedules.js?v=127></script><script src=mcc.js?v=128></script><script src=distribution.js?v=130></script><script src=gear.js?v=127></script><script src=cables.js?v=28></script><script src=engineering.js?v=29></script><script src=desk.js?v=29></script><script src=workspace.js?v=130></script><script src=import.js?v=127></script><script src=records.js?v=127></script><script src=study.js?v=127></script></body></html>
 
 
 

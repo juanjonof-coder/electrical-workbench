@@ -179,6 +179,12 @@ function studyTable(p,print=false,source=null){
  wrap.append(table);return wrap
 }
 function drawNetwork(p){
+ if(page==='distribution'&&typeof Desk!=='undefined'){
+  drawPrimary(p);Desk.distribution(p,$('network'));return
+ }
+ drawPrimary(p)
+}
+function drawPrimary(p){
  if(schedulePanel(p,$('network')))return
  const box=$('network'),header=$el('div',null,'row')
  const parent=page==='distribution'
@@ -222,8 +228,8 @@ function drawNetwork(p){
 function updateFiltersForNetwork(open){
  $('busFilter').replaceChildren(new Option(open?'Unassigned':'All supplies',open?'Unassigned':''))
 }
-function drawSingle(p){
- const box=$('single');box.replaceChildren()
+function drawSingle(p,box=$('single')){
+ box.replaceChildren()
  if(hasDraft()){box.append('Complete the highlighted load rows to refresh the drawing.');return}
  const bar=$el('div',null,'row'),title=$el('h2','Primary distribution'),panel=$el('div',null,'diagram')
  bar.append(title);if(!p.nodes.length)bar.append(btn('＋ Add equipment',()=>editNode()))
