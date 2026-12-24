@@ -180,7 +180,7 @@ function render(p,adapter){
  const order=adapter?editOrder.filter(k=>k!==1&&k!==2):editOrder
  const compact=typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches
  const box=$('cables'),db=registry(p),rows=p.cables?.length?p.cables:[make([])]
- let active=rows.find(r=>r.id===ids.get(p.id))||rows[0]
+ let active=rows.find(r=>r.id===(adapter?.selected??ids.get(p.id)))||rows[0]
  const bar=$el('div',null,'scheduleBar'),actions=$el('div',null,'scheduleActions')
  const legend=$el('span',adapter?'Blue inputs   ·   Green results':'Blue inputs   ·   Shaded project values   ·   Green results')
  const info=$el('div',null,'cableInfo'),message=$el('div',null,'cableHint')

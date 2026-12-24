@@ -3,7 +3,7 @@
 <meta name="robots" content="noindex,nofollow">
 <style>body{margin:0;background:#e2e9ec;font:14px system-ui;color:#193341}header{display:flex;align-items:center;gap:15px;padding:10px 16px;background:white}button,select{font:inherit;padding:6px}iframe{display:block;margin:8px auto;border:0;box-shadow:0 3px 18px #1233;background:white}output{font-variant-numeric:tabular-nums}</style>
 <header><b>Bifilar</b><label>Viewport <select id="size"><option>320</option><option>360</option><option selected>390</option><option>430</option><option>768</option><option>844</option><option>1024</option><option>1280</option></select></label>
-<label>Page <select id="view"><option value="welcome">Landing page</option><option value="hub">Hub</option><option value="projects">Projects</option><option value="new">New</option><option value="calculators">Calculators</option><option value="current">Current</option><option value="sizing">Sizing</option><option value="library">Library</option><option value="design">Design</option><option value="home">Dashboard</option><option value="loads">Loads</option><option value="equipment">Equipment</option><option value="distribution">Distribution</option><option value="overview">Overview</option><option value="cables">Cables</option><option value="protection">Protection</option><option value="faults">Faults</option><option value="calculations">Calculations</option><option value="single">Single line</option><option value="deliverables">Deliverables</option></select></label>
+<label>Page <select id="view"><option value="welcome">Landing page</option><option value="hub">Hub</option><option value="projects">Projects</option><option value="new">New</option><option value="calculators">Calculators</option><option value="current">Current</option><option value="sizing">Sizing</option><option value="worksheet">Worksheet</option><option value="library">Library</option><option value="design">Design</option><option value="home">Dashboard</option><option value="loads">Loads</option><option value="equipment">Equipment</option><option value="distribution">Distribution</option><option value="overview">Overview</option><option value="cables">Cables</option><option value="protection">Protection</option><option value="faults">Faults</option><option value="calculations">Calculations</option><option value="single">Single line</option><option value="deliverables">Deliverables</option></select></label>
 <button id="check">Check widths</button><output id="result"></output></header>
 <iframe title="Workbench preview" src="./" width="390" height="844"></iframe>
 <script>
@@ -11,7 +11,7 @@ const frame=document.querySelector('iframe'),size=document.querySelector('#size'
 const resize=w=>{frame.width=w;frame.height=w==844?390:w<=360?690:844}
 const once=()=>new Promise(ok=>requestAnimationFrame(ok))
 size.onchange=()=>resize(size.value)
-const hubs=['hub', 'projects', 'new', 'calculators', 'current', 'sizing', 'library', 'design']
+const hubs=['hub', 'projects', 'new', 'calculators', 'current', 'sizing', 'worksheet', 'library', 'design']
 const current=()=>frame.contentDocument.getElementById('welcome')?'welcome':frame.contentWindow.location.hash.slice(1)||(frame.contentDocument.getElementById('hub')?'hub':'home')
 function sync(){view.value=current()}
 function loaded(){sync();frame.contentWindow.addEventListener('hashchange',sync)}
@@ -21,7 +21,7 @@ async function show(key){
   if(key==='welcome'||current()==='welcome'||hubs.includes(key)!==hubs.includes(current())){
    await new Promise(resolve=>{
     frame.addEventListener('load',resolve,{once:true})
-    frame.src=key==='welcome'?'./':(hubs.includes(key)?'hub':'app')+'.html?v=33.1#'+key
+    frame.src=key==='welcome'?'./':(hubs.includes(key)?'hub':'app')+'.html?v=34#'+key
    })
   }else{
    await new Promise(resolve=>{

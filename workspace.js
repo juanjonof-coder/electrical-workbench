@@ -36,7 +36,7 @@ if(location.search){
  const wanted=new URLSearchParams(location.search).get('project')
  if(wanted){
   const selected=data.items.findIndex(p=>p.id===wanted)
-  if(selected<0){location.replace('hub.html#projects');throw Error('Project is not on this device')}
+  if(selected<0){location.replace('hub.html?v=34#projects');throw Error('Project is not on this device')}
   data.idx=selected
  }
 }
@@ -88,7 +88,7 @@ function change(fn){prev=structuredClone(data);fn();$('find').value='';persist()
 $('undo').onclick=()=>{if(prev){data=prev;prev=null;persist()}}
 $('projects').onchange=e=>{
  const v=e.target.value
- if(v==='library'){e.target.value=data.idx;location.href='hub.html#projects';return}
+ if(v==='library'){e.target.value=data.idx;location.href='hub.html?v=34#projects';return}
  data.idx=Number(v);prev=null;focusTag='';$('find').value=$('busFilter').value='';persist()
 }
 const settings=[['name','Project name'],['brief','Description'],['v','Default load voltage (V)',1,100000],['kva','Capacity (kVA)',1,1e7],['limit','Design limit (%)',1,100],['growth','Growth contingency (%)',0,1000],['spare','Spare allowance (%)',0,1000],['C','Continuous (C)',0,1],['I','Intermittent (I)',0,1],['S','Standby (S)',0,1],['WR','Welding (WR)',0,1]]

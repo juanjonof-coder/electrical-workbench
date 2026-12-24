@@ -12,23 +12,19 @@ function group(cls,...kids){const d=$el('div',null,cls);d.append(...kids);return
 function field(name,control){const x=$el('label',name);x.append(control);return x}
 function empty(text){return $el('p',text,'empty')}
 {
-const icons={
- projects:`<path fill="var(--wash)" d="M6 16h20l6 7h25v29H6z"/><path fill="white" d="M12 22h36v23H12z"/><path fill="var(--wash)" d="M6 52l7-23h48l-7 23z"/><path d="M21 36h14m-16 6h9"/>`,
- calculators:`<g transform="rotate(12 32 32)"><rect x="13" y="5" width="38" height="54" rx="5" fill="var(--wash)"/><rect x="20" y="12" width="24" height="11" rx="1" fill="white"/><path d="M21 31h2m8 0h2m8 0h2M21 40h2m8 0h2m8 0h2M21 49h2m8 0h12"/></g>`,
- library:`<path fill="var(--wash)" d="m4 38 28-14 28 14v6L32 58 4 44Z"/><path fill="white" d="m4 29 28-14 28 14v6L32 49 4 35Z"/><path fill="var(--wash)" d="M4 20 32 6l28 14v6L32 40 4 26Z"/><path d="m4 20 28 14 28-14M32 34v6m-9-18 14-7m-7 10 7-3.5"/>`,
- design:`<path fill="var(--wash)" d="M27 10C30 28 32 32 49 35 32 38 30 42 27 59 24 42 20 38 5 35 21 32 24 28 27 10Z"/><path d="M49 4q1 10 11 11-10 1-11 11-1-10-11-11 10-1 11-11ZM51 44v12m-6-6h12"/>`
-}
+const arrow='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>'
 const destinations=[
  ['projects','Projects','Create a project or open a saved design.'],
  ['calculators','Calculators','Size cables and run electrical calculations.'],
  ['library','Reference library','Browse data tables and private collections.'],
  ['design','AI Design','Prepare a design brief and review questions.']
 ]
-const arrow=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>`
-for(const [id,name,detail] of destinations){
- const a=link('#'+id,null,'tile '+id)
- a.innerHTML=arrow+`<svg class="symbol" viewBox="0 0 64 64" aria-hidden="true">${icons[id]}</svg>`
- a.append($el('h2',name),$el('p',detail))
+for(const [index,[id,name]] of destinations.entries()){
+ const a=link('#'+id,null,'destination')
+ const number=$el('span',String(index+1).padStart(2,'0'),'ordinal')
+ number.setAttribute('aria-hidden','true')
+ const mark=$el('span');mark.innerHTML=arrow
+ a.append(number,$el('span',name),mark)
  $('destinations').append(a)
 }
 // Two bundles follow the same winding with a half-turn offset.
@@ -62,7 +58,7 @@ function loadStore(){
  if(!Array.isArray(db.items)||db.items.some(p=>!p?.name||!p.id||!Array.isArray(p.loads)))throw Error('format')
  return db
 }
-const openURL=p=>'app.html?project='+encodeURIComponent(p.id)+'#home'
+const openURL=p=>'app.html?v=34&project='+encodeURIComponent(p.id)+'#home'
 const storageError='Project storage could not be read. Check browser storage before opening or creating projects.'
 function projects(){
  const box=$('projectRows')
@@ -122,19 +118,17 @@ function quickCalc(key,x){
 }
 function quick(box,key,mini=false){
  const [name,detail,fields,,math]=formulas[key],controls={},saved=memory[key]??={}
- const result=$el('output'),line=group('fields'),actions=group('line')
- const panel=group('panel math')
- const title=group('sectionTitle',$el(mini?'h2':'h1',mini?'Quick calculations':name))
- if(mini)title.append(link('#calculators','All calculators →','more'))
+ const result=$el('output'),line=group('fields')
+ const title=group('sectionTitle',$el(mini?'h2':'h1',mini?'Quick calculator':name))
+ if(mini)title.append(link('#sizing','Cable sizing ↗','more'))
+ const mode=$el('select',null,'switcher')
+ mode.setAttribute('aria-label','Select quick calculation')
+ for(const [id,[title]] of Object.entries(formulas))mode.add(new Option(title,id))
+ mode.value=key
+ mode.onchange=()=>{quick(box,mode.value,true);box.querySelector('select.switcher')?.focus({preventScroll:true})}
+ const head=group('mathHead',mini?group('choice',mode):$el('span',detail),result)
+ const panel=group('math',head,line)
  box.replaceChildren(title,panel)
- if(mini){
-  const tabs=group('tabs')
-  for(const [id,[title]] of Object.entries(formulas).slice(0,4)){
-   const b=btn(title,()=>{quick(box,id,true);box.querySelector('[aria-pressed=true]').focus({preventScroll:true})})
-   b.setAttribute('aria-pressed',id===key);tabs.append(b)
-  }
-  panel.append(tabs)
- }else actions.append($el('small',detail))
  function update(){
   const x={}
   for(const [id,control] of Object.entries(controls)){
@@ -150,21 +144,25 @@ function quick(box,key,mini=false){
   if(select)val.forEach(v=>c.add(new Option(v,v)))
   else{c.type='number';c.step='any';c.inputMode='decimal';c.min='0'}
   c.value=saved[id]??(select?val[0]:val)
-  c.oninput=update;controls[id]=c;line.append(field(label,c))
+  c.oninput=update;controls[id]=c
+  const [caption,unit]=label.split(' (')
+  c.setAttribute('aria-label',label)
+  const wrap=group(select?'choice':'quantity',c)
+  if(unit)wrap.append($el('span',unit.slice(0,-1)))
+  line.append(field(({kw:key==='motor'?'Shaft power':'Input power',v:key==='transformer'?'Winding voltage':'Voltage',a:'Line current'})[id]||caption,wrap))
  }
- line.append(group('result',$el('small',key==='transformer'?'Rated current':name),result))
  const basis=$el('details')
  basis.append($el('summary','Formula and assumptions'),$el('p',math))
  if(key!=='factor')basis.append($el('p','Use RMS voltage across the load for single-phase (m = 1) and line-to-line voltage for balanced three-phase (m = √3).'))
- basis.append($el('p','The starting values are examples. These results do not establish a conductor or protective device rating.'))
+ basis.append($el('p','Starting values are examples. These results do not establish a conductor or protective device rating.'))
  const reset=btn('Reset',()=>{delete memory[key];quick(box,key,mini)},'text')
- actions.append(basis,reset)
- panel.append(line,actions)
+ panel.append(group('mathFoot',basis,reset))
  update()
 }
-const calcPages=[['sizing','Cable sizing','Standalone cable worksheet · Ampacity and voltage drop'],...Object.entries(formulas).map(([id,[name,description]])=>[id,name,description])]
+const calcPages=[['sizing','Cable sizing','Check one run for ampacity and voltage drop'],...Object.entries(formulas).map(([id,[name,description]])=>[id,name,description]),['worksheet','Cable worksheet','Compare multiple runs and export CSV']]
 for(const [id,title,detail] of calcPages)$('calcIndex').append(row('#'+id,title,detail))
 quick($('quick'),'current',true)
+
 let scratch={id:'scratch',loads:[],nodes:[]},undo
 const adapter={
  snapshot(p){undo=structuredClone(p);$('undoCable').disabled=false},
@@ -174,13 +172,22 @@ const adapter={
  }
 }
 try{scratch.cables=JSON.parse(sessionStorage.getItem('bifilar.scratch'))||[]}catch{}
+function addToWorksheet(row){
+ adapter.snapshot(scratch)
+ const list=scratch.cables??=[]
+ list.push({...CableSheet.make(list),...row})
+ adapter.selected=list.at(-1).id
+ adapter.save(scratch)
+ location.hash='worksheet'
+}
 function sizeCable(){
  $('undoCable').disabled=!undo
  $('scratchStatus').textContent='Standalone worksheet · Enter values directly. Export CSV to keep a copy.'
  CableSheet.render(scratch,adapter)
+ delete adapter.selected
 }
 $('undoCable').onclick=()=>{if(undo){scratch=undo;undo=null;adapter.save(scratch);sizeCable()}}
-matchMedia('(max-width:760px)').addEventListener('change',()=>{if(current==='sizing')sizeCable()})
+matchMedia('(max-width:760px)').addEventListener('change',()=>{if(current==='worksheet')sizeCable()})
 
 const {amps,ambient,imp,tc}=CableSheet.reference()
 const tables=[
@@ -371,6 +378,7 @@ function search(){
  matches.hidden=!q
 }
 find.oninput=find.onfocus=search
+matches.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')e.preventDefault()})
 find.onkeydown=e=>{
  const first=matches.querySelector('a')
  if(!matches.hidden&&first){
@@ -405,7 +413,7 @@ document.addEventListener('keydown',e=>{
 let current=''
 const names={hub:'Engineering hub',new:'New project',...Object.fromEntries([...destinations,...calcPages].map(([key,title])=>[key,title]))}
 for(const panel of document.querySelectorAll('.inner')){
- const back=panel.id==='new'?'projects':['sizing','sheet'].includes(panel.id)?'calculators':'hub'
+ const back=panel.id==='new'?'projects':panel.id==='worksheet'?'sizing':['sizing','sheet'].includes(panel.id)?'calculators':'hub'
  panel.prepend(link('#'+back,'← '+names[back],'back'))
 }
 function route(){
@@ -413,8 +421,9 @@ function route(){
  const table=/^table-[0-4]$/.test(key)
  const page=table?'library':Object.hasOwn(names,key)?key:'hub'
  current=page
+ document.body.dataset.page=page
  const target=Object.hasOwn(formulas,page)?'sheet':page
- const category=target==='new'?'projects':['sizing','sheet'].includes(target)?'calculators':target
+ const category=target==='new'?'projects':['sizing','sheet','worksheet'].includes(target)?'calculators':target
  for(const el of $('main').children)el.hidden=el.id!==target
  for(const a of $('links').children){
   if(a.hash==='#'+category)a.setAttribute('aria-current','page')
@@ -425,7 +434,8 @@ function route(){
  if(page==='projects')projects()
  if(page==='new')$('createStatus').textContent=''
  if(target==='sheet')quick($('calculator'),key)
- if(page==='sizing')sizeCable()
+ if(page==='sizing'&&!$('singleCable').childElementCount)SingleCable.mount($('singleCable'),addToWorksheet)
+ if(page==='worksheet')sizeCable()
  if(page==='design'){designContext();checkAI()}
  if(table){$('filterDoc').value='';collectionList('base');collection(Number(key.slice(6)))}
  $('main').focus({preventScroll:true});window.scrollTo(0,0)
