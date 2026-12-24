@@ -308,6 +308,22 @@ function branchZ(p,line){
  }else if(z.mode!=='Bus link')reason=reason||'Specify series impedance or confirm a bus link'
  return {series,reason}
 }
+// Project converters are one-way boundaries. A solved terminal is the AC input.
+const electronic=n=>['drive','ups'].includes(kind(n))
+function converterDemand(p,n,loads,season){
+ const s=specOf(p,n),drive=kind(n)==='drive',d=p.powerStudies?.drive?.inputs
+ const fail=m=>{throw Error(n.tag+' · '+m+' in Equipment.')}
+ if(!loads.length||loads.some(l=>+(l.phase||3)!==3||+l.voltage!==+n.volts))fail('Check assigned three-phase output loads')
+ if(drive&&(loads.length!==1||!isMotor(loads[0])))fail('Select one driven motor')
+ const eta=positive(s.eff)?+s.eff:drive&&d?.asset===n.id&&d.load===loads[0].id?+d.deff:NaN
+ if(!(eta>0&&eta<=100))fail('Enter converter efficiency')
+ if(!(s.linePF>0&&s.linePF<=1))fail('Enter lagging input displacement PF')
+ if(!drive&&!known(s.chargeKW))fail('Enter AC charger kW, including zero if idle')
+ const output=loads.reduce((sum,l)=>sum+watts(p,l,season).kw,0)
+ const kw=output*100/eta+(drive?0:+s.chargeKW)
+ if(!Number.isFinite(kw)||kw<0)fail('Review output demand')
+ return {kw,kvar:kw*Math.sqrt(1/(s.linePF*s.linePF)-1),note:n.tag+' · AC input '+num(kw)+' kW at '+eta+'% efficiency and '+s.linePF+' lagging displacement PF. Output '+num(output)+' kW. Normal conversion only. No bypass, harmonics or output voltage solution.'}
+}
 function faults(p,net=route(p)){
  const results=new Map(),adj=new Map(),injections=new Map()
  for(const b of net.all){
@@ -316,13 +332,21 @@ function faults(p,net=route(p)){
  }
  if(!net.valid)return results
  for(const root of net.roots){
-  const tree=[root],missing=[],unknown=[]
+  const tree=[root],missing=[],unknown=[],boundaries=[]
   for(const q of tree){
    tree.push(...q.children)
    const {n,label,id}=q,k=kind(n),s=n.spec||{},l=q.incoming[0]
    const stop=t=>missing.push(label+' · '+t)
    if(+(n.phases||3)!==3)stop('Only three-phase buses are modeled')
-   if(['drive','ups','motor'].includes(k))stop('Converter or motor node needs a separate model')
+   if(electronic(n)){
+    if(q.children.length||l.source||l.tie||n.buses?.length>1)stop('Only a terminal converter with one normal input is supported')
+    if(s.reverse!=='No backfeed' || !String(s.reverseRef||'').trim())stop('Confirm no upstream fault contribution and record its basis in Equipment. Bypass or regenerative operation requires a separate model')
+    if(machines(p,q).some(x=>p.machines?.[x.id]?.mode==='Running'))stop('Resolve conflicting machine contribution behind converter')
+    boundaries.push(label)
+    results.set(id,{error:'Converter output fault requires a separate manufacturer model.'})
+    continue
+   }
+   if(k==='motor')stop('Motor node needs a separate model')
    const ref=p.faultInputs?.[id]||{}
    let supply=[0,0],motors=[0,0]
    if(l.source){
@@ -357,6 +381,7 @@ function faults(p,net=route(p)){
    continue
   }
   for(const q of tree){
+   if(electronic(q.n))continue
    const order=[[q.id,null]],contrib=new Map()
    for(const [id,parent] of order){
     contrib.set(id,injections.get(id))
@@ -372,7 +397,7 @@ function faults(p,net=route(p)){
    const total=abs(y)*ibase
    if(!positive(total)){results.set(q.id,{error:'Check impedance data'});continue}
    const sccr=+q.n.sccr
-   results.set(q.id,{supply:abs(a)*ibase,motor:abs(b)*ibase,total:unknown.length?null:total,
+   results.set(q.id,{boundaries,supply:abs(a)*ibase,motor:abs(b)*ibase,total:unknown.length?null:total,
     xr:unknown.length?null:Z[1]/Z[0],sccr,unknown,
     status:unknown.length?unknown.length+' machine inputs pending':!positive(sccr)?'SCCR missing':total>sccr*(1+1e-12)?'SCCR exceeded':'Within entered SCCR'})
   }
@@ -497,6 +522,6 @@ function oneLine(p,season='installed',includeLoads=false,rootId=''){
  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+width+' '+(y+28)+'" width="'+width+'" height="'+(y+28)+'" font-family="Arial,sans-serif"><rect width="100%" height="100%" fill="white"/>'+draw.join('')+labels.join('')+'</svg>'
  return {svg,nodes,errors:[]}
 }
-return {kind,frequency,ratingIssues,schedule,oneLine,downstream,faults,machines,branchZ,cableZ,circuits,protect,isMotor,converter,ratings,ports,portFor,edges,circuit,route,capture,compatible,labels,spec,validate,specOf,num,profile,targets,watts,cases}
+return {electronic,converterDemand,kind,frequency,ratingIssues,schedule,oneLine,downstream,faults,machines,branchZ,cableZ,circuits,protect,isMotor,converter,ratings,ports,portFor,edges,circuit,route,capture,compatible,labels,spec,validate,specOf,num,profile,targets,watts,cases}
 })()
 if(typeof module!=='undefined')module.exports=Design

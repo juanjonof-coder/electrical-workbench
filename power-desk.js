@@ -495,6 +495,10 @@ function mount(host,projectData){
   if(id==='mesh')Object.assign(initial,{sources:'1 100 0 ? ? -',demands:'1 ? ?'})
   const state=model.powerStudies?.[id]||{}
   const x={...initial,...(sample?custom:state.inputs)}
+  if(id==='mesh'&&attached&&modes&&!sample&&!state.inputs&&model.nodes.some(n=>D.electronic(n))){
+   x.references=[{type:'mesh',key:'',season:'installed',label:'Project network · Connected',fields:['volts','sources','branches','demands']}]
+   for(const k of x.references[0].fields)x[k]=''
+  }
   if(attached&&!sample&&!state.inputs&&['transformer','demand'].includes(id)){
    const fields=['growth','spare',...(id==='transformer'?['limit']:[])].filter(k=>model[k]!=null&&model[k]!=='')
    if(fields.length)x.inheritPlanning=fields
@@ -567,7 +571,7 @@ function mount(host,projectData){
        if((ref.runId||capacity)&&replaced)l.append(el('small','Current '+previous))
        pick.push([c,k]);preview.append(l)
       }
-      if(ref.type==='mesh')preview.append(el('p','Uses all closed paths and utility fault impedances. All source phasors are assumed 100% at 0°. Current ratings remain unchecked. Verify phasing separately.'))
+      if(ref.type==='mesh')preview.append(el('p','Uses closed paths, utility fault impedances and generator load-flow impedances. Network rows use the lowest voltage base. Results show sending-side amps. All source phasors are assumed 100% at 0°. Current ratings remain unchecked. Verify phasing separately.'))
       preview.append(action(capacity?'Confirm usable ratings':'Link selected',()=>{
        const fields=pick.filter(([c])=>c.checked).map(([,k])=>k)
        if(!fields.length)return

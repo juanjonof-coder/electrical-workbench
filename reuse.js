@@ -25,38 +25,56 @@ function mesh(p,season){
  requireValue(!p.pending?.length,'Finish pending load edits.')
  requireValue(Object.hasOwn(D.cases,season),'Select an existing load case.')
  const ports=D.ports(p),edges=D.edges(p,ports).filter(e=>e.closed)
- const V=+ports[0]?.n.volts
+ const V=Math.min(...ports.map(b=>+b.n.volts))
  requireValue(V>0&&ports.length<=40&&new Set(ports.map(q=>q.id)).size===ports.length,'Use 1–40 unique buses.')
  const src=[],branches=[],demands=[]
  requireValue(new Set(p.nodes.map(n=>String(n.tag).trim().toLowerCase())).size===p.nodes.length,'Review duplicate equipment tags.')
  requireValue(new Set(p.loads.map(l=>l.id)).size===p.loads.length,'Review duplicate load IDs.')
  const idx=b=>ports.findIndex(z=>z.id===b?.id)+1
  for(const b of ports){
-  requireValue(+b.n.volts===V&&+b.n.phases===3&&!['transformer','drive','ups','generator'].includes(D.kind(b.n)),'Automatic loop import needs a single voltage level with three-phase utility sources and passive buses.')
+  requireValue(+b.n.volts>0&&+b.n.phases===3,'Select three-phase buses with nominal voltage.')
+  if(D.electronic(b.n))requireValue(!(b.n.buses?.length>1)&&edges.filter(e=>e.to===b&&!e.tie&&!e.source).length===1&&!edges.some(e=>e.from===b||e.tie&&e.to===b),b.label+' requires one normal input and no downstream buses.')
  }
  requireValue(new Set(ports.map(q=>D.frequency(p,q.n))).size===1&&D.frequency(p,ports[0].n),'Confirm matching frequencies.')
  for(const e of edges){
   const n=e.to?.n,s=n?.spec||{}
   requireValue(e.to&&!e.missing,'Resolve missing network connections.')
   if(e.source){
+   if(D.kind(n)==='generator'){
+    requireValue([s.studyR,s.studyX].every(v=>present(v)&&v>=0)&&Math.hypot(+s.studyR,+s.studyX)>0,n.tag+' · enter load flow source R and X in Equipment. Do not substitute subtransient impedance.')
+    src.push([idx(e.to),100,0,s.studyR*(V/n.volts)**2,s.studyX*(V/n.volts)**2,'-'])
+    continue
+   }
    requireValue(D.kind(n)==='utility'&&s.ka>0&&present(s.xr)&&s.xr>=0&&ports.filter(b=>b.n===n).length===1,'Enter utility kA and X/R at each source. Use one bus per utility.')
-   const r=V/(Math.sqrt(3)*s.ka*Math.hypot(1,+s.xr))
+   const r=V*V/n.volts/(Math.sqrt(3)*s.ka*Math.hypot(1,+s.xr))
    src.push([idx(e.to),100,0,r,r*s.xr,'-'])
   }else{
    requireValue(e.from,'Select a supply for '+e.to.label)
+   const tx=D.kind(n)==='transformer'&&!e.tie
+   requireValue(+e.from.n.volts===+(tx?n.inlet:n.volts),'Check supply voltage at '+n.tag)
+   if(tx){
+    const seen=new Set([e.to])
+    for(const b of seen)for(const l of edges)if(l!==e&&l.from&&(l.from===b||l.to===b))seen.add(l.from===b?l.to:l.from)
+    requireValue(!seen.has(e.from)&&!edges.some(l=>l.source&&seen.has(l.to)),n.tag+' · parallel transformer paths require phase-shift modeling.')
+   }
    const z=D.branchZ(p,e)
    requireValue(!z.reason&&Math.hypot(...z.series)>0,e.to.label+' · '+(z.reason||'Enter a nonzero line impedance.'))
    branches.push([idx(e.from),idx(e.to),...z.series.map(v=>v*V*V/1000),'-'])
   }
  }
+ for(const b of ports.filter(b=>D.electronic(b.n))){
+  const c=D.converterDemand(p,b.n,p.loads.filter(l=>l.bus===b.n.tag),season)
+  demands.push([idx(b),c.kw,c.kvar])
+ }
  for(const l of p.loads){
   const ns=p.nodes.filter(n=>n.tag===l.bus),b=ns.length===1&&D.portFor(ports,ns[0],l)
-  requireValue(b&&+l.voltage===V&&+(l.phase??3)===3,'Check bus and phases for '+l.tag)
+  requireValue(b&&+l.voltage===+b.n.volts&&+(l.phase??3)===3,'Check bus and phases for '+l.tag)
+  if(D.electronic(b.n))continue
   const z=D.watts(p,l,season)
   requireValue(Number.isFinite(z.kw)&&Number.isFinite(z.kvar),'Check '+l.tag)
   demands.push([idx(b),z.kw,z.kvar])
  }
- requireValue(src.length&&demands.length,'The active network needs a utility and assigned loads.')
+ requireValue(src.length&&demands.length,'The active network needs a source and assigned loads.')
  const rows=r=>r.map(a=>a.join(' ')).join('\n')
  return {volts:V,sources:rows(src),branches:rows(branches),demands:rows(demands)}
 }
@@ -208,6 +226,7 @@ function source(p,id,ref,x,A,path){
 }
 function resolve(id,p,x,A,path=[id]){
  const y={...x}
+ delete y.networkBase
  const cap=x.references?.find(b=>b.type==='ratedOutput')
  if(cap){
   const pair=id==='battery'?['kw','kva']:['rated','engine']
@@ -222,6 +241,11 @@ function resolve(id,p,x,A,path=[id]){
   requireValue(Array.isArray(b.fields),'Check linked fields.')
   if(id==='coord'&&b.curveCase)requireValue(b.fields.includes(b.side+'Name')&&b.fields.includes(b.side),'Unlink the old curve before changing the device.')
   const data=source(p,id,b,x,A,path)
+  if(b.type==='mesh'){
+   requireValue(Object.keys(data).every(k=>b.fields.includes(k)),'Relink the complete network.')
+   const ports=D.ports(p)
+   if(ports.some(q=>+q.n.volts!==data.volts||D.electronic(q.n)||D.kind(q.n)==='generator'))y.networkBase=ports.map(q=>({label:q.label,v:+q.n.volts,input:D.electronic(q.n)}))
+  }
   for(const k of b.fields){
    requireValue(Object.hasOwn(data,k)&&(present(data[k])||k==='branches'&&b.type==='mesh'),'Missing linked '+k+' from '+b.label+'. Review the source or unlink it.')
    y[k]=data[k]
@@ -232,7 +256,7 @@ function resolve(id,p,x,A,path=[id]){
 function choices(p,id){
  const list=[],put=(type,key,label,extra={})=>list.push({type,key,label,...extra})
  if(['transformer','demand'].includes(id))put('project','','Project growth and reserve')
- if(id==='mesh')for(const [season,t] of Object.entries(D.cases))put('mesh','','Active utility network · '+t,{season})
+ if(id==='mesh')for(const [season,t] of Object.entries(D.cases))put('mesh','',(p.nodes.some(n=>D.electronic(n)||['transformer','generator'].includes(D.kind(n)))?'Project network · ':'Active utility network · ')+t,{season})
  if(follow.has(id))for(const study of Object.keys(cross[id]||{})){
   const r=p.powerStudies?.[study]
   const add=(key,label,inputs)=>{

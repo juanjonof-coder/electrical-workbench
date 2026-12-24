@@ -51,16 +51,17 @@ function bank(s){
 const list=x=>[...x.nodes,...x.loads]
 // 01  Nameplate register. The same definitions drive the equipment editor.
 const shared=[['sheet','Data sheet / drawing'],['revision','Data revision'],['serial','Serial number'],['enclosure','Enclosure rating'],['standard','Basis / standard'],['verified','Data source',['','Assumed','Vendor','As built']]]
+const acInput=[['linePF','Input displacement PF · lagging',.001,1],['reverse','Upstream fault contribution',['','No backfeed','Possible / unknown']],['reverseRef','No-backfeed basis · document and mode']]
 const extra={
  transformer:[['hvBIL','HV BIL kV',.1],['lvBIL','LV BIL kV',.1],['rise','Rise °C',1],['noLoad','Core loss kW',0],['loadLoss','Rated copper loss kW',0],['fanKva','Forced cooling kVA',.01],['ground','Neutral grounding']],
- generator:[['x2','X₂ %',.001],['x0','X₀ %',.001],['xdp','Xd′ %',.001],['ratingClass','Duty'],['ground','Neutral grounding']],
- drive:[['overload','Overload %',100],['seconds','Overload s',.01],['length','Permitted lead m',.01],['filter','Output filter'],['reactor','Input reactor %',0]],
+ generator:[['studyR','Load flow source R mΩ',0],['studyX','Load flow source X mΩ',0],['x2','X₂ %',.001],['x0','X₀ %',.001],['xdp','Xd′ %',.001],['ratingClass','Duty'],['ground','Neutral grounding']],
+ drive:[...acInput,['eff','Drive efficiency % · overrides study',.01,100],['overload','Overload %',100],['seconds','Overload s',.01],['length','Permitted lead m',.01],['filter','Output filter'],['reactor','Input reactor %',0]],
  motor:[['nameA','Nameplate A',.001],['code','NEMA code'],['insulation','Insulation class'],['duty','Duty'],['poles','Poles',2,120,2],['inertia','Rotor kg·m²',0]],
  utility:[['minKa','Minimum fault kA',.001],['minXR','Minimum case X/R',0],['neutral','Grounding']],
  gear:[['shortTime','Short-time kA',.01],['duration','Duration s',.01]],
  mcc:[['busRating','Short-time kA',.01],['arcClass','Arc classification']],
  panel:[['main','Main type'],['mounting','Mounting']],
- ups:[['battery','DC link V',.01],['eff','Efficiency %',.01,100]],
+ ups:[...acInput,['inputA','Input rating A',.01],['chargeKW','AC charger kW · 0 if idle',0],['battery','DC link V',.01],['eff','Efficiency %',.01,100]],
  ats:[['withstand','Withstand s',.001]]}
 api.fields=kind=>shared.concat(extra[kind]||[])
 api.assets=(p,x={})=>{
@@ -570,7 +571,8 @@ api.flow=(p,x)=>{
  for(const q of live){
   const n=q.n,l=q.incoming[0],kind=D.kind(n)
   check(!q.mixed&&+(n.phases||3)===3,q.label+' · use balanced three-phase data.')
-  check(!['drive','ups','motor'].includes(kind),q.label+' · model converters or motors as equivalent bus loads.')
+  check(kind!=='motor',q.label+' · model motor equipment as a bus load.')
+  if(D.electronic(n))check(l.from&&!l.tie&&!q.children.length&&!(n.buses?.length>1),q.label+' · requires a terminal converter on its normal feeder.')
   check(!l.from||!['generator','utility'].includes(kind),q.label+' · source must be a root.')
   const b={q,v:[setpoints.get(q.label)??ref,0],s:[0,0],z:[0,0],tap:1,parent:l.from?buses.get(l.from.id):null}
   if(b.parent){
@@ -587,7 +589,10 @@ api.flow=(p,x)=>{
     b.z=add(b.z,scale(wire,1/b.tap**2-1))
    }
   }else if(!['generator','utility'].includes(kind))notes.push(q.label+' assumed to be a regulated incoming source.')
-  for(const l of q.loads){const z=D.watts(p,l,x.season);b.s=add(b.s,[z.kw/1000,z.kvar/1000])}
+  if(D.electronic(n)){
+   const c=D.converterDemand(p,n,q.loads,x.season)
+   b.s=[c.kw/1000,c.kvar/1000];notes.push(c.note)
+  }else for(const l of q.loads){const z=D.watts(p,l,x.season);b.s=add(b.s,[z.kw/1000,z.kvar/1000])}
   buses.set(q.id,b)
  }
  const order=[...buses.values()],reverse=order.slice().reverse()
@@ -614,8 +619,13 @@ api.flow=(p,x)=>{
   loads=add(loads,scale(b.s,1000));loss=add(loss,heat)
   if(!b.parent)source=add(source,flow)
   const issues=[100*mag(v)<low-1e-7?'Low V':'',100*mag(v)>high+1e-7?'High V':'',...D.ratingIssues(q,flow[0],mag(flow),amps)].filter(Boolean)
+  if(D.electronic(q.n)){
+   issues.splice(0,issues.length,...issues.filter(t=>t==='Low V'||t==='High V'))
+   if(+q.n.spec?.inputA>0&&amps>+q.n.spec.inputA)issues.push('Input A')
+   if(!(q.n.spec?.inputA>0))issues.push('Input rating unchecked')
+  }
   if(issues.length)flags++
-  return [q.label,volts,mag(v)*100,Math.atan2(v[1],v[0])*180/Math.PI,amps,flow[0],flow[1],heat[0],heat[1],issues.join(' · ')||'—']
+  return [q.label+(D.electronic(q.n)?' · input':''),volts,mag(v)*100,Math.atan2(v[1],v[0])*180/Math.PI,amps,flow[0],flow[1],heat[0],heat[1],issues.join(' · ')||'—']
  })
  for(const b of order){
   if(D.kind(b.q.n)==='generator'&&!(b.q.n.spec?.kwRated>0))notes.push(b.q.label+' · engine kW unverified')
@@ -650,6 +660,7 @@ api.sequence=(p,x,focus=false)=>{
   const f=D.faults(p,a).get(x.bus)
   check(f&&!f.error,f?.error||'Check the fault model.')
   check(f.total>0,'Complete all machine contributions in Short circuit.')
+  if(f.boundaries?.length)notes.push('No upstream fault injection from '+f.boundaries.join(', ')+'. Verify this state and the supplied sequence and grounding paths.')
   volts=+q.n.volts
   const m=volts/(rt*1000*f.total)
   z1=f.xr===Infinity?[0,m]:[m/hyp(1,f.xr),m*f.xr/hyp(1,f.xr)]
@@ -793,7 +804,7 @@ api.run=(id,p,x)=>{
  if(id==='flash'&&x.timing==='Curve'&&x.tcCase){
   const entry=p.powerStudies?.coord?.cases?.find(c=>c.name===x.tcCase)
   if(entry?.inputs.references?.length){
-   x={...x,tc:reuse.resolve('coord',p,entry.inputs,api).down,tcCase:''}
+   x={...x,curveOrigin:x.tcCase,tc:reuse.resolve('coord',p,entry.inputs,api).down,tcCase:''}
   }
  }
  check(!p.pending?.length,'Finish the pending load edits first.')

@@ -242,7 +242,7 @@ function arcCurrent(volts,bf,gap,ec){
  return {'Arc kA':r.nominal,'Reduced arc kA':r.nominal*r.reduced}
 }
 function arc(x,p){
- let volts=x.volts,bf=x.bf
+ let volts=x.volts,bf=x.bf,boundary=''
  if(x.bus){
   const b=D.ports(p).find(q=>q.id===x.bus)
   check(b&&+b.n.phases===3,'Choose a three-phase bus.')
@@ -250,6 +250,17 @@ function arc(x,p){
   check(f?.total&&!f.error,f?.error||'Resolve three-phase fault duty first.')
   check(D.frequency(p,b.n)===+x.hz,'Check bus frequency.')
   volts=b.n.volts;bf=f.total
+  if(f.boundaries?.length)boundary=' No reverse fault contribution from '+f.boundaries.join(', ')+'.'
+  if(x.timing==='Curve'){
+   const ref=x.references?.find(r=>r.study==='coord'&&r.fields.includes('tc'))
+   const key=x.curveOrigin||x.tcCase||ref?.key
+   const coord=key?p.powerStudies?.coord?.cases?.find(c=>c.name===key)?.inputs:ref?p.powerStudies?.coord?.inputs:null
+   const device=coord?.references?.find(r=>r.side==='down'&&r.type==='circuit')
+   if(device&&device.key!=='local'+x.bus){
+    const path=D.route(p).all.find(q=>q.id===x.bus)?.incoming?.[0]
+    check(path?.from&&!path.tie&&D.circuit(path.from.n,b.n)===device.key&&+path.from.n.volts===+b.n.volts,'Confirm the device protecting this bus. Select the bus main or incoming feeder curve, or supply verified total clearing times.')
+   }
+  }
  }
  const v=num(volts,'3φ voltage V',208,15000)/1000,lv=v<=.6,B=num(bf,'bolted fault kA',lv?.5:.2,lv?106:65)
  const G=num(x.gap,'gap mm',lv?6.35:19.05,lv?76.2:254),d=num(x.distance,'distance mm',305)
@@ -293,7 +304,7 @@ function arc(x,p){
  const worst=rows[0][4]>=rows[1][4]?rows[0]:rows[1]
  return result({'Max cal/cm²':worst[5],'Boundary mm':Math.max(...rows.map(r=>r[6])),'Governing energy':worst[0],...prelim},
  ['Case','Arc kA','Device kA','Total ms','J/cm²','cal/cm²','Boundary mm'],rows,
- [x.bus?'Linked initial fault current. Review every source contribution and operating state.':'',tt?'Uses the downstream maximum clearing envelope. Confirm current division remains constant.':'Times entered independently. Recheck both times after any input change.', 'No time cap. Single-stage AC model only. Verify field geometry, work location, upstream device and arc duration. Do not issue labels or choose PPE from this screen.'])
+ [x.bus?'Linked initial fault current. Review every source contribution and operating state.'+boundary:'',tt?'Uses the downstream maximum clearing envelope. Confirm current division remains constant.':'Times entered independently. Recheck both times after any input change.', 'No time cap. Single-stage AC model only. Verify field geometry, work location, upstream device and arc duration. Do not issue labels or choose PPE from this screen.'])
 }
 add('flash','Arc flash','Evaluate normal and reduced arcing current, clearing time, incident energy and boundary.',
  [['op','Switch case','','op'],['bus','Faulted bus','','bus'],['volts','Line V'],['bf','3φ bolted kA'],sel('hz','Frequency Hz',['60','50']),sel('config','Electrodes',['VCB','VCBB','HCB','VOA','HOA']),['gap','Conductor gap mm'],['distance','Working distance mm'],['width','Box width mm'],['height','Box height mm'],['depth','Box depth mm'],sel('timing','Timing',['Manual','Curve']),['basisKA','Timing basis · bolted kA'],['basisV','Timing basis · V'],['t1','Normal total ms'],['t2','Reduced total ms'],['tcCase','Saved coordination inputs','','tcCase'],['portion','Device A per bus A'],list('tc','Device A and total clearing seconds')],
@@ -430,10 +441,10 @@ add('supports','Tray support & raceway fill','Check compartment widths, support 
  return result({Review:status(valid),'Support kN':reaction,'Payload kg/m':mass,'Occupied width mm':w,'Unused width mm':width-w},['Group','Required mm','Budget mm','kg/m','Spacing'],rows,['Check cover loads, fittings, support geometry, environmental loads and compartment fill under the applicable tray rules.'])
  },{},(k,x)=>k==='idmm'?x.application==='Conduit':!['width','barrier','span','maxspan','limit','dead','point'].includes(k)||x.application==='Tray')
 // Balanced constant-PQ nodal study. Each voltage source has a finite positive-sequence impedance.
-add('mesh','Parallel sources & loops','Find bus voltages, line currents and losses at one voltage level. Start with one source and one load on bus 1. Add lines only to connect different buses.',
+add('mesh','Parallel sources & loops','Link the connected network or enter one common voltage base manually.',
  [['volts','Nominal line V'],['low','Low alert %',95],['high','High alert %',105],list('sources','Sources · bus, V %, angle °, R mΩ, X mΩ, rating A'),list('branches','Lines · from bus, to bus, R mΩ, X mΩ, rating A'),list('demands','Loads · bus, kW, kvar')],
  {volts:480,low:95,high:105,sources:'1 100 0 3 14 1200\n2 100 0 5 16 1200',branches:'1 3 2 3 700\n2 3 3 4 700\n1 2 2 2 900',demands:'3 480 230\n2 120 45'},
- 'Study one voltage level. Number buses consecutively from 1. Use signed kvar or a lagging or leading displacement power factor for consuming loads. Use kvar for export. Blank current ratings skip only the utilization check. The editable 95% and 105% alerts are study assumptions. Enter positive-sequence impedance per phase and lump source impedance behind each fixed internal voltage. Enter a zero load for an unloaded case. Omit the branch list for parallel sources on one bus. No AVR, droop, transient stability or synchronism check. Verify phasing and switching feasibility separately.',
+ 'Project import refers impedances to the lowest voltage at nominal ratios. Manual rows use one voltage level. Number buses consecutively from 1. Use signed kvar or a lagging or leading displacement power factor for consuming loads. Use kvar for export. Blank current ratings skip only the utilization check. The editable 95% and 105% alerts are study assumptions. Enter positive-sequence impedance per phase and lump source impedance behind each fixed internal voltage. Enter a zero load for an unloaded case. Omit the branch list for parallel sources on one bus. No AVR, droop, transient stability or synchronism check. Verify phasing and switching feasibility separately.',
  x=>{
  const V=num(x.volts,'volts')/rt,low=num(x.low,'low',10,100),high=num(x.high,'high',100,150)
  // A dash explicitly omits the rating. Never use a placeholder ampacity.
@@ -492,16 +503,18 @@ add('mesh','Parallel sources & loops','Find bus voltages, line currents and loss
  check(iterations<100&&err<.0001,'No converged solution. Check loading, sources and impedances.')
  const rows=u.map(([a,b],j)=>{
   const v=Math.hypot(a,b)*100/V
-  return ['Bus '+(j+1),v,Math.atan2(b,a)*180/pi,null,null,null,status(v>=low&&v<=high)]
+  const meta=x.networkBase?.[j]
+  return ['Bus '+(j+1)+(meta?' · '+meta.label+(meta.input?' input':'')+' · '+meta.v+' V':''),v,Math.atan2(b,a)*180/pi,null,null,null,status(v>=low&&v<=high)]
  })
  let loss=0
  for(const {a,b,e,y,cap,r} of lineset){
   const cur=mag(mul(sum(e||u[a],e?u[a]:u[b],-1),y)),kw=3*cur*cur*r/1e6
   loss+=kw
-  rows.push([e?'Source → '+(a+1):(a+1)+' → '+(b+1),null,null,cur,cap==null?null:100*cur/cap,kw,cap==null?'Rating missing':status(cur<=cap)])
+  const amps=x.networkBase?cur*x.volts/x.networkBase[a].v:cur
+  rows.push([e?'Source → '+(a+1):(a+1)+' → '+(b+1),null,null,amps,cap==null?null:100*amps/cap,kw,cap==null?'Rating missing':status(cur<=cap)])
  }
  const missing=lineset.filter(l=>l.cap==null).length
- return result({...(missing?{'Ratings unchecked':missing}:{}),'Flags':rows.filter(r=>r.at(-1)==='HOLD').length,'Loss kW incl. sources':loss,'Residual A':err,'Iterations':iterations+1},['Item','V %','Angle °','A','Utilization %','Loss kW','Review'],rows,[missing?'Voltage and current only where ratings are blank. Add amp ratings to check utilization.':'','Independent network. Project switch cases and fault duty remain separate.'])
+ return result({...(missing?{'Ratings unchecked':missing}:{}),'Flags':rows.filter(r=>r.at(-1)==='HOLD').length,'Loss kW incl. sources':loss,'Residual A':err,'Iterations':iterations+1},['Item','V %','Angle °','A','Utilization %','Loss kW','Review'],rows,[missing?'Voltage and current only where ratings are blank. Add amp ratings to check utilization.':'',x.networkBase?'Nominal ratios, local phase references, sending-side amps. Fixed internal voltages at 100%. Normal converter input demand only. No bypass, harmonics or converter output solution.':'Independent network. Project switch cases and fault duty remain separate.'])
 })
 
 return {forms,math,show,sections,arcCurrent}
