@@ -227,7 +227,12 @@ function quick(box,key,mini=false){
  }
  update()
 }
-const calcPages=[['powerStudies','Power studies','Equipment sizing, networks, protection coordination, grounding, HRG and arc flash'],['sizing','Cable sizing','Check one run for ampacity and voltage drop'],['power','Power calculator','kW, kVA from kW and PF, line current, kvar, power factor, motor and transformer currents'],['worksheet','Cable worksheet','Compare multiple runs and export CSV']]
+const calcPages=[
+ ['power','Power calculator','Convert kW, kVA, amps and power factor. Start with the values you know.'],
+ ['sizing','Cable sizing','Check ampacity and voltage drop for one run.'],
+ ['worksheet','Cable worksheet','Compare several runs and export a spreadsheet.'],
+ ['powerStudies','Power studies','Size equipment or model a network. Check protection, grounding and arc flash.']
+]
 const pumpTool=['pump','Pump feeder','Explore a motor and drive example and prepare a technical report']
 const toolURL=id=>id==='pump'?'pump.html?v=38':'#'+id
 for(const [id,title,detail] of [...calcPages,pumpTool])$('calcIndex').append(row(toolURL(id),title,detail))

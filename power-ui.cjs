@@ -128,7 +128,12 @@ server.listen(0,'127.0.0.1',async()=>{
   const fill=async obj=>{
    for(const [k,v] of Object.entries(obj)){
     const f=area.locator('[data-parameter='+k+']')
-    await f.fill(String(v));await f.press('Tab')
+    if(await f.evaluate(e=>e.tagName==='TEXTAREA')){
+     const box=area.locator('[data-sheet='+k+']')
+     await box.getByText('Paste rows',{exact:true}).click()
+     await f.fill(String(v))
+     await box.getByText('Replace rows',{exact:true}).click()
+    }else{await f.fill(String(v));await f.press('Tab')}
    }
   }
   await pick.selectOption('coord')

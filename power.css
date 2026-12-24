@@ -50,3 +50,52 @@
 .pw :is(input,select,textarea,button,summary){scroll-margin-block:84px}
 
 .pwPlot{display:block;width:100%;max-width:650px;background:#f4f8f9;border:1px solid #c4d6db;margin:14px auto;color:#183d46;font:13px system-ui}.pwPlot text{fill:currentColor}.pwPlot path{fill:none;stroke-width:2.5}.pwPlot line{stroke:#cbdade}
+
+/* Row entry adapts to the width of the actual study panel. */
+.pw .pwSheet,.pw .pwExtra{grid-column:1/-1;min-width:0;container-type:inline-size;border-top:1px solid #d9e5e8;padding-top:10px}
+.pw .pwSheetBar{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:#183f51}
+.pw .pwSheet button,.pw .pwExtra small{font-size:12px;white-space:nowrap}
+.pw .pwSheet button{padding:6px 10px}
+.pw .pwSheet .pwRow{display:flex;align-items:flex-end;gap:8px;padding:8px 0;border-bottom:1px solid #e7eef1}
+.pw .pwRow>button{background:transparent;color:#6b5051;border-color:transparent}
+.pw .pwRow>button:hover{background:#fcf4f4}
+.pw .pwRow .pwNum{font-size:12px;color:#466471;align-self:center;min-width:1.2em}
+.pw .pwCells{flex:1;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr));gap:8px}
+.pw .pwCells label{font-size:12px}
+.pw .pwCells input{font-variant-numeric:tabular-nums;appearance:textfield}
+.pw .pwCells input::-webkit-inner-spin-button{appearance:none}
+.pw .pwCells label:has(select+input){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-column:span 2}
+.pw .pwCells label:has(select+input) select{grid-column:1}
+.pw .pwSheet .pwCellMsg{font-size:12px;color:#8a4a07;margin-block:6px;overflow-wrap:anywhere}
+.pw .pwSheet .pwBad{overflow-wrap:anywhere;min-width:0}
+.pw .pwSheet .pwPaste summary{font-size:12px;width:fit-content;padding:7px 0}
+.pw .pwSheet .pwPaste textarea{margin-bottom:8px}
+.pw .pwExtra summary{line-height:1.6;padding:4px 0}
+.pw .pwExtra small{float:right;margin-left:5px;font-weight:500;color:#526977}
+.pw .pwExtra>.pwInputs{margin:12px 0}
+.pw .pwJump{background:#076c64;color:white;border:0;padding:10px 16px;font-size:14px;margin:0 0 16px}
+.pw .pwJump:hover{background:#064e49}
+.pw .pwResult{scroll-margin-top:90px}
+.pw .pwResult:focus{outline:none}
+.pw .pwSheet :is(input,select):focus-visible{outline:2px solid #067268;outline-offset:1px}
+@container (max-width:610px){
+ .pw .pwSheet .pwRow{display:grid;grid-template-columns:1fr auto;gap:1px 8px;padding:0 0 10px}
+ .pw .pwRow .pwNum:before{content:"Row "}
+ .pw .pwRow .pwNum{font-weight:600}
+ .pw .pwRow>button{grid-row:1;grid-column:2;min-height:36px}
+ .pw .pwRow .pwCells{grid-row:2;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pw .pwCells label:only-child,.pw .pwCells label:nth-last-child(1):nth-child(odd){grid-column:1/-1}
+}
+@container (max-width:260px){
+ .pw .pwRow .pwCells{grid-template-columns:minmax(0,1fr)}
+ .pw .pwCells label:has(select+input){display:flex;grid-column:1/-1}
+}
+.pw .pwCompact summary{padding:12px 0;border-bottom:1px solid #e5edef;line-height:1.55;overflow-wrap:anywhere}
+.pw .pwGuide:not(:empty){margin-top:8px;background:#eff7f6;border-radius:6px;font-size:13px;color:#124e4c;padding:12px}
+.pw .pwGuide p{margin:4px 0}
+.pw .pwGuide button{padding:4px 0;min-height:34px;background:transparent;border:0;font-size:13px}
+.pw .pwInputs .pwSheet small{display:block;line-height:1.5}
+.pw .pwInputs .pwSheet[data-sheet="demands"] .pwCells label:has(select+input){grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+.pw .pwScroll table tr :is(td,th):first-child{min-width:85px;word-break:normal}
+.pw .pwScroll table tr th:first-child{z-index:3}
+.pw .pwCells input:disabled{cursor:not-allowed}

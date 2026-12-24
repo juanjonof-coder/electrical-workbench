@@ -15,8 +15,8 @@ const forms={
  {outages:'All paths'},'Compares live load with the active radial topology. Source outage opens all sections of one incoming equipment record. Ties stay in their entered state. No automatic transfer, paralleling, voltage or transient check.'],
  demand:['Load management','Compare coincident seasonal demand by supply or for the whole network.',[
  bus,...growth,['factorC','Continuous %'],['factorI','Intermittent %'],['factorS','Standby %'],['factorWR','WR %']],{growth:15,spare:10},'Blank service factors use the project settings. Enter study percentages to test a different service mix without changing individual loads. Adds active and reactive power separately. Service factors, duty and seasonal utilization follow the load list. Peak cases take running loads at full duty. Planning kVA = largest seasonal kVA × (1 + growth) × (1 + spare).'],
- transformer:['Transformer sizing','For a first size, enter demand, loading limit, site availability and candidate ratings. Add nameplate data for voltage and loss checks.',[
- bus,['serviceCase','Use service factors from','','serviceCase'],['loadBasis','Demand input','kVA',['kVA','kW + PF','A + V']],['runningKw','Running kW'],['runningA','Running A'],['runningV','Load voltage V'],['kva','Running kVA'],pf,...growth,['limit','Loading limit %'],['cool','Site availability %'],['ratings','Candidate ratings in kVA','','text'],
+ transformer:['Transformer sizing','Enter demand, your loading limit and site availability to find the minimum kVA. Add available ratings to compare units.',[
+ bus,['serviceCase','Use service factors from','','serviceCase'],['loadBasis','Demand input','kVA',['kVA','kW + PF','A + V']],['runningKw','Running kW'],['runningA','Running A'],['runningV','Load voltage V'],['kva','Running kVA'],pf,...growth,['limit','Loading limit %'],['cool','Site availability %'],['ratings','Available kVA · optional','','text'],
  ['rated','Studied unit kVA'],['ph','Phases',3,['3','1']],['hv','Primary V'],['lv','Secondary V'],['feed','Actual supply V'],['tap','Primary tap %',0],['z','Impedance %'],['xr','X/R'],['core','Core loss kW'],['cu','Rated copper kW']],
  {kva:860,pf:.9,growth:10,spare:15,limit:80,cool:100,ratings:'750 1000 1250 1500 2000',rated:1500,hv:13800,lv:480,feed:13800,tap:0,z:5.75,xr:8,core:2,cu:10.696},
  'Use electrical input kW ÷ PF or RMS amps × load voltage × phase multiplier ÷ 1,000. Enter line-to-line V for three phases. Required kVA = planning kVA ÷ (loading fraction × availability). Linked studies use seasonal peak PF. Regulation uses a first-order lagging load approximation and the primary turns tap. Loss = fixed + rated copper × load fraction². Infinite bus assumes nominal voltage and no upstream impedance. Confirm cooling, vector group, harmonics, inrush and protection.'],
@@ -42,7 +42,7 @@ const forms={
  {kind:'Tray',fill:35,reserve:15,depth:100,gap:8,between:25,barrier:2,mass:55,sizes:'150 300 450 600 900',bundle:'5 36 4.8\n6 22 1.7'},
  'Physical screen only. Leave between-group spacing empty to use within-group spacing. Σ nπD²/4 is compared with usable area × entered fill × (1 − holdback). Use verified permitted areas, actual tray type and support span, conductor configuration and segregation rules.'],
  ground:['Grounding & HRG','Study neutral grounding or estimate uniform-soil grid resistance.',[
- ['mode','Method','Resistance',['Resistance','Ungrounded','Solid','Grid']],volts,['hz','Frequency Hz'],['cap','Phase to earth µF'],['target','Resistive current A'],['ratio','Primary / secondary V',1],['time','Fault duration s'],['resistors','Candidate resistor values in Ω','','text'],['rsum','Σ sequence R Ω'],['xsum','Σ sequence X Ω'],['rho','Soil Ω·m'],['area','Grid area m²'],['depth','Burial depth m'],['length','Total buried m'],['grid','Grid injection A']],
+ ['mode','Method','Resistance',['Resistance','Ungrounded','Solid','Grid']],volts,['hz','Frequency Hz'],['cap','Phase to earth µF'],['target','Resistive current A'],['ratio','Primary / secondary V',1],['time','Fault duration s'],['resistors','Trial resistors (Ω) · optional','','text'],['rsum','Σ sequence R Ω'],['xsum','Σ sequence X Ω'],['rho','Soil Ω·m'],['area','Grid area m²'],['depth','Burial depth m'],['length','Total buried m'],['grid','Grid injection A']],
  {volts:4160,hz:60,cap:1.6,target:5,ratio:1,time:10,resistors:'400 480 600 800',rsum:.15,xsum:.72,rho:110,area:2000,depth:.6,length:900,grid:1200},
  'I charging = 3ωC Vphase. Primary R = Vphase / I. Secondary R = primary R / turns ratio². Use 1 for direct grounding. Grid uses the Sverak uniform-soil estimate. GPR = grid current × estimated grid resistance. No personnel safety conclusion.'],
  flow:['Load flow','Solve the active radial network and check voltage, losses and loading.',[
@@ -166,6 +166,7 @@ function plot(host,[a,b,lo,hi,w]){
 function paint(box,id,p,x){
  box.replaceChildren()
  try{
+  if(id==='mesh'&&!x.volts){box.append(el('p','Enter line-to-line voltage, then the source and load values.'));return}
   if(p.pending?.length)throw Error('Complete pending load edits before running studies.')
   if(!p.nodes.length&&!p.loads.length&&['assets','security','demand','flow'].includes(id))throw Error('Add equipment and loads to a project or try the example.')
   const result=A.run(id,p,x)
@@ -193,6 +194,202 @@ function optionsFor(id,k,mode,p,x){
  if(k==='route')return (x.family.startsWith('TC')?['Tray','Raceway']:['Tray','Tray spaced','PVC','Steel','Al']).map(v=>[v,v])
  if(Array.isArray(mode))return mode.map(v=>[v,v])
 }
+// Legacy cases keep their original serialization. A missing cell is an explicit
+// token so incomplete edits cannot shift a later value into the wrong column.
+const sheetDefs={
+ trace:['Generator response','Time (s)|Voltage (%)|Frequency (Hz)','Start at 0 seconds and use increasing times.'],
+ curve:['Torque curve','Speed (%)|Motor torque (%)|Load torque (%)','Use rated speed and torque as the 100% reference.'],
+ spectrum:['Input harmonics','Order|Current (% of fundamental)'],
+ cycle:['Repeating duty','Duration (s)|Motor current (%)','Use motor nameplate current as 100%.'],
+ bundle:['Cable groups','Quantity|Outside Ø (mm)|Each (kg/m)'],
+ overrides:['Source overrides','Bus label|Voltage (%)','Use the exact name of a live source bus.'],
+ down:['Downstream · latest clearing','Primary (A)|Total time (s)'],
+ up:['Upstream · earliest operation','Primary (A)|Operating time (s)'],
+ faults:['Fault currents','Primary current (A)'],
+ sections:['Route sections','Path|Length (ft)|Ambient (°C)|CCC|R (Ω/kft)|X (Ω/kft)','Enter sections in route order. CCC counts current-carrying conductors per raceway. Tray uses 3.'],
+ states:['Operating states','Per phase (µF)|Measured (A)','Enter capacitance, measured charging current or both. The larger current governs.'],
+ tc:['Device clearing curve','Primary (A)|Total time (s)'],
+ networks:['Sequence networks','Prefault (%)|R₁ (Ω)|X₁ (Ω)|R₂ (Ω)|X₂ (Ω)|R₀ (Ω)|X₀ (Ω)|Rn (Ω)|Xn (Ω)','Keep the neutral impedance separate from the zero-sequence values.'],
+ harmonics:['Current spectrum','Order|Line RMS (A)','Include the fundamental as order 1.'],
+ steps:['Load sequence','Change (kW)|Change (kvar)|Inrush (kVA)|Start PF','Enter the initial load first. Use negative changes to remove loads.'],
+ dutyCycle:['Duty cycle','Minutes|UPS (kW)|Power factor|Extra DC (A)'],
+ fast:['Earliest operation','Current (A)|Time (s)'],
+ slow:['Latest clearing','Current (A)|Time (s)'],
+ ride:['Starting or inrush','Current (A)|Time (s)'],
+ damage:['Equipment withstand','Current (A)|Time (s)'],
+ groups:['Cable groups','Quantity|Outside Ø (mm)|Each (kg/m)|Clear gap (mm)|Section (mm)'],
+ sources:['Sources','Bus|Voltage (%)|Angle (°)|R (mΩ)|X (mΩ)|Rating (A)','R is resistance. X is reactance. Use milliohms per phase. Verify the starting voltage and angle.'],
+ branches:['Lines','From bus|To bus|R (mΩ)|X (mΩ)|Rating (A)','Use total line resistance and reactance per phase. Skip this for a single bus.'],
+ demands:['Loads','Bus|Power (kW)|Reactive power','Use the same bus number as the connection point. Choose kvar or power factor for each load.']
+}
+const paths=[['tray','Open tray'],['spaced','Spaced tray'],['covered','Covered tray'],['conduit','Conduit'],['flex','Flex']]
+function sheet(id,k,x,onEdit){
+ const key=id==='flow'?'overrides':k
+ const [title,head,hint]=sheetDefs[key],cols=head.split('|'),N=cols.length
+ const optional=['branches','trace','curve','spectrum','overrides'].includes(key)
+ const rating=['sources','branches'].includes(key)
+ const conduit=key==='groups'&&x.application==='Conduit'
+ const visibleN=conduit?2:N
+ const limit=key==='sections'?100:300
+ const wrap=el('section',null,'pwSheet'),bar=el('div',null,'pwSheetBar'),body=el('div'),note=el('div',null,'pwCellMsg')
+ wrap.dataset.sheet=k
+ wrap.setAttribute('aria-label',title)
+ const compact=typeof matchMedia!=='undefined'&&matchMedia('(max-width: 680px)').matches
+ const fresh=()=>({sources:['','100','0','','',''],demands:['','',''],sections:['tray','','','3','','']})[key]||Array(N).fill('')
+ const split=r=>{
+  if(key==='overrides'){
+   const i=r.lastIndexOf(',')
+   if(i>=0&&!r.includes('\t'))return [r.slice(0,i).trim(),r.slice(i+1).trim()]
+  }
+  return (r.includes('\t')?r.split('\t'):/[,;]/.test(r)?r.split(/[,;]/):r.trim().split(/\s+/)).map(t=>t.trim())
+ }
+ const decode=r=>split(r).map((v,h)=>v==='?'||rating&&h===N-1&&v==='-'?'':v)
+ let rows=x[k]?String(x[k]).split(/\r?\n/).filter(r=>r.trim()).map(decode):optional?[]:[fresh()]
+ const encode=()=>rows.map(row=>row.map((t,h)=>t!==''?t:rating&&h===N-1?'-':key==='states'&&row.some(Boolean)||conduit&&h>=2?'0':'?').join(key==='overrides'?',':' ')).join('\n')
+ function describe(r,i){
+  const [a,b,c]=r
+  switch(key){
+   case 'sources':return 'Source '+(i+1)+' → Bus '+a+' · '+b+'% at '+c+'°'
+   case 'branches':return 'Bus '+a+' → Bus '+b
+   case 'demands':return 'Bus '+a+' · '+b+' kW · '+(/^[LC]/.test(c)?'PF '+c.slice(1)+(c[0]==='L'?' lag':' lead'):c+' kvar')
+   case 'sections':return (paths.find(([v])=>v===a)?.[1]||a)+' · '+b+' ft'
+   default:return 'Row '+(i+1)+' · '+cols[0]+' '+a
+  }
+ }
+ function validate(){
+  note.textContent=''
+  for(const [i,row] of rows.entries()){
+   if(row.length!==N){note.textContent='Row '+(i+1)+' has the wrong column count. Replace or remove this row.';return}
+   for(let h=0;h<visibleN;h++){
+    if(rating&&h===N-1||key==='states'&&row.some(Boolean))continue
+    if(!row[h]||key==='demands'&&h===2&&/^[LC]$/.test(row[h])){
+     note.textContent='Row '+(i+1)+' · Enter '+cols[h]+'.';return
+    }
+   }
+  }
+ }
+ function update(commit=true){
+  validate()
+  onEdit(encode(),commit)
+ }
+ const add=action('+ Add row',()=>{
+  rows.push(fresh());update();draw()
+  body.querySelector('.pwRow:last-child :is(input,select)')?.focus()
+ })
+ bar.append(el('strong',title),add)
+ wrap.append(bar)
+ if(hint)wrap.append(el('p',hint))
+ if(key==='sources')wrap.append(el('small','Source and line ratings are optional. Blank ratings skip the amp check.'))
+ wrap.append(body,note)
+ function draw(openRow=-1){
+  add.disabled=rows.length>=limit
+  body.replaceChildren()
+  for(const [i,row] of rows.entries()){
+   const line=el('div',null,'pwRow')
+   const count=el('span',String(i+1),'pwNum')
+   const del=action(rows.length===1&&!optional?'Clear':'Remove',()=>{
+    rows.splice(i,1)
+    if(!rows.length&&!optional)rows.push(fresh())
+    draw();update()
+   })
+   del.setAttribute('aria-label',del.textContent+' '+title+' row '+(i+1))
+   line.append(count)
+   if(row.length!==N){
+    line.append(el('span',row.join(' · '),'pwBad'),del);body.append(line);continue
+   }
+   const cells=el('div',null,'pwCells')
+   for(let h=0;h<visibleN;h++){
+    const name=title+' row '+(i+1)+' '+cols[h],l=el('label',cols[h])
+    if(key==='sections'&&h===0){
+     const route=select(paths,row[0],name,v=>{
+      row[0]=v
+      if(!['flex','conduit'].includes(v))row[3]='3'
+      draw(i);update()
+     })
+     l.append(route)
+    }else{
+     const f=el('input')
+     const busLabel=key==='overrides'&&h===0
+     const isPF=key==='demands'&&h===2
+     let prefix=isPF&&/^[LC]/.test(row[h])?row[h][0]:''
+     if(isPF){
+      const choice=select([['','kvar'],['L','PF lagging'],['C','PF leading']],prefix,name+' basis',v=>{
+       prefix=v;row[h]=v;f.value='';f.placeholder=v?'0 < PF ≤ 1':'kvar';f.setAttribute('aria-label',name+(v?' PF':' kvar'))
+       update();f.focus()
+      })
+      l.append(choice)
+     }
+     f.setAttribute('aria-label',name+(isPF?prefix?' PF':' kvar':''))
+     f.dataset.cell=h
+     if(!busLabel){f.type='number';f.step='any';f.inputMode='decimal'}
+     f.value=row[h].slice(prefix.length)
+     if(key==='sections'&&h===3&&!['flex','conduit'].includes(row[0]))f.disabled=true
+     if(rating&&h===N-1)f.placeholder='Optional'
+     if(isPF)f.placeholder=prefix?'0 < PF ≤ 1':'kvar'
+     f.oninput=()=>{
+      row[h]=prefix+f.value.trim()
+      update(false)
+     }
+     f.onchange=()=>update()
+     f.onpaste=e=>{
+      const raw=e.clipboardData?.getData('text/plain')||''
+      if(/[\t\n\r;,]/.test(raw)&&!(busLabel&& !/[\t\n\r]/.test(raw))){
+       e.preventDefault()
+       paste.open=true;rawBox.value=raw;feedback.textContent='Review the column order, then replace the rows.'
+       rawBox.focus()
+      }
+     }
+     f.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();f.blur()}}
+     l.append(f)
+    }
+    cells.append(l)
+   }
+   line.append(cells,del)
+   if(compact&&i!==openRow&&rows.length>1&&i>0&&row.every((v,h)=>v||rating&&h===N-1)){
+    const group=el('details',null,'pwCompact'),summary=el('summary',describe(row,i))
+    group.append(summary,line)
+    group.ontoggle=()=>{summary.textContent=describe(row,i)}
+    body.append(group)
+   }else body.append(line)
+  }
+  if(rows.length&&x[k])validate()
+  else note.textContent=''
+ }
+ const paste=el('details',null,'pwPaste'),rawBox=el('textarea'),feedback=el('div',null,'pwCellMsg')
+ rawBox.rows=3;rawBox.dataset.parameter=k;rawBox.setAttribute('aria-label','Paste '+title)
+ const label=key==='demands'?'Bus · kW · kvar':cols.slice(0,visibleN).join(' · ')
+ const apply=action('Replace rows',()=>{
+  try{
+   const data=rawBox.value.replace(/(?:\r?\n)+$/,'').split(/\r?\n/)
+   if(data.length>limit)throw Error('Maximum '+limit+' rows.')
+   const incoming=data.map((r,i)=>{
+    const a=split(r)
+    const fail=message=>{throw Error('Row '+(i+1)+' · '+message)}
+    if(rating&&a.length===N-1)a.push('')
+    if(conduit&&a.length===2)a.push('0','0','0')
+    if(a.length!==N)fail('Expected '+visibleN+' columns. Check the order above.')
+    if(key==='sections'){
+     a[0]=a[0].toLowerCase()
+     if(!paths.some(([v])=>a[0]===v))fail('Use tray, spaced, covered, conduit or flex.')
+    }
+    for(let h=0;h<N;h++){
+     if(!h&&key==='sections')continue
+     if(!h&&key==='overrides'&&a[h]&&!a[h].includes('\n'))continue
+     if(!a[h]&&(rating&&h===N-1||key==='states'&&a.some(Boolean)))continue
+     if(!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(a[h])||!Number.isFinite(+a[h]))fail('Check '+cols[h]+'. Use a decimal point and no thousands separators.')
+     a[h]=a[h].replace(/^\+/,'').replace(/\.(?=e|$)/i,'')
+    }
+    return a
+   })
+   rows=incoming;draw();update();rawBox.value='';paste.open=false;feedback.textContent=''
+  }catch(e){feedback.textContent=e.message+' Current rows unchanged.'}
+ })
+ paste.append(el('summary','Paste rows'),el('p',label),el('p','Use spreadsheet cells or comma-separated values, without headers. One record per row.'),rawBox,apply,feedback)
+ wrap.append(paste)
+ draw()
+ return wrap
+}
+
 const scratch={id:'standalone',nodes:[],loads:[],powerStudies:{}}
 function mount(host,projectData){
  const projectMode=!!projectData,base=projectData||scratch
@@ -219,7 +416,7 @@ function mount(host,projectData){
   }))
   const model=sample?exp:base
   const card=el('div',null,'pwCard'),editor=el('div',null,'pwInputs'),result=el('div',null,'pwResult')
-  const badge=el('p',sample?'Example · No changes to your project':projectMode?'Project · '+base.name:'Standalone · This tab only',sample?'pwSample':'pwBadge')
+  const badge=el('p',sample?'Example · Edit freely without changing your work':projectMode?'Project · '+base.name:'Standalone · This tab only',sample?'pwSample':'pwBadge')
   if(projectMode&&failed)badge.textContent='Unsaved changes · '+$('storage').textContent
   if(!projectMode)host.append(el('h1','Power studies'))
   host.append(bar,card)
@@ -229,8 +426,15 @@ function mount(host,projectData){
    const open=el('a','Open projects →');open.href='#projects';open.className='pwOpen'
    card.append(open)
   }
+  if(!projectMode&&['mesh','transformer','sequence','flow','cable','segments'].includes(id)){
+   const cable=['cable','segments'].includes(id)
+   const a=el('a',cable?'Only checking ampacity and voltage drop? Open cable sizing →':'Only need kW, kVA or amps? Open the power calculator →','pwOpen')
+   a.href=cable?'#sizing':'#power'
+   card.append(a)
+  }
   const initial=Object.fromEntries(defs.map(([k,,d])=>[k,d??'']))
   if(id==='demand'||id==='transformer'){initial.growth=model.growth??0;initial.spare=model.spare??0}
+  if(id==='mesh')Object.assign(initial,{sources:'1 100 0 ? ? -',demands:'1 ? ?'})
   const state=model.powerStudies?.[id]||{}
   const x={...initial,...(sample?custom:state.inputs)}
   const linked=A.links(id,model,x)
@@ -247,6 +451,20 @@ function mount(host,projectData){
   let comparison
   const solve=()=>{
    paint(result,id,model,x)
+   const ready=!!result.querySelector('.pwMetrics')
+   go.textContent=ready?'View results ↓':'Review inputs ↓'
+   if(id==='mesh'){
+    guide.replaceChildren()
+    if(ready){
+     const records=k=>String(x[k]||'').trim().split(/\r?\n/).filter(Boolean).map(v=>v.trim().split(/\s+/))
+     const sources=records('sources'),lines=records('branches'),loads=records('demands')
+     const items=(n,t)=>n+' '+t+(n===1?'':'s')
+     const info=el('strong',items(sources.length,'source')+' · '+items(lines.length,'line')+' · '+items(loads.length,'load'))
+     const desc=el('p','Sources at '+[...new Set(sources.map(r=>'bus '+r[0]))].join(', ')+'. Loads of '+loads.slice(0,4).map(([b,p])=>p+' kW at bus '+b).join(', ')+(loads.length>4?' and '+(loads.length-4)+' more':'')+'.')
+     const jump=action('See results ↓',()=>go.onclick())
+     guide.append(info,desc,jump)
+    }
+   }
    if(comparison)comparison()
   }
   function edited(k,v){
@@ -279,10 +497,36 @@ function mount(host,projectData){
    cable:{family:'Installation',der:'Thermal and starting checks',energy:'Short-time withstand',peEnergy:'Protective earth · optional'},
    sequence:{r2:'Sequence paths',rf:'Fault and time inputs'}
   }
-  for(const [k,label,def,mode] of defs){
-   if(!visible(id,k,x))continue
-   if(A.extra?.sections[id]?.[k])editor.append(el('div',A.extra.sections[id][k],'pwSub'))
-   if(groups[id]?.[k])editor.append(el('div',groups[id][k],'pwSub'))
+  const extras={
+   transformer:[['Unit voltage, loading and losses','rated hv lv feed tap z xr core cu']],
+   generator:[['Generator response','hz vband fband trace']],
+   drive:[['Reactor and harmonic analysis','choke hz spectrum']],
+   motor:[['Mechanical sizing','required der ratings'],['Acceleration and torque','j stallTime curve']],
+   cable:[['Protective earth thermal check','peEnergy peK peArea']],
+   mesh:[['Voltage alerts','low high']],
+   flow:[['Individual source voltages','sources']]
+  }
+  const fold=[...(extras[id]||[]),['Source and revision','evidence']].map(([name,fields])=>({name,fields:fields.split(' ')}))
+  if(id==='transformer'&&x.loadBasis!=='A + V')fold[0].fields.push('ph')
+  if(id==='transformer'&&x.loadBasis!=='kW + PF')fold[0].fields.push('pf')
+  const ordered=defs.filter(([k])=>visible(id,k,x))
+  for(const [k,label,def,mode] of ordered){
+   const group=fold.find(g=>g.fields.includes(k))
+   let target=editor
+   if(group){
+    if(!group.box)group.box=el('div',null,'pwInputs')
+    target=group.box
+   }
+   if(mode==='lines'){
+    target.append(sheet(id,k,x,(raw,commit)=>{
+     x[k]=raw
+     if(commit)persist()
+     solve()
+    }))
+    continue
+   }
+   if(!group&&A.extra?.sections[id]?.[k])target.append(el('div',A.extra.sections[id][k],'pwSub'))
+   if(!group&&groups[id]?.[k])target.append(el('div',groups[id][k],'pwSub'))
    const l=el('label',label),choices=optionsFor(id,k,mode,model,x)
    let ctrl
    if(choices){
@@ -293,12 +537,14 @@ function mount(host,projectData){
      l.className='pwWide'
     }
    }else{
-    ctrl=el(mode==='lines'?'textarea':'input')
-    if(mode==='lines'){ctrl.rows=4;l.className='pwWide'}
-    else if(mode==='text')l.className='pwWide'
+    ctrl=el('input')
+    if(mode==='text'){
+     l.className='pwWide'
+     if(['ratings','sizes','resistors'].includes(k))ctrl.placeholder='Separate values with commas'
+    }
     else{ctrl.type='number';ctrl.step='any';ctrl.inputMode='decimal'}
     if(id==='demand'&&k.startsWith('factor'))ctrl.placeholder=String(100*(model.factors?.[k.slice(6)]??({C:1,I:.3,S:0,WR:.1})[k.slice(6)]))
-    ctrl.value=x[k];ctrl.maxLength=mode==='lines'?8000:500
+    ctrl.value=x[k];ctrl.maxLength=500
     ctrl.oninput=()=>{
      if(id==='flash'&&['volts','bf','gap'].includes(k)&&x.timing==='Manual'){
       x.t1=x.t2=''
@@ -314,9 +560,29 @@ function mount(host,projectData){
     l.append(el('small','Nameplate'))
    }
    ctrl.dataset.parameter=k
-   l.append(ctrl);editor.append(l)
+   l.append(ctrl);target.append(l)
   }
-  card.append(editor)
+  for(const g of fold){
+   if(!g.box?.childElementCount)continue
+   const used=g.fields.some(k=>Object.hasOwn(linked,k)||x[k]!=null&&x[k]!==''&&String(x[k])!==String(initial[k]))
+   const box=el('details',null,'pwExtra')
+   const summary=el('summary',g.name)
+   const limits=id==='mesh'&&g.fields.includes('low')
+   summary.append(el('small',limits?x.low+'–'+x.high+'%':used?'Entered':'Optional'))
+   box.append(summary,g.box)
+   box.open=used&&!limits
+   if(limits)box.ontoggle=()=>{summary.lastChild.textContent=x.low+'–'+x.high+'%'}
+   editor.append(box)
+  }
+  const guide=el('div',null,'pwGuide')
+  if(id==='mesh')card.append(guide)
+  const go=action('View results ↓',()=>{
+   result.scrollIntoView({block:'start',behavior:'instant'})
+   result.focus({preventScroll:true})
+  })
+  go.className='pwJump'
+  result.tabIndex=-1
+  card.append(editor,go)
   if(x.asset||Object.keys(linked).length)card.append(el('p','Nameplate fields update with the equipment. Enter any missing values and check the operating assumptions.'))
   const method=el('details');method.append(el('summary','Calculation basis & limits'),el('p',basis))
   card.append(method,el('p','Preliminary study · Verify inputs and results before engineering use.','pwNotice'),result)

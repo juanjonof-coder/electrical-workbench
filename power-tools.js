@@ -213,7 +213,7 @@ api.transformer=(p,x)=>{
  const design=linked?linked.metrics['Planning kVA']:base*(1+val(x.growth,'growth',0,1000)/100)*(1+val(x.spare,'spare',0,1000)/100)
  check(design>0,'Verify seasonal demand or use a manual study.')
  const limit=pct(x.limit,'utilization limit'),cool=pct(x.cool,'site availability')
- const needed=design/(limit*cool),ratings=bank(x.ratings),chosen=ratings.find(y=>y>=needed-1e-9)
+ const needed=design/(limit*cool),ratings=filled(x.ratings)?bank(x.ratings):[],chosen=ratings.find(y=>y>=needed-1e-9)
  const optional=(k,label)=>filled(x[k])?pos(x[k],label):null
  const hv=optional('hv','primary winding V'),lv=optional('lv','secondary V'),v=optional('feed','supply V')
  const ph=val(x.ph,'phase count',1,3);check([1,3].includes(ph),'Select 1 or 3 phases.')
@@ -222,7 +222,7 @@ api.transformer=(p,x)=>{
  const pf=linked?linked.rows.find(a=>a[0]===linked.metrics.Governing)[5]:filled(x.pf)?pos(x.pf,'load PF',1):null
  const rows=ratings.map(y=>[y,y*cool*limit,design/y*100,hv?1000*y/hv/Math.sqrt(ph):'—',lv?1000*y/lv/Math.sqrt(ph):'—',y>=needed-1e-9?'Meets kVA target':'Below target'])
  const rated=optional('rated','studied nameplate kVA')
- const notes=[...(linked?.notes||[]),+x.tap?'Off-nominal tap · check fault duty separately.':'',!chosen?'No candidate meets the target.':'']
+ const notes=[...(linked?.notes||[]),+x.tap?'Off-nominal tap · check fault duty separately.':'',!ratings.length?'Add available kVA ratings to compare units.':!chosen?'No candidate meets the target.':'']
  const partial=linked?.metrics['Unassigned loads']
  const m={'Running kVA':base,'Required kVA':needed,'Candidate kVA':partial?'HOLD · incomplete':chosen||'—','Planning kVA':design}
  if(partial)for(const row of rows)row[5]='Subtotal only · assign loads'
@@ -540,7 +540,7 @@ api.ground=(p,x)=>{
  const ratio=pos(x.ratio,'neutral transformer ratio')
  const target=pos(x.target,'resistive fault current'),sec=v/ratio,current=target*ratio
  const r=v/target,kw=v*target/1000,t=pos(x.time,'duration')
- const rows=bank(x.resistors).map(y=>{
+ const rows=(filled(x.resistors)?bank(x.resistors):[]).map(y=>{
   const pri=v/(y*ratio**2)
   return [y,pri,pri*ratio,hyp(ic,pri),v*pri/1000,pri>=ic?'At or above charging':'Below charging',v*pri*t/1000]
  })

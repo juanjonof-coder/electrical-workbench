@@ -112,3 +112,16 @@ near(link.rows[0][3],1000/link.rows[0][1])
 for(const [id,x] of [['coord',{lo:50}],['coord',{up:'10 1\n10 .1'}],['relay',{ctr:0}],['segments',{sections:'tray 20 30 8 .02 .05'}],['segments',{sections:'flex 10 30 3 .01'}],['bond',{oc:6001}],['earth',{shock:10}],['hrg',{states:'0 0'}],['flash',{bf:107}],['flash',{distance:300}],['flash',{gap:3}],['flash',{volts:15001}],['flash',{volts:4160,bf:66}],['flash',{hz:55}],['flash',{timing:'Curve',tc:'5 1\n500 .5'}],['duty',{networks:'10 20 30'}],['branch',{series:'Tested series'}],['spectrum',{harmonics:'1 90\n1 88'}],['stages',{steps:'-1 2 3 1'}],['battery',{eff:0}]])ok.throws(()=>run(id,x),Error,id)
 console.log('Reference examples, cross-study coupling and rejection tests passed')
 
+// Entry format compatibility. Signed kvar and equivalent PF must give equal phasors.
+for(let n=1;n<=20;n++){
+ const args={sources:'1 100 0 3 14 -',branches:''}
+ for(const [prefix,sign] of [['L',1],['C',-1]]){
+  const a=run('mesh',{...args,demands:'1 '+4*n+' '+prefix+'0.8'})
+  const b=run('mesh',{...args,demands:'1 '+4*n+' '+3*n*sign})
+  near(a.rows[0][1],b.rows[0][1]);near(a.rows[1][3],b.rows[1][3])
+  ok.equal(a.rows[1][4],null);ok.equal(a.rows[1][6],'Rating missing')
+  ok.equal(a.metrics['Ratings unchecked'],1)
+ }
+}
+for(const demands of ['1 10 L0','1 1 L','1 1 C1.5','1 ? 11','1 -5 C0.9','1 1 ?','1 2 3 4'])ok.throws(()=>run('mesh',{demands}))
+console.log('40 PF equivalences, omitted ratings and invalid entry checks passed')

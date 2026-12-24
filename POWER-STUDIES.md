@@ -1,10 +1,18 @@
-# Bifilar power studies · release 40
+# Bifilar power studies · release 41
 
 **Engineering review build.** The studies provide preliminary calculations for the cases described below. Automated checks cover the stated models. Independent engineering acceptance, project data verification and approval for construction remain open.
 
+## Start with the question
+
+- For kW, kVA, power factor or current, choose **Calculators → Power calculator**. For example, select kW + power factor and enter 80 and 0.8 to get 100 kVA. Voltage is needed for current.
+- For a first transformer estimate, enter the running load, loading limit and available site capacity percentage. Confirm the growth and spare assumptions. Add candidate ratings only to compare specific units.
+- For voltages, losses and current sharing between supplies, choose **Parallel sources & loops**. A bus number identifies one connection point. In the example, two sources feed buses 1 and 2. Both buses connect to bus 3, and a line ties 1 to 2. A 480 kW load connects to bus 3 and a 120 kW load connects to bus 2.
+- To build a one-bus case, enter line voltage, source R and X in milliohms per phase and the load in kW with kvar or displacement PF. Confirm the source voltage and angle. Leave Lines empty. Add ratings to check utilization. Blank ratings display as missing, even if there are zero voltage flags. Confirm the alert thresholds. Never infer permission to parallel sources from this calculation.
+- Add or remove rows directly. To replace a group from a spreadsheet, use **Paste rows** and check column order and units. Paste without headings or thousands separators. Use a decimal point. Load imports use bus, kW and signed kvar. Manual rows also accept lagging or leading PF for positive kW. New PF cases require version 41 or later.
+
 ## Supplemental engineering studies
 
-Choose a study in **Calculators → Power studies** or **Project → Studies**. Use **Try example** for isolated data. On the standalone page a direct link can use `hub.html?v=40&study=flash#powerStudies`. Each extended form has a source field. Include the equipment ID, study state, date, document and revision. The user supplies those details. They are not authentication or approval.
+Choose a study in **Calculators → Power studies** or **Project → Studies**. Use **Try example** for isolated data. On the standalone page a direct link can use `hub.html?v=41&study=flash#powerStudies`. Each extended form has a source field. Include the equipment ID, study state, date, document and revision. The user supplies those details. They are not authentication or approval.
 
 | Study | What to enter and check |
 |---|---|

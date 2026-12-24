@@ -54,7 +54,7 @@ const upper='100 50\n600 4\n1500 .8\n5000 .37\n20000 .28'
 add('coord','Protection coordination','Check the closest approach of downstream total clearing and upstream earliest operation.',
  [txt('downName','Downstream device'),txt('upName','Upstream device'),['lo','Minimum through A'],['hi','Maximum through A'],['margin','Required interval s'],['scale','Upstream A per downstream A',1],list('down','Downstream max · A and total s'),list('up','Upstream min · A and operate s')],
  {downName:'Feeder',upName:'Main',lo:250,hi:15000,margin:.2,down:lower,up:upper},
- 'Enter one current and time per line, separated by a space. Use primary RMS amperes at each device. Include tolerances, CT and breaker delays in the envelopes. Fixed current ratio only. Split changes of slope at each knee. Log–log interpolation tests all breakpoints and internal extrema. Current-limiting performance, simultaneous sources, transfer logic and instantaneous overlap need manufacturer data.',
+ 'Enter one current and time per row. Use primary RMS amperes at each device. Include tolerances, CT and breaker delays in the envelopes. Fixed current ratio only. Split changes of slope at each knee. Log–log interpolation tests all breakpoints and internal extrema. Current-limiting performance, simultaneous sources, transfer logic and instantaneous overlap need manufacturer data.',
  x=>{
  const l=num(x.lo,'minimum'),h=num(x.hi,'maximum'),m=num(x.margin,'interval',0),r=num(x.scale,'ratio')
  check(h>l,'Maximum through current must exceed minimum.')
@@ -104,7 +104,7 @@ const ccc=n=>n<=3?1:n<=6?.8:n<=9?.7:n<=20?.5:n<=30?.45:n<=40?.4:.35
 add('segments','Cable route sections','Verify one fixed conductor through changing tray, conduit and flexible sections. Compare with a linked worksheet trial.',
  [['cable','Project trial','','cable'],dims('wire','Trial AWG / kcmil'),sel('metal','Metal',metals),['volts','Line V'],['amps','Running A'],['need','Required A'],['pf','Running PF'],['sets','Equal parallel sets',1],sel('ins','Insulation °C',['90','75']),sel('end','Lower terminal °C',['75','60']),['limit','Run drop limit %'],['start','Start A',0],['spf','Start PF'],['smax','Start drop limit %'],['ka','Fault kA per conductor'],['duration','Worst clearing s'],['k','Verified k · A√s/mm²'],list('sections','Path  ·  ft  ·  °C  ·  CCC  ·  R  ·  X')],
  {wire:'4/0',volts:480,amps:175,need:219,pf:.88,limit:3,start:680,spf:.34,smax:10,ka:12,duration:.2,k:143,sections:'tray 220 35 3 .063 .052\nconduit 35 40 3 .063 .048\nflex 6 40 3 .065 .056'},
- 'Single conductors, balanced 60 Hz up to 600 V. One line per section. Enter tray, spaced, covered, conduit or flex followed by length in feet, ambient °C, current-carrying conductors per raceway (enter 3 for tray), actual R and X per conductor in Ω/kft. Use covered for continuous solid unventilated cover over 6 ft. Spaced requires a single uncovered layer with one diameter clear. The lowest section limit applies without short-section relief. Verify installation eligibility, physical spacing, termination ratings, equal sharing and fault division.',
+ 'Single conductors, balanced 60 Hz up to 600 V. One row per section. Enter tray, spaced, covered, conduit or flex followed by length in feet, ambient °C, current-carrying conductors per raceway (enter 3 for tray), actual R and X per conductor in Ω/kft. Use covered for continuous solid unventilated cover over 6 ft. Spaced requires a single uncovered layer with one diameter clear. The lowest section limit applies without short-section relief. Verify installation eligibility, physical spacing, termination ratings, equal sharing and fault division.',
  (x,p)=>{
  let s=x.wire,f='1C '+x.metal,V=x.volts,i=x.amps,need=x.need,pf=x.pf,n=x.sets,b=x.ins,e=x.end,length=null
  if(x.cable){
@@ -287,7 +287,7 @@ function arc(x,p){
 add('flash','Arc flash','Evaluate normal and reduced arcing current, clearing time, incident energy and boundary.',
  [['op','Switch case','','op'],['bus','Faulted bus','','bus'],['volts','Line V'],['bf','3φ bolted kA'],sel('hz','Frequency Hz',['60','50']),sel('config','Electrodes',['VCB','VCBB','HCB','VOA','HOA']),['gap','Conductor gap mm'],['distance','Working distance mm'],['width','Box width mm'],['height','Box height mm'],['depth','Box depth mm'],sel('timing','Timing',['Manual','Curve']),['basisKA','Timing basis · bolted kA'],['basisV','Timing basis · V'],['t1','Normal total ms'],['t2','Reduced total ms'],['tcCase','Saved coordination inputs','','tcCase'],['portion','Device A per bus A'],list('tc','Device A and total clearing seconds')],
  {volts:480,bf:45,gap:32,distance:609.6,width:610,height:610,depth:254,t1:61.3,t2:319,portion:1,tc:'5000 .65\n26000 .315\n28500 .063\n45000 .04'},
- 'IEEE 1584-2018 empirical screen, three-phase AC only. VCB vertical, VCBB vertical terminating at a barrier and HCB horizontal inside a box. VOA vertical and HOA horizontal in open air. Enter the actual gap and distance to the worker. In curve mode use one primary A and maximum total seconds pair per line or a saved downstream envelope. Include breaker interruption. Repeat for all credible fault levels and topologies. Never assume a two-second cutoff.',
+ 'IEEE 1584-2018 empirical screen, three-phase AC only. VCB vertical, VCBB vertical terminating at a barrier and HCB horizontal inside a box. VOA vertical and HOA horizontal in open air. Enter the actual gap and distance to the worker. In curve mode use one primary A and maximum total seconds pair per row or a saved downstream envelope. Include breaker interruption. Repeat for all credible fault levels and topologies. Never assume a two-second cutoff.',
  arc,{timing:'Clearing device'},(k,x)=>{
  if(['width','height','depth'].includes(k))return !['VOA','HOA'].includes(x.config)
  if(['volts','bf'].includes(k))return !x.bus
@@ -419,13 +419,25 @@ add('supports','Tray support & raceway fill','Check compartment widths, support 
  return result({Review:status(valid),'Support kN':reaction,'Payload kg/m':mass,'Occupied width mm':w,'Unused width mm':width-w},['Group','Required mm','Budget mm','kg/m','Spacing'],rows,['Check cover loads, fittings, support geometry, environmental loads and compartment fill under the applicable tray rules.'])
  },{},(k,x)=>k==='idmm'?x.application==='Conduit':!['width','barrier','span','maxspan','limit','dead','point'].includes(k)||x.application==='Tray')
 // Balanced constant-PQ nodal study. Each voltage source has a finite positive-sequence impedance.
-add('mesh','Parallel sources & loops','Solve a common-voltage balanced AC network with multiple source paths and closed ties.',
- [['volts','Nominal line V'],['low','Low limit %'],['high','High limit %'],list('sources','Sources · bus, V %, angle °, R mΩ, X mΩ, rating A'),list('branches','Lines · from bus, to bus, R mΩ, X mΩ, rating A'),list('demands','Loads · bus, kW, kvar')],
+add('mesh','Parallel sources & loops','Find bus voltages, line currents and losses at one voltage level. Start with one source and one load on bus 1. Add lines only to connect different buses.',
+ [['volts','Nominal line V'],['low','Low alert %',95],['high','High alert %',105],list('sources','Sources · bus, V %, angle °, R mΩ, X mΩ, rating A'),list('branches','Lines · from bus, to bus, R mΩ, X mΩ, rating A'),list('demands','Loads · bus, kW, kvar')],
  {volts:480,low:95,high:105,sources:'1 100 0 3 14 1200\n2 100 0 5 16 1200',branches:'1 3 2 3 700\n2 3 3 4 700\n1 2 2 2 900',demands:'3 480 230\n2 120 45'},
- 'Study one voltage level. Number buses consecutively from 1. Signed load kvar and source angles are allowed. Enter positive-sequence impedance per phase and lump source impedance behind each fixed internal voltage. Enter a zero load for an unloaded case. Omit the branch list for parallel sources on one bus. No AVR, droop, transient stability or synchronism check. Verify phasing and switching feasibility separately.',
+ 'Study one voltage level. Number buses consecutively from 1. Use signed kvar or a lagging or leading displacement power factor for consuming loads. Use kvar for export. Blank current ratings skip only the utilization check. The editable 95% and 105% alerts are study assumptions. Enter positive-sequence impedance per phase and lump source impedance behind each fixed internal voltage. Enter a zero load for an unloaded case. Omit the branch list for parallel sources on one bus. No AVR, droop, transient stability or synchronism check. Verify phasing and switching feasibility separately.',
  x=>{
  const V=num(x.volts,'volts')/rt,low=num(x.low,'low',10,100),high=num(x.high,'high',100,150)
- const src=lines(x.sources,6,'source',-1e8),branches=filled(x.branches)?lines(x.branches,5,'branch'):[],loads=lines(x.demands,3,'load',-1e8)
+ // A dash explicitly omits the rating. Never use a placeholder ampacity.
+ const parse=(raw,n,label)=>String(raw??'').trim().split(/\r?\n/).map((r,j)=>{
+  const a=r.trim().split(/\s+/),name=label+' '+(j+1)
+  check(j<300&&a.length===n,'Complete '+name+'.')
+  const tail=a.pop(),values=a.map((v,h)=>num(v,name+' '+(label==='load'?['bus','kW']:label==='source'?['bus','voltage %','angle','R','X']:['from bus','to bus','R','X'])[h],-1e8))
+  if(label!=='load')return [...values,tail==='-'?null:num(tail,name+' rating')]
+  if(!/^[LC]/.test(tail))return [...values,num(tail,name+' kvar',-1e8)]
+  const pf=num(tail.slice(1),name+' PF',1e-8,1)
+  check(values[1]>0,'Enter positive kW for '+name+' or use signed kvar.')
+  const q=values[1]*Math.sqrt((1-pf)*(1+pf))/pf
+  return [...values,num(tail[0]==='C'?-q:q,name+' calculated kvar',-1e8)]
+ })
+ const src=parse(x.sources,6,'source'),branches=filled(x.branches)?parse(x.branches,5,'line'):[],loads=parse(x.demands,3,'load')
  const index=i=>exact(i,'bus',1,40)-1
  const n=Math.max(...src.map(a=>index(a[0])),...branches.flatMap(a=>[index(a[0]),index(a[1])]),...loads.map(a=>index(a[0])))+1
  const zero=()=>[0,0],vec=()=>Array.from({length:n},zero),Y=Array.from({length:n},vec),rhs=vec(),S=vec()
@@ -434,15 +446,18 @@ add('mesh','Parallel sources & loops','Solve a common-voltage balanced AC networ
  const lineset=[]
  function link(i,j,r,z,cap,e){
   const a=index(i),b=e?null:index(j),y=inv([num(r,'R',0)/1000,num(z,'X',0)/1000])
-  check(a!==b,'Self loop.')
+  check(a!==b,'Choose two different buses for the line at bus '+i+'.')
   Y[a][a]=sum(Y[a][a],y)
   if(e)rhs[a]=sum(rhs[a],mul(e,y))
   else{Y[b][b]=sum(Y[b][b],y);Y[a][b]=sum(Y[a][b],y,-1);Y[b][a]=sum(Y[b][a],y,-1)}
-  lineset.push({a,b,e,y,cap:num(cap,'rating'),r})
+  lineset.push({a,b,e,y,cap,r})
  }
  src.forEach(([i,v,t,r,z,c])=>{const u=V*num(v,'source %',50,150)/100,deg=num(t,'angle',-180,180)*pi/180;link(i,0,r,z,c,[u*Math.cos(deg),u*Math.sin(deg)])})
  branches.forEach(q=>link(...q))
  loads.forEach(([i,P,Q])=>{S[index(i)]=sum(S[index(i)],[P*1000/3,Q*1000/3])})
+ const live=new Set(src.map(r=>r[0]))
+ for(let j=0;j<n;j++)for(const [a,b] of branches)if(live.has(a)||live.has(b)){live.add(a);live.add(b)}
+ for(let j=1;j<=n;j++)check(live.has(j),'Bus '+j+' has no path to a source. Connect it or number buses consecutively from 1.')
  // Solve with a pivoted inverse, then check residuals against the original circuit.
  const M=Y.map((row,i)=>row.concat(vec().map((_,j)=>[+(j===i),0])))
  for(let i=0;i<n;i++){
@@ -472,9 +487,10 @@ add('mesh','Parallel sources & loops','Solve a common-voltage balanced AC networ
  for(const {a,b,e,y,cap,r} of lineset){
   const cur=mag(mul(sum(e||u[a],e?u[a]:u[b],-1),y)),kw=3*cur*cur*r/1e6
   loss+=kw
-  rows.push([e?'Source → '+(a+1):(a+1)+' → '+(b+1),null,null,cur,100*cur/cap,kw,status(cur<=cap)])
+  rows.push([e?'Source → '+(a+1):(a+1)+' → '+(b+1),null,null,cur,cap==null?null:100*cur/cap,kw,cap==null?'Rating missing':status(cur<=cap)])
  }
- return result({'Flags':rows.filter(r=>r.at(-1)==='HOLD').length,'Loss kW incl. sources':loss,'Residual A':err,'Iterations':iterations+1},['Item','V %','Angle °','A','Utilization %','Loss kW','Review'],rows,['Independent network. Project switch cases and fault duty remain separate.'])
+ const missing=lineset.filter(l=>l.cap==null).length
+ return result({...(missing?{'Ratings unchecked':missing}:{}),'Flags':rows.filter(r=>r.at(-1)==='HOLD').length,'Loss kW incl. sources':loss,'Residual A':err,'Iterations':iterations+1},['Item','V %','Angle °','A','Utilization %','Loss kW','Review'],rows,[missing?'Voltage and current only where ratings are blank. Add amp ratings to check utilization.':'','Independent network. Project switch cases and fault duty remain separate.'])
 })
 
 return {forms,math,show,sections}
