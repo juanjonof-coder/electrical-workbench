@@ -58,7 +58,7 @@ function loadStore(){
  if(!Array.isArray(db.items)||db.items.some(p=>!p?.name||!p.id||!Array.isArray(p.loads)))throw Error('format')
  return db
 }
-const openURL=p=>'app.html?v=37&project='+encodeURIComponent(p.id)+'#home'
+const openURL=p=>'app.html?v=38&project='+encodeURIComponent(p.id)+'#home'
 const storageError='Project storage could not be read. Check browser storage before opening or creating projects.'
 function projects(){
  const box=$('projectRows')
@@ -159,9 +159,9 @@ function quick(box,key,mini=false){
  panel.append(group('mathFoot',basis,reset))
  update()
 }
-const calcPages=[['sizing','Cable sizing','Check one run for ampacity and voltage drop'],...Object.entries(formulas).map(([id,[name,description]])=>[id,name,description]),['worksheet','Cable worksheet','Compare multiple runs and export CSV']]
+const calcPages=[['powerStudies','Power studies','Transformer, generator, motor, VFD, cable, tray, grounding, load flow and sequence fault studies'],['sizing','Cable sizing','Check one run for ampacity and voltage drop'],...Object.entries(formulas).map(([id,[name,description]])=>[id,name,description]),['worksheet','Cable worksheet','Compare multiple runs and export CSV']]
 const pumpTool=['pump','Pump feeder','Explore a motor and drive example and prepare a technical report']
-const toolURL=id=>id==='pump'?'pump.html?v=37':'#'+id
+const toolURL=id=>id==='pump'?'pump.html?v=38':'#'+id
 for(const [id,title,detail] of [...calcPages,pumpTool])$('calcIndex').append(row(toolURL(id),title,detail))
 quick($('quick'),'current',true)
 
@@ -417,7 +417,7 @@ document.addEventListener('keydown',e=>{
 let current=''
 const names={hub:'Workspace',new:'New project',...Object.fromEntries([...destinations,...calcPages].map(([key,title])=>[key,title]))}
 for(const panel of document.querySelectorAll('.inner')){
- const back=panel.id==='new'?'projects':panel.id==='worksheet'?'sizing':['sizing','sheet'].includes(panel.id)?'calculators':'hub'
+ const back=panel.id==='new'?'projects':panel.id==='worksheet'?'sizing':['powerStudies','sizing','sheet'].includes(panel.id)?'calculators':'hub'
  panel.prepend(link('#'+back,'← '+names[back],'back'))
 }
 function route(){
@@ -428,12 +428,12 @@ function route(){
  document.body.dataset.page=page
  const brand=document.querySelector?.('header .brand')
  if(brand){
-  brand.href=page==='hub'?'./?v=37':'#hub'
+  brand.href=page==='hub'?'./?v=38':'#hub'
   brand.title=page==='hub'?'Bifilar home':'Back to workspace'
  }
  Journey.refresh()
  const target=Object.hasOwn(formulas,page)?'sheet':page
- const category=target==='new'?'projects':['sizing','sheet','worksheet'].includes(target)?'calculators':target
+ const category=target==='new'?'projects':['powerStudies','sizing','sheet','worksheet'].includes(target)?'calculators':target
  for(const el of $('main').children)el.hidden=el.id!==target
  for(const a of $('links').children){
   if(a.hash==='#'+category)a.setAttribute('aria-current','page')
@@ -444,6 +444,7 @@ function route(){
  if(page==='projects')projects()
  if(page==='new')$('createStatus').textContent=''
  if(target==='sheet')quick($('calculator'),key)
+ if(page==='powerStudies'&&!$('independentStudies').childElementCount)PowerDesk.mount($('independentStudies'))
  if(page==='sizing'&&!$('singleCable').childElementCount)SingleCable.mount($('singleCable'),addToWorksheet)
  if(page==='worksheet')sizeCable()
  if(page==='design'){designContext();checkAI()}

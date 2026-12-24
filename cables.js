@@ -11,6 +11,12 @@ const optsList={7:['A','kVA','kW in','HP out'],11:['TC · Std','TC · All','1C C
 const fresh=()=>['','','','','','','','A','','','', 'TC · Std','Tray',1,30,90,75,75,'Open',0,'None',3,'Auto'];
 const fmt=(v,n=2)=>Number(v.toFixed(n));
 const unit=s=>Number(s)>=250?' kcmil':' AWG';
+function perKft(s,family,route){
+ const multi=String(family).startsWith('TC'),cu=family!=='1C Al'
+ let z=imp.find(t=>t[0]===s),p=['PVC','Al','Steel'].indexOf(route);
+ let R=multi?tc[s]?.[0]:z?.[(cu?3:6)+p],X=multi?tc[s]?.[1]:z?.[route==='Steel'?2:1];
+ return {R,X}
+}
 function calc(v){
 
  let [id,from,to,V,input,req,pf,units,factor,eff,L,family,route,sets,T,base,endA,endB,cover,feet,drop,vd,manual]=v;
@@ -42,8 +48,7 @@ function calc(v){
  for(let a of amps.slice(1)){
  let s=a[0];
  if(family==='TC · Std'&&['14','3','1','300','400'].includes(s))continue;
- let z=imp.find(t=>t[0]===s),p=['PVC','Al','Steel'].indexOf(route);
- let R=multi?tc[s]?.[0]:z?.[(cu?3:6)+p],X=multi?tc[s]?.[1]:z?.[route==='Steel'?2:1];
+ const {R,X}=perKft(s,family,route);
  if(!(R>0&&X>0&&a[ix+b]>0))continue;
  if(sets>1&&amps.indexOf(a)<amps.findIndex(q=>q[0]==='1/0'))continue;
  const term=a[ix+(Math.min(+endA,+endB)===75?2:1)],raw=a[ix+b],correct=raw*corr,ceiling=covered?raw*.95:Infinity;
@@ -382,5 +387,6 @@ const notes=[
  'Drop assumes one continuous tray cable through a dedicated final raceway under equivalent thermal conditions. Include its length in total feet. Choose Changed when conditions differ to withhold results. Verify fill and bonding. Parallel sets use equal sharing with a separate raceway per set and a 1/0 lower size limit. Confirm actual installation.',
  'Tab moves between inputs, Enter moves down. Paste tab-separated input cells in display order. Each sheet repeats the cable ID. Blue cells are editable, shaded cells follow the project. Amber indicates review. Red indicates an incomplete or failed check. CSV includes pending entries.'
 ]
-return {render,open,calc,registry,evaluate,make,outputs,matrix,reference:()=>({amps,imp,ambient,tc})}
+return {render,open,calc,perKft,registry,evaluate,make,outputs,matrix,reference:()=>({amps,imp,ambient,tc})}
 })()
+if(typeof module!=='undefined')module.exports=CableSheet

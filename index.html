@@ -10,7 +10,7 @@
 <script>
  // Maintain links saved before the workspace moved to its own page.
  function routeBookmark(){
-  if(/^#(home|loads|equipment|distribution|overview|cables|protection|faults|single|calculations|deliverables)$/.test(location.hash))
+  if(/^#(home|loads|equipment|distribution|overview|cables|protection|faults|studies|single|calculations|deliverables)$/.test(location.hash))
    location.replace('app.html'+location.search+location.hash)
  }
  routeBookmark()
@@ -19,9 +19,9 @@
 <link rel="preload" href="editorial.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="accent.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="orbit.webp" as="image">
-<link rel="stylesheet" href="landing.css?v=37">
+<link rel="stylesheet" href="landing.css?v=38">
 <script defer src="engine.js?v=127"></script>
-<script defer src="preview.js?v=37"></script>
+<script defer src="preview.js?v=38"></script>
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
@@ -35,7 +35,7 @@
   <nav aria-label="Main">
    <a href="#about">Workflow</a>
    <a class="navDemo" href="#demo">Demo</a>
-   <a class="launch" href="hub.html?v=37">Workspace <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   <a class="launch" href="hub.html?v=38">Workspace <svg aria-hidden="true"><use href="#arrow"/></svg></a>
   </nav>
  </header>
  <section class="hero wrap" aria-labelledby="headline">
@@ -44,7 +44,7 @@
    <h1 id="headline">One new load.<br><em>What changes?</em></h1>
    <p>Follow a motor from the load list to the single-line diagram. Check its feeder and see how much demand it adds at the transformer.</p>
    <div class="actions">
-    <a class="enter" href="hub.html?v=37">Open workspace <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+    <a class="enter" href="hub.html?v=38">Open workspace <svg aria-hidden="true"><use href="#arrow"/></svg></a>
     <a class="tour" href="#demo">Try the demo <svg aria-hidden="true"><use href="#arrow"/></svg></a>
    </div>
   </div>
@@ -90,10 +90,10 @@
  <section id="about" class="wrap split" aria-labelledby="platform">
   <div><div class="label">Design workflow</div><h2 id="platform">From load list<br><em>to review.</em></h2></div>
   <div class="features">
-   <article id="network"><h3><a href="hub.html?v=37#projects">Model the system <svg aria-hidden="true"><use href="#arrow"/></svg></a></h3><p>Enter the loads, assign each one to a bus and trace its supply on the single-line diagram. Compare summer and winter demand.</p></article>
-   <article id="sizing"><h3><a href="hub.html?v=37#sizing">Check the feeder <svg aria-hidden="true"><use href="#arrow"/></svg></a></h3><p>Check ampacity and voltage drop for one cable run. Compare alternatives in the worksheet before you choose a size.</p></article>
-   <article id="review"><h3><a href="hub.html?v=37#design">Prepare the review <svg aria-hidden="true"><use href="#arrow"/></svg></a></h3><p>Build a brief from the project and flag missing inputs. On supported devices, AI can turn the brief into review questions.</p></article>
-   <a class="enter" href="hub.html?v=37">Open workspace <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   <article id="network"><h3><a href="hub.html?v=38#projects">Model the system <svg aria-hidden="true"><use href="#arrow"/></svg></a></h3><p>Enter the loads, assign each one to a bus and trace its supply on the single-line diagram. Compare summer and winter demand.</p></article>
+   <article id="sizing"><h3><a href="hub.html?v=38#sizing">Check the feeder <svg aria-hidden="true"><use href="#arrow"/></svg></a></h3><p>Check ampacity and voltage drop for one cable run. Compare alternatives in the worksheet before you choose a size.</p></article>
+   <article id="review"><h3><a href="hub.html?v=38#design">Prepare the review <svg aria-hidden="true"><use href="#arrow"/></svg></a></h3><p>Build a brief from the project and flag missing inputs. On supported devices, AI can turn the brief into review questions.</p></article>
+   <a class="enter" href="hub.html?v=38">Open workspace <svg aria-hidden="true"><use href="#arrow"/></svg></a>
   </div>
  </section>
 </main>

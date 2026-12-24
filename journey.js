@@ -1,7 +1,7 @@
 // Store a validated project and section pointer only. Project records remain in the project store.
 const Journey=(()=>{
  'use strict'
- const sections={home:'Dashboard',loads:'Load list',equipment:'Equipment',distribution:'Distribution',overview:'Demand',cables:'Cable sizing',protection:'Protection',faults:'Short circuit',calculations:'Calculations',single:'Single-line diagram',deliverables:'Deliverables'}
+ const sections={home:'Dashboard',studies:'Power studies',loads:'Load list',equipment:'Equipment',distribution:'Distribution',overview:'Demand',cables:'Cable sizing',protection:'Protection',faults:'Short circuit',calculations:'Calculations',single:'Single-line diagram',deliverables:'Deliverables'}
  const key='bifilar.resume.1'
  function remember(id,section){
   if(window.self!==window.top||!id||!Object.hasOwn(sections,section))return
@@ -19,7 +19,7 @@ const Journey=(()=>{
     const {id,section}=JSON.parse(window[name].getItem(key))
     const p=projects.find(p=>p.id===id)
     if(typeof section==='string'&&Object.hasOwn(sections,section)&&p?.name&&Array.isArray(p.loads))
-     return {id,name:p.name,label:sections[section],href:'app.html?v=37&project='+encodeURIComponent(id)+'#'+section}
+     return {id,name:p.name,label:sections[section],href:'app.html?v=38&project='+encodeURIComponent(id)+'#'+section}
    }catch{}
   }
  }

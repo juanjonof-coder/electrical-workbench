@@ -19,7 +19,7 @@ const paths={
  add:'M5 12h14M12 5v14',undo:'M8 5l-5 5 5 5M3 10h11a6 6 0 0 1 6 6v2',
  rail:'M3 4h18v16H3zM9 4v16',menu:'M3 6h18M3 12h18M3 18h18',close:'M5 5l14 14M5 19 19 5',
  settings:'M10 2h4l.6 2.5 2 .9 2.3-1.2 2.2 3.6-1.9 1.7.2 2.2 2.1 1.6-1.3 4-2.7-.2-1.5 1.5-.1 2.7-4 .7-1.1-2.3-2.1-.6-2.1 1.5-2.9-3 1.3-2.3-.6-2.1-2.4-1 .6-4 2.7-.3 1.4-1.6-.3-2.6 3.6-1.7zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
- pulse:'M2 12h5l3-8 4 16 3-8h5',search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+ studies:'M2 12h5l3-8 4 16 3-8h5',pulse:'M2 12h5l3-8 4 16 3-8h5',search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
  layers:'M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5',up:'M7 15l5-5 5 5',
  bank:'M4 3h16v18H4zM9 3v18M13 7h3m-3 4h3m-3 4h3'
 }
@@ -31,7 +31,7 @@ function icon(k){
 }
 const el=(tag,cls='',text)=>$el(tag,text,cls)
 const group=(parent,cls,...children)=>{const a=el('div',cls);a.append(...children);parent.append(a);return a}
-const groups=[['Project','home','loads','equipment','distribution'],['Studies','overview','cables','protection','faults','calculations'],['Outputs','single','deliverables']]
+const groups=[['Project','home','loads','equipment','distribution'],['Studies',...(typeof PowerDesk!=='undefined'?['studies']:[]),'overview','cables','protection','faults','calculations'],['Outputs','single','deliverables']]
 let small,drawer=false,collapsed=false
 function navigation(){
  const mobile=small.matches,t=$('navToggle')
@@ -71,7 +71,7 @@ function init(sections){
  for(const [to,title,k] of [['calculators','Calculators','calculations'],['library','Reference library','layers'],['design','AI review','pulse']]){
   const a=el('a')
   if(to==='calculators')a.dataset.group='Workspace tools'
-  a.href='hub.html?v=37&from=project#'+to
+  a.href='hub.html?v=38&from=project#'+to
   a.setAttribute('aria-label',title);a.title=title
   a.append(icon(k),el('span','navText',title+' ↗'))
   nav.append(a)
@@ -112,6 +112,7 @@ function screen(key,p,title){
   loads:'Select rows to assign a supply. Amber values use default power factor or efficiency.',
   equipment:'Add equipment and set its voltage and ratings before connecting loads.',
   distribution:'Connect bus sections and compare operating cases.',
+  studies:'Study inputs follow this project. Examples are separate.',
   overview:'Compare connected load with summer and winter demand.',
   calculations:'Review the demand, service factors and feeder checks behind your totals.',
   single:'Follow each connection from the source to the load.',

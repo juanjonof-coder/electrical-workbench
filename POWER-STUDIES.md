@@ -1,0 +1,72 @@
+# Bifilar power studies · release 38
+
+**Engineering review build.** The studies provide preliminary calculations for the cases described below. Automated checks cover the stated models. Independent engineering acceptance, project data verification and approval for construction remain open.
+
+## Start a study
+
+1. Open **Projects**, choose a project and select **Studies → Power studies**. The equipment register is the first module in a new session. The selector lists all twelve modules.
+2. For a quick demonstration choose **Try example**. Changes there are isolated from the project. Try **Load flow**, switch to **Generator transfer** and compare the supply path, losses and bus voltages. **Exit example** restores the working inputs.
+3. In a project, complete **Equipment** and the **Load list**. In **Distribution**, check bus assignments, incoming paths, tie positions and saved switch cases. Resolve draft edits. Under **Short circuit → Feeder impedances**, select each path explicitly. Use a bus link only for an intentionally zero-impedance connection. Enter source and machine data for fault studies.
+4. Choose the study and the equipment or bus. A locked field follows the selected record. Check the remaining assumptions, units and **Calculation basis & limits**. The results change as inputs change. A dash means an unavailable or inapplicable result. Review warnings even when numbers appear.
+5. Use **Save case** to name a set of inputs. **Compare with saved inputs** recalculates those sets against the current project. Save a project revision to retain the underlying model. A revision does not freeze the software version. Keep the software version and an independent project backup for reproducibility.
+
+Project changes use this site's existing local browser storage. The project does not sync across devices. Check save status after changes, especially with multiple tabs. Standalone studies under **Calculators → Power studies** keep working inputs only until the page reloads. Equipment, network, demand and load flow require a project or the example network.
+
+## Scope by module
+
+| Module | What the calculation covers | What needs review |
+| --- | --- | --- |
+| 01 Equipment register | Tag and identifier checks, class-specific ratings, manufacturer, model, data source, revision, selected consistency checks | Enter verified vendor or as-built data. The register cannot authenticate a document or establish compliance. |
+| 02 Network contingencies | Normal, active and saved radial topologies, individual source or path outages, demand lost, affected loads, overloads | No automatic reconfiguration or parallel network solution. Lost load is relative to the selected base case. Unassigned loads are reported separately. |
+| 03 Load management | Connected, summer, winter and peak vector sums of kW and kvar. Optional service mix, multiplicative growth and added spare | A blank service factor uses the project value. Peak raises nonzero duty to full duty while retaining service and seasonal factors. Check actual simultaneous operation and interlocks. |
+| 04 Transformer sizing | Candidate ratings, utilization, site allowance, primary and secondary current, tap ratio, approximate lagging regulation, losses, infinite-source duty | The operating results refer to the studied unit. A saved load case can supply service factors. Verify winding connections, temperature bases, cooling stages, harmonics, inrush and upstream impedance. |
+| 05 Generator sizing | Identical units, equal sharing, coincident preload, added running and starting demand, step limits, N−1, sampled voltage and frequency recovery | Enter manufacturer step capability for the actual preload. Remove an already included new load from preload. The optional trace is measured or externally simulated. There is no governor, excitation or synchronization simulation. |
+| 06 Motor performance | Steady mechanical sizing, input power, slip, rated torque, direct or reduced starting, ideal star connection, acceleration from piecewise-linear torque curves | Three-phase induction motors. Refer total inertia to the shaft. Speed percentages use rated speed. Starting is held to the final entered point. Verify transitions and the hot and cold thermal limits. |
+| 07 VFD selection | Motor current, site derating, peak and RMS output, exact sliding overload window for a repeating cycle, entered current spectrum, reactor impedance and lead limits | Requires manufacturer duration and recovery data. The single overload window is a simplification. THDi uses the entered orders. No network harmonic propagation, switching, resonance or reflected-wave model. |
+| 08 Cable thermal duty | Three-phase 60 Hz worksheet up to 600 V, insulation and terminal constraints, cover and extra factors, running and starting drop, conductor and optional PE energy | Enter per-conductor current and a verified material constant. Use applicable let-through data for short clearing times. Verify conductor protection and grounding minimums, route changes, product data and code applicability separately. |
+| 09 Tray and conduit | Permitted area, reserve, single-layer spacing, group clearance, dividers, mass and candidate inside dimensions | Enter the applicable fill basis. Check compartment limits, structural capacity at actual span, segregation, conduit packing, jamming, pulling and bend radius. |
+| 10 Grounding and HRG | Solid return circuit, charging current, direct or transformed resistor duty, uniform-soil grid resistance and ground potential rise | Neutral ratio is primary voltage divided by secondary voltage. Verify measured charging, fault detection, duration and continuous rating. No touch, step or transferred-potential safety assessment. |
+| 11 Load flow | Constant-PQ balanced radial AC sweep, independent regulated sources, primary tap adjustments, losses, voltage and equipment flags | No mesh, converter dynamics, distributed generation control, phase shifts, shunts or phase imbalance. The sweep rejects invalid topology, absent impedance, unstable voltage and failed balance. |
+| 12 Sequence faults | Phase currents and residual for three-phase, B–C, A–G and B–C–G faults, first peak and DC offset estimate, symmetrical SCCR review | Enter point-equivalent negative and zero sequence impedances including actual ground paths and transformer connections. Add the neutral path once. Minimum utility keeps machine equivalents unchanged. No machine decay, standard-specific breaker duty, arc flash or protection coordination. |
+
+## Engineering conventions
+
+- Project selection recalculates live demand from the existing load engine. The studies leave individual load factors and normal switch positions unchanged. The applied operating case can change which loads are supplied.
+- The active topology must be a forest of radial supply paths. Sources are regulated buses in load flow. A separate upstream branch is needed to model a real source voltage drop. Loads are positive with lagging or unity power factor. Each root has a separate angle reference.
+- Manual feeder values are total positive-sequence milliohms per phase at the sending voltage. Transformer series impedance is added separately. **Fixed cable** follows one explicit run and fixed trial size between matching 60 Hz endpoints up to 600 V. This option uses worksheet impedance at 75 °C and equal parallel current sharing. Check temperatures for both high and low fault cases. Use manual impedance for transformer feeds, ties, multiple runs or ambiguous section mapping.
+- Load flow uses a 1 MVA base and line-to-line voltage bases. The sweep requires voltage changes at or below 1e-10 pu within 120 iterations. The final complex power imbalance must be less than 1e-6 times the larger of 1 kVA and the source apparent power.
+- Sequence inputs are in ohms at the study voltage. A linked positive-sequence equivalent uses project source and machine data. A single common fault path is used for B–C–G. With a nonzero fault impedance the equipment comparison is withheld. The R–L peak maximizes over inception angle with constant symmetrical AC magnitude. Check actual equipment test bases and interrupting times.
+- Calculations use unrounded numeric values. A candidate within entered limits is a shortlist for review.
+
+## Repeat the checks
+
+Use Node 24 from the repository root. The numerical benchmark also needs Python 3, NumPy and SciPy. The browser checks use Playwright and a local Chromium executable. The browser test uses a fresh isolated context and a temporary loopback server. Use a disposable development environment.
+
+```sh
+node power-tests.cjs
+node power-integration.cjs
+python3 power-bench.py /path/to/case33bw.m
+CHROME=/path/to/chromium node power-ui.cjs
+```
+
+To rerun one module, add its number to the first command, for example `node power-tests.cjs 7`.
+
+| Test | Result |
+| --- | --- |
+| Module checks | 20 deterministic parameterized cases per module, 240 total. Includes invalid inputs, boundary tests and analytical checks. |
+| Integration | 20 synthetic project configurations across all 12 modules. Includes saved switch overlays, alternative supply, equipment links, data removal and checks for unintended project writes. |
+| Cable coupling | 20 fixed cable configurations compared with manual impedance, including changes in length and invalid links. |
+| Load flow | 33-bus base case and 20 seeded variants compared with a separate rectangular nodal solution. Maximum voltage magnitude difference below 8e-12 pu. Base loss 202.677126 kW and minimum voltage 0.91309048 pu. |
+| Faults | 120 impedance sets at three voltage levels with four fault types each. Maximum phase or residual magnitude difference below 5e-11 kA against a separately formulated phase-domain solution. |
+| Browser | All 12 example forms in both entry points at eight widths from 320 to 1280 pixels. Named case comparison, project reload, HRG, transformer entry and the site overflow checks. |
+
+The comparisons test numerical implementation against the same modeling assumptions. They do not validate field data, equipment performance, regulatory compliance or all possible projects. The numerical alternatives were authored as part of this release. An independent reviewer should benchmark project cases against approved engineering software, resolve discrepancies, confirm applicable codes and manufacturer curves, and record acceptance before production use.
+
+## Background and test data
+
+- [MATPOWER distribution power flow](https://matpower.app/manual/matpower/DistributionPowerFlow.html) and [case33bw.m](https://github.com/MATPOWER/matpower/blob/master/data/case33bw.m). The benchmark used the dataset with Git blob ID `97e510bee25c543de0453959672fe86b40a999c8`. The dataset is obtained separately.
+- [Oregon State University, fault analysis](https://web.engr.oregonstate.edu/~webbky/ESE470_files/Section%207%20Fault%20Analysis.pdf).
+- [Cummins, generator set sizing](https://incal.cummins.com/www/literature/technicalpapers/PT-7007-SizingGensets-en.pdf).
+- [ABB, dimensioning a drive system](https://library.e.abb.com/public/4e45eb67588a48e8ac7a55db9d18ac4a/ABB_Technical_guide_No_7_REVC.pdf).
+- [Electrical Installation Guide, steady load voltage drop](https://www.electrical-installation.org/enwiki/Calculation_of_voltage_drop_in_steady_load_conditions).
+

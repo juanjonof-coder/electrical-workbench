@@ -36,7 +36,7 @@ if(location.search){
  const wanted=new URLSearchParams(location.search).get('project')
  if(wanted){
   const selected=data.items.findIndex(p=>p.id===wanted)
-  if(selected<0){location.replace('hub.html?v=37#projects');throw Error('Project is not on this device')}
+  if(selected<0){location.replace('hub.html?v=38#projects');throw Error('Project is not on this device')}
   data.idx=selected
  }
 }
@@ -45,6 +45,7 @@ const icons=['M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','M3 4h18v16
 icons.splice(2,0,'M4 3h16v18H4z M4 9h16 M4 15h16 M7 6h2 M7 12h2 M7 18h2')
 icons.splice(4,0,'M3 4h6v5H3z M15 15h6v5h-6z M6 9v6a3 3 0 0 0 3 3h6 M18 15V9a3 3 0 0 0-3-3H9')
 icons.splice(5,0,'M12 2L3 6V12Q4 19 12 22Q20 19 21 12V6Z M8 11L11 14L16 9','M14 2L4 14H11L10 22L20 10H13Z')
+if(typeof PowerDesk!=='undefined'){sections.studies='Power studies';icons.push('M3 12h4l3-8 4 16 3-8h4')}
 for(const [i,[id,title]] of Object.entries(sections).entries()){
  const a=$el('a');a.href='#'+id;a.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><path d="'+icons[i]+'"/></svg>'+title
  if(['equipment','distribution'].includes(id))a.onclick=()=>{
@@ -88,7 +89,7 @@ function change(fn){prev=structuredClone(data);fn();$('find').value='';persist()
 $('undo').onclick=()=>{if(prev){data=prev;prev=null;persist()}}
 $('projects').onchange=e=>{
  const v=e.target.value
- if(v==='library'){e.target.value=data.idx;location.href='hub.html?v=37#projects';return}
+ if(v==='library'){e.target.value=data.idx;location.href='hub.html?v=38#projects';return}
  data.idx=Number(v);prev=null;focusTag='';$('find').value=$('busFilter').value='';persist()
 }
 const settings=[['name','Project name'],['brief','Description'],['v','Default load voltage (V)',1,100000],['kva','Capacity (kVA)',1,1e7],['limit','Design limit (%)',1,100],['growth','Growth contingency (%)',0,1000],['spare','Spare allowance (%)',0,1000],['C','Continuous (C)',0,1],['I','Intermittent (I)',0,1],['S','Standby (S)',0,1],['WR','Welding (WR)',0,1]]
@@ -257,6 +258,7 @@ function render(){
   CableSheet.render(p)
  }
  if(page==='protection')Desk.protection(p,$('protection'))
+ if(page==='studies')PowerDesk.mount($('studies'),p)
  if(page==='faults')Desk.faults(p,$('faults'))
  if(page==='single')Desk.single(p,$('single'))
  if(page==='distribution'||page==='equipment'){

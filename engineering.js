@@ -256,6 +256,24 @@ function splitZ(m,xr){const r=m/Math.hypot(1,xr);return [r,r*xr]}
 const zBase=n=>n.volts*n.volts/1e6
 const iBase=n=>1000/root3/n.volts // kA
 const machines=(p,b)=>b.loads.filter(x=>isMotor(x)||converter(x)||['LUMPED','X','XFMR'].includes(x.type)||p.machines?.[x.id]?.mode==='Running')
+// Optional explicit impedance basis. Never infer an installed size from Auto.
+function cableZ(p,e){
+ const error=reason=>({reason})
+ if(!e.from||!e.to||e.tie||kind(e.to.n)==='transformer'||e.to.n.buses?.length>1)return error('Use manual impedance for this path')
+ if(!(e.from.n.volts>0&&e.from.n.volts<=600&&+e.from.n.volts===+e.to.n.volts))return error('Requires matching voltages up to 600 V')
+ if(frequency(p,e.from.n)!==60||frequency(p,e.to.n)!==60)return error('Confirm 60 Hz on both endpoints')
+ const links=(p.cables||[]).filter(c=>c.from===e.from.n.id&&c.to===e.to.n.id)
+ if(links.length!==1)return error('Link exactly one cable row with these endpoints')
+ const c=links[0],sets=+c.sets
+ if(!c.id||c.id!==p.impedances?.[e.id]?.cableId)return error('Cable changed. Select this path again.')
+ if(!c.trial||c.trial==='Auto')return error('Set a fixed trial size in Cable sizing')
+ if(!positive(c.feet)||!Number.isInteger(sets)||sets<1||c.drop==='Changed')return error('Verify cable length, sets and final connection')
+ if(!['TC · Std','TC · All','1C Cu','1C Al'].includes(c.family)||!(c.family.startsWith('TC')?['Tray','Raceway']:['PVC','Al','Steel']).includes(c.route))return error('Check cable type and route')
+ const C=typeof module==='undefined'?CableSheet:require('./cables.js')
+ const {R,X}=C.perKft(String(c.trial),c.family,c.route)
+ if(!positive(R)||!positive(X))return error('Cable impedance unavailable')
+ return {r:R*c.feet/sets,x:X*c.feet/sets,tag:c.tag,size:c.trial,sets}
+}
 function branchZ(p,line){
  const n=line.to.n,tx=kind(n)==='transformer'&&!line.tie,s=n.spec||{}
  const z=p.impedances?.[line.id]||{}
@@ -270,6 +288,10 @@ function branchZ(p,line){
  if(z.mode==='Manual'){
   if(!known(z.r)||!known(z.x))reason='Enter both R and X'
   else series=plus(series,[z.r/1000/zBase(line.from.n),z.x/1000/zBase(line.from.n)])
+ }else if(z.mode==='Fixed cable'){
+  const cable=cableZ(p,line)
+  if(cable.reason)reason=cable.reason
+  else series=plus(series,[cable.r/1000/zBase(line.from.n),cable.x/1000/zBase(line.from.n)])
  }else if(z.mode!=='Bus link')reason=reason||'Specify series impedance or confirm a bus link'
  return {series,reason}
 }
@@ -460,6 +482,6 @@ function oneLine(p,season='installed',includeLoads=false,rootId=''){
  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+width+' '+(y+28)+'" width="'+width+'" height="'+(y+28)+'" font-family="Arial,sans-serif"><rect width="100%" height="100%" fill="white"/>'+draw.join('')+labels.join('')+'</svg>'
  return {svg,nodes,errors:[]}
 }
-return {kind,frequency,schedule,oneLine,downstream,faults,machines,branchZ,circuits,protect,isMotor,converter,ratings,ports,portFor,edges,circuit,route,capture,compatible,labels,spec,validate,specOf,num,profile,targets,watts,cases}
+return {kind,frequency,schedule,oneLine,downstream,faults,machines,branchZ,cableZ,circuits,protect,isMotor,converter,ratings,ports,portFor,edges,circuit,route,capture,compatible,labels,spec,validate,specOf,num,profile,targets,watts,cases}
 })()
 if(typeof module!=='undefined')module.exports=Design

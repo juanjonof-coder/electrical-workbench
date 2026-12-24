@@ -97,7 +97,7 @@ function equipment(p,n,box){
   if(parent)bar.append(btn('Cable',()=>CableSheet.open(parent,n)))
   note(area,[n.description,n.kw+' '+n.unit,n.voltage+' V',a.ph+'φ',num(wattsA(p,n))+' A connected'].join(' · '))
  }
- fields(area,n,[['maker','Manufacturer'],['model','Model'],...a.fields],D.specOf(p,n),(k,v)=>{
+ fields(area,n,[['maker','Manufacturer'],['model','Model'],...a.fields,...(typeof BifilarStudies==='undefined'?[]:BifilarStudies.fields(a.type))],D.specOf(p,n),(k,v)=>{
   const obj=isLoad?((p.loadSpecs??={})[n.id]??={}):(n.spec??={});obj[k]=v
  })
  if(a.secondary!=null)note(area,(a.type==='transformer'?'Primary '+num(a.primary)+' A   ·   Secondary ':'Rated output ')+num(a.secondary)+' A at nameplate kVA')
@@ -233,12 +233,19 @@ function faults(p,box){
   }))
   supply(btn(shared?n.tag:label,()=>openRecord(n,false),'textBtn'),shared?D.labels[k]:'Incoming',n.capacity||'—',['generator','transformer'].includes(k)?'—':f('ka','Duty kA'),f('xr','X/R',0),k==='transformer'?f('z','Z %'):'—',k==='generator'?f('xd','Xd″ %'):'—',f('caseRef','Reference',null))
  }
- const zarea=panel(box,'Feeder impedances','Enter total positive-sequence mΩ per phase referred to the sending end, including parallel effects. Bus link explicitly sets conductor impedance to zero. Transformer impedance is added separately.').area
+ const zarea=panel(box,'Feeder impedances','Enter total positive-sequence mΩ per phase referred to the sending end, including parallel effects. Bus link explicitly sets conductor impedance to zero. Transformer impedance is added separately. Fixed cable uses one linked cable row with a manually selected size at 60 Hz. Verify length, equal sharing and 75 °C resistance against the study conditions. Use manual values for alternate temperatures or geometry.').area
  const zrow=table(zarea,['Receiving section','From','State','Path','R mΩ','X mΩ','Reference','Review'])
  for(const e of net.lines.filter(l=>l.from&&l.to)){
   const z=p.impedances?.[e.id]||{},set=(k,v)=>save(()=>{const o=(p.impedances??={})[e.id]??={};o[k]=v})
   const f=(k,label,min=0)=>input(e.to.label,[k,label,min],z[k],v=>set(k,v))
-  zrow(e.to.label,e.from.label,e.closed?'Closed':'Open',f('mode','Path',['','Bus link','Manual']),z.mode==='Manual'?f('r','R'):'—',z.mode==='Manual'?f('x','X'):'—',f('note','Reference',null),D.branchZ(p,e).reason||'Entered')
+  const path=select(e.to.label+' · Path',['','Bus link','Manual','Fixed cable'],z.mode,v=>save(()=>{
+   const o=(p.impedances??={})[e.id]??={}
+   o.mode=v
+   delete o.cableId
+   if(v==='Fixed cable')o.cableId=p.cables?.find(c=>c.from===e.from.n.id&&c.to===e.to.n.id)?.id||''
+  }))
+  const c=z.mode==='Fixed cable'?D.cableZ(p,e):null
+  zrow(e.to.label,e.from.label,e.closed?'Closed':'Open',path,z.mode==='Manual'?f('r','R'):num(c?.r,4),z.mode==='Manual'?f('x','X'):num(c?.x,4),f('note','Reference',null),D.branchZ(p,e).reason||(c?c.tag+' · '+c.sets+' × '+c.size:'Entered'))
  }
  const mach=panel(box,'Machine contributions','Enter verified initial contribution at the connected bus including the branch path. Include drive behavior only with a suitable equivalent. Review lumped, X and transformer loads for embedded machines. Document every exclusion. Unresolved entries withhold the total for their electrical island.')
  const choice=chooser(p,mach.bar,focus,v=>focus=v,net.all.filter(q=>D.machines(p,q).length).map(q=>q.n).filter((n,i,a)=>a.indexOf(n)===i))
