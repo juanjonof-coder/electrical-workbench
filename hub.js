@@ -110,7 +110,7 @@ const formulas={
  motor:['Motor current','Shaft kW to input A',[phase,['kw','Output (kW)',55],volts,pf,['eff','Efficiency (%)',95]],x=>[1000*x.kw/(scale(x)*x.v*x.pf*x.eff/100),'A'],'I = 1,000 × shaft kW ÷ (m × V × PF × efficiency as a fraction)'],
  factor:['Power factor','Active and apparent power',[['kw','Active power (kW)',90],['kva','Apparent power (kVA)',100]],x=>[x.kw/x.kva,'PF'],'PF = kW ÷ kVA']
 }
-const format=n=>n!==0&&(n<.001||n>1e9)?n.toExponential(4):n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:4})
+const format=n=>n!==0&&(n<.001||n>1e9)?n.toExponential(4):n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:n<1?4:2})
 const memory={}
 function quickCalc(key,x){
  if(formulas[key][2].some(([id,,value])=>Array.isArray(value)?!value.includes(x[id]):!Number.isFinite(x[id])||x[id]<=0))return 'Use positive values'
@@ -431,5 +431,6 @@ function route(){
  $('main').focus({preventScroll:true});window.scrollTo(0,0)
 }
 window.addEventListener('hashchange',route)
+window.addEventListener('load',()=>{if(location.hash)window.scrollTo(0,0)},{once:true})
 route()
 }

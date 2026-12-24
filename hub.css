@@ -3,7 +3,7 @@
 [hidden]{display:none!important}
 body,h1,h2,h3,p{margin:0}
 body{display:flex;flex-direction:column;min-height:100svh}
-main{flex:1;outline:none}
+main{flex:1}main:focus-visible{outline:none}main>section{scroll-margin-top:90px}
 main>*{min-width:0}
 a{text-decoration:none;color:inherit}
 svg{width:20px;height:20px;display:block;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;fill:none;flex:none}
@@ -74,7 +74,7 @@ label{display:grid;gap:7px;font-size:13px;color:#3d5561;font-weight:700;min-widt
 label>*{width:100%}
 .result{min-width:0;border-left:1px solid var(--line);padding-left:21px;margin-left:4px}
 .result small{font-weight:700;color:var(--sea)}
-output{display:block;font-size:clamp(22px,2vw,30px);line-height:45px;letter-spacing:-.045em;color:var(--sea);font-weight:700;font-variant-numeric:tabular-nums}
+output{display:block;font-size:clamp(20px,1.9vw,30px);line-height:45px;letter-spacing:-.045em;color:var(--sea);font-weight:700;font-variant-numeric:tabular-nums}
 output span{font-size:16px;margin-left:6px;letter-spacing:0}
 output.error,#createStatus{font-size:13px;letter-spacing:0;line-height:1.4;color:#933c21}
 .math .line{margin:0;padding:0 26px 19px;font-size:13px;color:var(--muted);align-items:baseline}
@@ -121,7 +121,7 @@ footer{justify-content:space-between;margin-top:55px;padding:23px 0 32px;border-
 footer a{gap:6px}
 footer a:first-child{font-weight:700;font-size:16px;letter-spacing:-.5px}
 @media(max-width:1050px){
- .wrap{width:91%}.bar{gap:38px}.device{display:none}
+ .wrap{width:91%}#field{right:-4%}.bar{gap:38px}.device{display:none}
  #destinations{gap:12px}
  .fields{grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:11px}
  .tile h2{font-size:18px}
