@@ -17,11 +17,11 @@ const test=(n,fn)=>{
 const bad=(f,pattern)=>assert.throws(f,pattern)
 
 test(1,i=>{
- const n=node('A'+i,['Motor','Transformer','Utility','VFD','Panel'][i%5],{inlet:13800,capacity:200+i,spec:{maker:'OEM',model:'Q'+i,sheet:'D'+i,revision:'A',verified:'Vendor'}})
+ const n=node('A'+i,['Motor','Transformer','Utility','VFD','Panel'][i%5],{frequency:60,inlet:13800,capacity:200+i,spec:{maker:'OEM',model:'Q'+i,sheet:'D'+i,revision:'A',verified:'Vendor'}})
  const p=project([n],[load('L',n.tag,55)])
  ok(A.assets(p).rows[0][9].includes('Missing'))
  Object.assign(n,{busAmps:800,sccr:35})
- Object.assign(n.spec,{nameA:125,rpm:1780,lra:600,z:5,xr:8,ka:20,vector:'Dyn1',cooling:'ONAN',inputA:180,outputA:175,overload:150,seconds:60,ways:42})
+ Object.assign(n.spec,{noLoad:2,loadLoss:10,nameA:125,rpm:1780,lra:600,z:5,xr:8,ka:20,vector:'Dyn1',cooling:'ONAN',inputA:180,outputA:175,overload:150,seconds:60,ways:42})
  const a=A.assets(p),f=A.fields(D.kind(n))
  eq(a.metrics.Review,1);eq(a.rows[0][9],'—');ok(f.length>6)
  eq(A.assets(p,{filter:'q'+i}).rows.length,1)

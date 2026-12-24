@@ -7,11 +7,24 @@ const [amps,imp,ambient]=[[["16", 10, 15, 20, null, null, null], ["14", 15, 20, 
 const blank=v=>v===undefined||v===null||String(v).trim()==='';
 const same=(a,b)=>String(a).trim().toUpperCase()===String(b).trim().toUpperCase();
 const tc={"8":[0.81,0.052],"6":[0.51,0.051],"4":[0.32,0.048],"2":[0.201,0.045],"1":[0.159,0.046],"1/0":[0.127,0.044],"2/0":[0.102,0.043],"3/0":[0.079,0.042],"4/0":[0.063,0.041],"250":[0.053,0.041],"350":[0.039,0.04],"400":[0.035,0.04],"500":[0.027,0.039],"600":[0.024,0.039],"750":[0.019,0.038]};
-const optsList={7:['A','kVA','kW in','HP out'],11:['TC · Std','TC · All','1C Cu','1C Al'],12:['Tray','Raceway','PVC','Steel','Al'],15:['90','75'],16:['75','60'],17:['75','60'],18:['Open','Vented','Solid'],20:['None','LFMC','FMC','Rigid','Changed'],22:['Auto',...amps.slice(1).map(a=>a[0])]};
+// Single conductors in eligible industrial ladder or ventilated tray, 1/0 and larger.
+// Reviewed separately from the enclosure/termination limits. No messenger or solid-bottom credit.
+const airRows=[["1/0",195,230,260,150,180,205],["2/0",225,265,300,175,210,235],["3/0",260,310,350,200,240,270],["4/0",300,360,405,235,280,315],["250",340,405,455,265,315,355],["300",375,445,500,290,350,395],["350",420,505,570,330,395,445],["400",455,545,615,355,425,480],["500",515,620,700,405,485,545],["600",575,690,780,455,545,615],["700",630,755,850,500,595,670],["750",655,785,885,515,620,700],["800",680,815,920,535,645,725],["900",730,870,980,580,700,790],["1000",780,935,1055,625,750,845],["1250",890,1065,1200,710,855,965],["1500",980,1175,1325,795,950,1070],["1750",1070,1280,1445,875,1050,1185],["2000",1155,1385,1560,960,1150,1295]]
+const trayPath=r=>r==='Tray'||r==='Tray spaced'
+const isSingleTray=(f,r)=>['1C Cu','1C Al'].includes(f)&&trayPath(r)
+const routesFor=f=>String(f).startsWith('TC')?['Tray','Raceway']:['Tray','Tray spaced','PVC','Steel','Al']
+const trayNote='1C industrial ladder or ventilated tray • verify qualified supervision, tray marking, fill, grouping, sunlight rating and rung spacing (1/0–4/0 ladder ≤9 in). Spaced requires a single uncovered layer with ≥1 cable diameter clear. No solid bottom. Verify the adopted 392.80 rules.'
+const optsList={7:['A','kVA','kW in','HP out'],11:['TC · Std','TC · All','1C Cu','1C Al'],12:['Tray','Tray spaced','Raceway','PVC','Steel','Al'],15:['90','75'],16:['75','60'],17:['75','60'],18:['Open','Vented','Solid'],20:['None','LFMC','FMC','Rigid','Changed'],22:['Auto',...amps.slice(1).map(a=>a[0])]};
 const fresh=()=>['','','','','','','','A','','','', 'TC · Std','Tray',1,30,90,75,75,'Open',0,'None',3,'Auto'];
 const fmt=(v,n=2)=>Number(v.toFixed(n));
 const unit=s=>Number(s)>=250?' kcmil':' AWG';
-function perKft(s,family,route){
+function perKft(s,family,route,rx){
+ if(isSingleTray(family,route)){
+  if(!airRows.some(a=>a[0]===s))return {}
+  if(rx&&rx.size===s&&rx.family===family&&rx.route===route)return {R:+rx.r,X:+rx.x}
+  // Only a provisional nonmagnetic proxy for the sizing screen. Study links require actual R/X.
+  return {...perKft(s,family,'PVC'),proxy:true}
+ }
  const multi=String(family).startsWith('TC'),cu=family!=='1C Al'
  let z=imp.find(t=>t[0]===s),p=['PVC','Al','Steel'].indexOf(route);
  let R=multi?tc[s]?.[0]:z?.[(cu?3:6)+p],X=multi?tc[s]?.[1]:z?.[route==='Steel'?2:1];
@@ -22,7 +35,8 @@ function calc(v){
  let [id,from,to,V,input,req,pf,units,factor,eff,L,family,route,sets,T,base,endA,endB,cover,feet,drop,vd,manual]=v;
  const err=error=>({error});
  
- let tray=route==='Tray',multi=String(family).startsWith('TC'),cu=family!=='1C Al';
+ const singleTray=isSingleTray(family,route),spaced=route==='Tray spaced',rx=v[23]
+ let tray=trayPath(route),multi=String(family).startsWith('TC'),cu=family!=='1C Al';
  if([V,input,pf,L,sets,T,base,endA,endB,vd].some(blank))return err('Enter inputs');
  if(Object.keys(optsList).some(j=>!optsList[j].includes(String(v[j]))))return err('Check options');
  if(units==='HP out'&&(blank(eff)||!(+eff>0&&+eff<=1)))return err('Check efficiency');
@@ -35,7 +49,11 @@ function calc(v){
  if(!(V>0&&V<=600&&input>0&&pf>0&&pf<=1&&L>0&&sets>=1&&Number.isInteger(+sets)&&T>=0&&T<=85&&Number.isInteger(+T)&&vd>0&&vd<100&&feet>=0&&+feet<=+L))return err('Check inputs');
  if(multi&&manual!=='Auto'&&family==='TC · Std'&&['14','3','1','300','400'].includes(String(manual)))return err('Excel excludes');
  if(multi&&!['Tray','Raceway'].includes(route))return err('Tray or Raceway');
- if(!multi&&!['PVC','Steel','Al'].includes(route))return err('1C needs conduit');
+ if(!routesFor(family).includes(route))return err('Check cable path')
+ if(singleTray&&manual!=='Auto'&&!airRows.some(a=>a[0]===String(manual)))return err('Tray ≥1/0 AWG')
+ if(spaced&&cover!=='Open')return err('Spacing requires open tray')
+ if(singleTray&&cover==='Vented')return err('Vented cover · review separately')
+ if(rx&&(!singleTray||rx.size!==manual||rx.family!==family||rx.route!==route||![+rx.r,+rx.x].every(n=>Number.isFinite(n)&&n>0)))return err('Verify trial R and X')
  if(!tray&&(cover!=='Open'||+feet!==0||drop!=='None'))return err('Clear tray data');
  if(drop==='Changed')return err('Review drop');
  if(cover==='Solid'&&!(feet>0)||cover!=='Solid'&&+feet!==0)return err('Check cover ft');
@@ -48,25 +66,31 @@ function calc(v){
  for(let a of amps.slice(1)){
  let s=a[0];
  if(family==='TC · Std'&&['14','3','1','300','400'].includes(s))continue;
- const {R,X}=perKft(s,family,route);
+ if(rx&&s!==manual)continue
+ const {R,X,proxy}=perKft(s,family,route,rx);
  if(!(R>0&&X>0&&a[ix+b]>0))continue;
  if(sets>1&&amps.indexOf(a)<amps.findIndex(q=>q[0]==='1/0'))continue;
- const term=a[ix+(Math.min(+endA,+endB)===75?2:1)],raw=a[ix+b],correct=raw*corr,ceiling=covered?raw*.95:Infinity;
+ const free=singleTray?airRows.find(r=>r[0]===s):a
+ if(!free)continue
+ const term=a[ix+(Math.min(+endA,+endB)===75?2:1)],raw=free[ix+b]
+ const trayFactor=singleTray?(spaced?1:+s>=600?(covered?.70:.75):(covered?.60:.65)):1
+ const correct=raw*corr*trayFactor
+ const ceiling=singleTray?(drop!=='None'?a[ix+b]*corr:Infinity):covered?raw*.95:Infinity;
  const each=Math.min(term,correct,ceiling),cap=each*sets;
  const volts=Math.sqrt(3)*I/sets*(R*pf+X*Math.sqrt(1-pf**2))*L/1000,pct=100*volts/V;
- const thermal=each===term?'Terminals':each===ceiling?'Cover':'Ambient';
- candidates.push({size:s,term,raw,correct,ceiling,each,cap,volts,pct,R,X,thermal,okA:cap+1e-8>=need,okV:pct<=+vd+1e-10});
+ const thermal=each===term?'Terminals':each===ceiling?(singleTray?'Final raceway':'Cover'):singleTray?'Tray + ambient':'Ambient';
+ candidates.push({size:s,singleTray,proxy,trayFactor,term,raw,correct,ceiling,each,cap,volts,pct,R,X,thermal,okA:cap+1e-8>=need,okV:pct<=+vd+1e-10});
  }
  let best=candidates.find(a=>a.okA&&a.okV),a=manual==='Auto'?best:candidates.find(q=>q.size===manual);
  if(!a)return err(manual==='Auto'?'Outside range':sets>1&&amps.findIndex(q=>q[0]===manual)<10?'Parallel ≥1/0':'Size unavailable');
  let reason=!a.okA&&!a.okV?'Low A + high VD':!a.okA?'Low ampacity':!a.okV?'High drop':manual!=='Auto'?'Manual trial':candidates.some(q=>q.okA&&!q.okV&&candidates.indexOf(q)<candidates.indexOf(a))?'Voltage drop':a.thermal;
- return {...a,need,I,corr,covered,reason,auto:best?.size||'—',manual,sets:+sets,base:+base,multi,drop,lowest:Math.min(+endA,+endB),review:covered||drop!=='None'||+sets>1||units==='HP out'};
+ return {...a,need,I,corr,covered,reason,auto:rx?'—':best?.size||'—',manual,sets:+sets,base:+base,multi,drop,lowest:Math.min(+endA,+endB),review:singleTray||covered||drop!=='None'||+sets>1||units==='HP out'};
 }
-const headings=['Cable ID','From','To','V','Load','Req A','PF','Units','Factor','Eff.','Total ft','Cable','Route','Sets','Air °C','Base °C','From °C','To °C','Cover','Solid ft','Drop','Max %','Trial','Run A','Need A','Base A','Temp ×','Adj A','Cover A','Term A','Auto','Size','Total A','VD %','Governs'];
+const headings=['Cable ID','From','To','V','Load','Req A','PF','Units','Factor','Eff.','Total ft','Cable','Route','Sets','Air °C','Base °C','From °C','To °C','Cover','Solid ft','Drop','Max %','Trial','Run A','Need A','Base A','Temp ×','Adj A','Path cap A','Term A','Auto','Size','Total A','VD %','Governs'];
 
 const bands=[['Circuit',[0,1,2],''],['Load',[3,4,7,6,9],'power'],['Design',[5,8,10,21],'power'],['Installation',[11,12,13,14],'route'],['Temperature ratings',[15,16,17],'route'],['Tray and final connection',[18,19,20],'route'],['Current',[23,24],'out'],['Correction per set',[25,26,27],'out'],['Limits per set',[28,29],'out'],['Cable selection • AWG or kcmil',[22,30,31],''],['Preliminary result',[32,33,34],'out']];
 const sizes=[115,161,191,60,60,66,53,75,60,52,70,99,96,49,58,75,78,65,84,68,86,63,75,65,68,65,62,62,76,70,65,60,65,66,137];
-const hint={5:'Minimum required ampacity in A. Enter this OR a manual factor.',8:'Your multiplier on running amps. Leave empty for a direct Req A.',9:'Mechanical output HP only. Use a decimal.',10:'One way, including the final connection',11:'TC 3C Cu · Std filters Southwire 45252 to sizes populated in the standard list. All permits its full product list. Single conductors require PVC, Steel or Al.',12:'Tray or Raceway for 3C. Select conduit material only for 1C.',13:'Identical parallel sets. Each raceway carries one set.',14:'Governing ambient temperature in °C',15:'Insulation rating used for correction. 75 is a conservative basis for 90-rated TC.',16:'Verified source terminal rating',17:'Verified load terminal rating',18:'Solid means solid and unventilated',19:'Longest continuous solid unventilated cover in feet',20:'Same cable, dedicated final raceway at same ambient. Use Changed if conditions differ.',21:'Maximum running voltage drop, percent',22:'Override size for comparison only',28:'Separate screen for the covered portion. Confirm adopted code.',29:'Lower terminal rating expressed in amperes',30:'First passing size in the selected dataset',31:'Evaluated size, including manual trials',32:'Available amps across all sets'};
+const hint={5:'Minimum required ampacity in A. Enter this OR a manual factor.',8:'Your multiplier on running amps. Leave empty for a direct Req A.',9:'Mechanical output HP only. Use a decimal.',10:'One way, including the final connection',11:'TC 3C Cu · Std filters Southwire 45252 to sizes populated in the standard list. All permits its full product list. 1C supports industrial tray or conduit.',12:'Tray spaced means an open single layer with ≥1 OD clear. Select Tray for ordinary industrial tray.',13:'Identical parallel sets. Each raceway carries one set.',14:'Governing ambient temperature in °C',15:'Insulation rating used for correction. 75 is a conservative basis for 90-rated TC.',16:'Verified source terminal rating',17:'Verified load terminal rating',18:'Solid means solid and unventilated',19:'Longest continuous solid unventilated cover in feet',20:'Same cable, dedicated final raceway at same ambient. Use Changed if conditions differ.',21:'Maximum running voltage drop, percent',22:'Override size for comparison only',28:'Separate screen for the covered portion. Confirm adopted code.',29:'Lower terminal rating expressed in amperes',30:'First passing size in the selected dataset',31:'Evaluated size, including manual trials',32:'Available amps across all sets'};
 const keys=['tag','from','to','voltage','load','requiredA','pf','units','multiplier','efficiency','feet','family','route','sets','ambient','insulation','sourceTemp','loadTemp','cover','solidFeet','drop','dropLimit','trial']
 const editOrder=bands.flatMap(b=>b[1]).filter(k=>k<keys.length)
 const ids=new Map()
@@ -86,6 +110,7 @@ function registry(p){
 function sourceData(db,row){
  const {p,items,cache}=db
  const v=keys.map(k=>row[k]),locks=new Set()
+ if(row.trayZ)v[23]=row.trayZ
  const from=items.get(row.from),to=items.get(row.to)
  const out={v,locks,note:'Standalone · Enter a minimum ampacity or a factor.',issue:''}
  const stop=issue=>({...out,issue,note:issue})
@@ -133,7 +158,7 @@ function evaluate(db,row,rows){
  return {...d,result}
 }
 function outputs(z){
- return z.error?[...Array(11).fill('—'),z.error]:[fmt(z.I),fmt(z.need),z.raw,z.corr,fmt(z.correct,3),z.covered?fmt(z.ceiling,3):'—',z.term,z.auto,z.size,fmt(z.cap,3),z.pct.toFixed(2),z.reason]
+ return z.error?[...Array(11).fill('—'),z.error]:[fmt(z.I),fmt(z.need),z.raw,z.corr,fmt(z.correct,3),Number.isFinite(z.ceiling)?fmt(z.ceiling,3):'—',z.term,z.auto,z.size,fmt(z.cap,3),z.pct.toFixed(2),z.reason]
 }
 function set(row,j,x,db){
  if((j===1||j===2)&&row[keys[j]]!==x){
@@ -146,8 +171,10 @@ function set(row,j,x,db){
   row.units='A'
   if(row[keys[j]])row.requiredA=row.multiplier=''
  }
- if(j===11&&row.family!==x)row.route=x.startsWith('TC')?'Tray':'PVC'
- if(j===12&&x!=='Tray'||j===11&&row.route!=='Tray'){row.cover='Open';row.solidFeet=0;row.drop='None'}
+ if([11,12,22].includes(j)&&row[keys[j]]!==x)delete row.trayZ
+ if(j===11&&!routesFor(x).includes(row.route))row.route='Tray'
+ if(j===12&&!trayPath(x)||j===11&&!trayPath(row.route)){row.cover='Open';row.solidFeet=0;row.drop='None'}
+ if(j===12&&x==='Tray spaced'){row.cover='Open';row.solidFeet=0}
  if(j===18&&x!=='Solid')row.solidFeet=0
  row[keys[j]]=x
 }
@@ -165,7 +192,7 @@ function open(n,x){
 const label=(db,id)=>id?(db.items.get(id)?.a.tag||'Missing link'):''
 function matrix(db,r,rows){
  const {v,result}=evaluate(db,r,rows)
- const values=[...v,...outputs(result)]
+ const values=[...v.slice(0,23),...outputs(result)]
  for(let j of [1,2])values[j]=label(db,v[j])
  return values
 }
@@ -176,7 +203,11 @@ function exportRows(db,rows){
   if(/^[\s]*[=+@-]/.test(s))s="'"+s
   return '"'+s.replaceAll('"','""')+'"'
  }
- const lines=[headings,...rows.map(r=>matrix(db,r,rows))].map(a=>sequence.map(j=>quote(a[j])).join(','))
+ const lines=[headings,...rows.map(r=>matrix(db,r,rows))].map((a,i)=>{
+  const row=rows[i-1],z=i?evaluate(db,row,rows).result:null
+  const extra=!i?['Tray factor','R Ω/kft','X Ω/kft','Impedance basis']:z.error?['','','','Pending']:[z.singleTray?z.trayFactor:'',z.R,z.X,z.proxy?'Estimate only · nonmagnetic conduit proxy':row.trayZ?'User trial':'Tabulated']
+  return [...sequence.map(j=>a[j]),...extra].map(quote).join(',')
+ })
  const url=URL.createObjectURL(new Blob(['\uFEFF',lines.join('\r\n')],{type:'text/csv;charset=utf-8'}))
  const link=$el('a');link.href=url;link.download='Cable-schedule-preliminary.csv';link.click()
  setTimeout(()=>URL.revokeObjectURL(url),30000)
@@ -212,13 +243,29 @@ function render(p,adapter){
  }
  actions.append(btn('＋ Row',()=>insert(false),'connectLoad'),btn('Copy row',()=>insert(true)),btn('Delete row',remove),btn('Export CSV',()=>exportRows(db,rows)))
  bar.append(legend,actions)
- box.replaceChildren(bar,info,message)
+ const impedance=$el('div',null,'cableHint'),pair={}
+ for(const k of ['r','x']){
+  const label=$el('label',k.toUpperCase()+' Ω/kft '),input=pair[k]=$el('input')
+  input.type='number';input.min=0;input.step='any';input.inputMode='decimal';input.placeholder='Trial '+k.toUpperCase()
+  input.setAttribute('aria-label','Tray '+k+' ohms per kft')
+  input.onfocus=()=>startEdit()
+  input.oninput=()=>{
+   if(!pair.r.value&&!pair.x.value)delete active.trayZ
+   else active.trayZ={r:pair.r.value,x:pair.x.value,size:active.trial,family:active.family,route:active.route}
+   paint(active);save()
+  }
+  label.append(input);impedance.append(label)
+ }
+ impedance.append($el('span',' Fixed trial only · enter both values per conductor for this layout, or clear both for an estimate.'))
+ box.replaceChildren(bar,info,message,impedance)
  function status(){
   const {result:z,note}=views.get(active)
+  impedance.hidden=!(isSingleTray(active.family,active.route)&&active.trial!=='Auto')
+  for(const k in pair)if(document.activeElement!==pair[k])pair[k].value=active.trayZ?.[k]??''
   const ok=!z.error
   const text=ok?[z.sets+' × '+z.size+unit(z.size),fmt(z.cap,3)+' A available',z.pct.toFixed(2)+'% drop',z.reason].join('   ·   '):z.error
   info.replaceChildren($el('strong',active.tag||'Cable'),$el('b',text,z.error||!z.okA||!z.okV?'failed':z.review?'review':''),$el('span',note))
-  message.textContent=ok?['Per set',z.raw+' A × '+z.corr+' = '+fmt(z.correct,3)+' A',z.lowest+'°C terminals '+z.term+' A',z.covered?'Cover limit '+fmt(z.ceiling,3)+' A · verify 392.80':'',z.drop!=='None'?'Dedicated drop included':'',z.sets>1?'Verify sharing':'','R '+z.R+' / X '+z.X+' Ω/kft'].filter(Boolean).join('   ·   '):(adapter?'':'Choose both ends or leave both blank. ')+'Enter Req A or Factor and the total length in feet.'
+  message.textContent=ok?['Per set',z.raw+' A × '+z.corr+(z.singleTray?' × '+z.trayFactor+' tray':'')+' = '+fmt(z.correct,3)+' A',z.lowest+'°C terminals '+z.term+' A',Number.isFinite(z.ceiling)?'Path limit '+fmt(z.ceiling,3)+' A':'',z.singleTray?trayNote:'',z.proxy?'Estimated VD only · PVC R/X proxy. Enter actual tray R/X on a fixed trial.':'',z.drop!=='None'?'Dedicated drop included':'',z.sets>1?'Verify sharing':'','R '+z.R+' / X '+z.X+' Ω/kft'].filter(Boolean).join('   ·   '):(adapter?'':'Choose both ends or leave both blank. ')+'Enter Req A or Factor and the total length in feet.'
  }
  function select(r){
   active=r;ids.set(p.id,r.id)
@@ -255,7 +302,11 @@ function render(p,adapter){
    const locked=d.locks.has(j)
    const val=d.v[j]??''
    const linked=locked&&typeof val==='number'?String(fmt(val,5)):String(val)
-   const inactive=(j===9&&r.units!=='HP out')||([18,19,20].includes(j)&&r.route!=='Tray')||(j===19&&r.cover!=='Solid')
+   if(j===12&&e.dataset.family!==r.family){
+    e.dataset.family=r.family;e.replaceChildren()
+    for(const a of routesFor(r.family))e.add(new Option(a,a))
+   }
+   const inactive=(j===9&&r.units!=='HP out')||([18,19,20].includes(j)&&!trayPath(r.route))||(j===18&&r.route==='Tray spaced')||(j===19&&r.cover!=='Solid')
    e.parentNode.classList.toggle('projectValue',locked)
    e.parentNode.classList.toggle('unused',inactive)
    e.disabled=inactive||locked||!!(adapter&&(j===1||j===2))
@@ -378,15 +429,15 @@ function render(p,adapter){
  for(const s of notes)basis.append($el('p',s))
  box.append(basis)
 }
-const notes=[
+const notes=[trayNote,
  'Preliminary only. Verify ampacity, equipment markings, protection and installation against the adopted code. This covers balanced 3-phase, 60 Hz circuits up to 600 V, including three current-carrying conductors per dedicated raceway or cable. No additional grouping, rooftop, underground, motor starting, fault duty, neutral, grounding or protection checks.',
  'The load list supplies full connected amps and power factor. Equipment supplies its peak operating case. Verify actual motor and drive input current separately. A cable never changes its endpoints or their demand factors. Supply changes require relinking. For a standalone check clear both endpoints.',
  'Enter required amps directly or choose your own multiplier. The factor applies only to required amps. Voltage drop uses the unfactored current, lagging PF and total one-way distance. For shaft HP give efficiency as a decimal. An exact match passes before display rounding.',
- 'TC uses three-core copper Southwire 45252 AC resistance at 75°C and reactance at 60 Hz. Std omits 1 AWG and 400 kcmil from available catalog sizes. All checks the full available series from 8 AWG. For three individual conductors select 1C Cu or 1C Al and the conduit material. Verify actual product data. Numbers through 4/0 are AWG, larger sizes are kcmil.',
- 'Review data from NEC 310.16, 310.15(B)(1)(1) and Chapter 9 Table 9. Base is the insulation temperature rating used for correction. Enter both verified terminal ratings. The lowest applicable ampacity controls. Confirm the provisional 95% ceiling under 392.80 for solid unventilated cover continuously over 6 ft. No free-air credit.',
+ 'TC uses three-core copper Southwire 45252 AC resistance at 75°C and reactance at 60 Hz. Std omits 1 AWG and 400 kcmil from available catalog sizes. All checks the full available series from 8 AWG. For three individual conductors select 1C Cu or 1C Al and an eligible tray or conduit material. Verify actual product data. Numbers through 4/0 are AWG, larger sizes are kcmil.',
+ 'Review data from NEC 310.16, 310.15(B)(1)(1) and Chapter 9 Table 9. Base is the insulation temperature rating used for correction. Enter both verified terminal ratings. The lowest applicable ampacity controls. Confirm the provisional 95% ceiling under 392.80 for solid unventilated cover continuously over 6 ft. Single conductors in industrial tray use 310.17 with a tray factor, ambient correction and 310.16 termination limits.',
  'Drop assumes one continuous tray cable through a dedicated final raceway under equivalent thermal conditions. Include its length in total feet. Choose Changed when conditions differ to withhold results. Verify fill and bonding. Parallel sets use equal sharing with a separate raceway per set and a 1/0 lower size limit. Confirm actual installation.',
  'Tab moves between inputs, Enter moves down. Paste tab-separated input cells in display order. Each sheet repeats the cable ID. Blue cells are editable, shaded cells follow the project. Amber indicates review. Red indicates an incomplete or failed check. CSV includes pending entries.'
 ]
-return {render,open,calc,perKft,registry,evaluate,make,outputs,matrix,reference:()=>({amps,imp,ambient,tc})}
+return {trayNote,airRows,trayPath,isSingleTray,routesFor,render,open,calc,perKft,registry,evaluate,make,outputs,matrix,reference:()=>({amps,imp,ambient,tc,airRows})}
 })()
 if(typeof module!=='undefined')module.exports=CableSheet

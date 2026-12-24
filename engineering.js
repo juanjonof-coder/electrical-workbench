@@ -90,6 +90,16 @@ function edges(p,buses=ports(p)){
  }
  return result
 }
+// Both steady-state engines must evaluate the same limits, using the current at their own solved voltage.
+function ratingIssues(q,kw,kva,amps){
+ const out=[],n=q.n
+ const above=(d,r)=>positive(r)&&d!=null&&d>+r+Math.max(1e-8,+r*1e-10)
+ if(above(amps,q.rating))out.push('Bus A')
+ if(above(amps,n.rating))out.push(n.ratingRole==='trip'?'Trip A':'Operating A')
+ if(above(kva,n.capacity))out.push('kVA')
+ if(['generator','ups'].includes(kind(n))&&above(kw,n.spec?.kwRated))out.push(kind(n)==='generator'?'Engine kW':'UPS kW')
+ return out
+}
 function route(p,season='installed'){
  const buses=ports(p),lines=edges(p,buses),errors=[],notes=[],items=new Map(),loose=[]
  const add=s=>{if(s&&!errors.includes(s))errors.push(s)}
@@ -153,7 +163,9 @@ function route(p,season='installed'){
   if(!Number.isFinite(q.kva))add(q.label+' · invalid load data')
   if(!q.mixed)q.amps=q.kva*1000/+q.n.volts/Math.sqrt(q.n.phases||3)
   q.rating=+q.b.rating||(q.n.buses?.length>1?0:+q.n.busAmps)
-  q.over=!!(q.rating&&q.amps>q.rating||q.n.capacity>0&&q.kva>+q.n.capacity)
+  q.limits=ratingIssues(q,q.kw,q.kva,q.amps)
+  q.over=!!q.limits.length
+  if(q.n.buses?.length>1&&(+q.n.rating>0||+q.n.capacity>0))notes.push(q.label+' · verify shared equipment limits across sections')
  }
  const all=[...items.values()]
  const roots=ordered.filter(q=>q.live&&q.incoming[0]?.source)
@@ -268,9 +280,10 @@ function cableZ(p,e){
  if(!c.id||c.id!==p.impedances?.[e.id]?.cableId)return error('Cable changed. Select this path again.')
  if(!c.trial||c.trial==='Auto')return error('Set a fixed trial size in Cable sizing')
  if(!positive(c.feet)||!Number.isInteger(sets)||sets<1||c.drop==='Changed')return error('Verify cable length, sets and final connection')
- if(!['TC · Std','TC · All','1C Cu','1C Al'].includes(c.family)||!(c.family.startsWith('TC')?['Tray','Raceway']:['PVC','Al','Steel']).includes(c.route))return error('Check cable type and route')
+ if(!['TC · Std','TC · All','1C Cu','1C Al'].includes(c.family)||!(c.family.startsWith('TC')?['Tray','Raceway']:['Tray','Tray spaced','PVC','Al','Steel']).includes(c.route))return error('Check cable type and route')
  const C=typeof module==='undefined'?CableSheet:require('./cables.js')
- const {R,X}=C.perKft(String(c.trial),c.family,c.route)
+ const {R,X,proxy}=C.perKft(String(c.trial),c.family,c.route,c.trayZ)
+ if(proxy)return error('Enter layout-specific tray R and X on the fixed cable trial or use a verified manual path')
  if(!positive(R)||!positive(X))return error('Cable impedance unavailable')
  return {r:R*c.feet/sets,x:X*c.feet/sets,tag:c.tag,size:c.trial,sets}
 }
@@ -431,7 +444,9 @@ function schedule(p,n,season='installed',balance=false){
  }
  const avg=totals.reduce((s,x)=>s+x,0)/phases
  const imbalance=avg?Math.max(...totals.map(x=>Math.abs(x-avg)))/avg*100:0
- return {items,slots,totals,imbalance,problems,phases,count,isPanel,connected:downstream(p,n,'installed'),selected:downstream(p,n,season)}
+ const supply=route(p,season)
+ const energized=supply.valid?supply.all.filter(b=>b.n===n).map(b=>({bus:b.label,source:b.live?b.source:'Offline',kw:b.kw,kvar:b.kvar,kva:b.kva,live:b.live})):null
+ return {items,slots,totals,imbalance,problems,phases,count,isPanel,energized,connected:downstream(p,n,'installed'),selected:downstream(p,n,season)}
 }
 function escapeText(v){return String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')}
 function oneLine(p,season='installed',includeLoads=false,rootId=''){
@@ -482,6 +497,6 @@ function oneLine(p,season='installed',includeLoads=false,rootId=''){
  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+width+' '+(y+28)+'" width="'+width+'" height="'+(y+28)+'" font-family="Arial,sans-serif"><rect width="100%" height="100%" fill="white"/>'+draw.join('')+labels.join('')+'</svg>'
  return {svg,nodes,errors:[]}
 }
-return {kind,frequency,schedule,oneLine,downstream,faults,machines,branchZ,cableZ,circuits,protect,isMotor,converter,ratings,ports,portFor,edges,circuit,route,capture,compatible,labels,spec,validate,specOf,num,profile,targets,watts,cases}
+return {kind,frequency,ratingIssues,schedule,oneLine,downstream,faults,machines,branchZ,cableZ,circuits,protect,isMotor,converter,ratings,ports,portFor,edges,circuit,route,capture,compatible,labels,spec,validate,specOf,num,profile,targets,watts,cases}
 })()
 if(typeof module!=='undefined')module.exports=Design

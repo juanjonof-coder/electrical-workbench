@@ -16,10 +16,10 @@ const forms={
  demand:['Load management','Compare coincident seasonal demand by supply or for the whole network.',[
  bus,...growth,['factorC','Continuous %'],['factorI','Intermittent %'],['factorS','Standby %'],['factorWR','WR %']],{growth:15,spare:10},'Blank service factors use the project settings. Enter study percentages to test a different service mix without changing individual loads. Adds active and reactive power separately. Service factors, duty and seasonal utilization follow the load list. Peak cases take running loads at full duty. Planning kVA = largest seasonal kVA × (1 + growth) × (1 + spare).'],
  transformer:['Transformer sizing','For a first size, enter demand, loading limit, site availability and candidate ratings. Add nameplate data for voltage and loss checks.',[
- bus,['serviceCase','Use service factors from','','serviceCase'],['kva','Running kVA'],...growth,['limit','Loading limit %'],['cool','Site availability %'],['ratings','Candidate ratings in kVA','','text'],
- ['rated','Studied unit kVA'],pf,['ph','Phases',3,['3','1']],['hv','Primary V'],['lv','Secondary V'],['feed','Actual supply V'],['tap','Primary tap %',0],['z','Impedance %'],['xr','X/R'],['core','Core loss kW'],['cu','Rated copper kW']],
+ bus,['serviceCase','Use service factors from','','serviceCase'],['loadBasis','Demand input','kVA',['kVA','kW + PF','A + V']],['runningKw','Running kW'],['runningA','Running A'],['runningV','Load voltage V'],['kva','Running kVA'],pf,...growth,['limit','Loading limit %'],['cool','Site availability %'],['ratings','Candidate ratings in kVA','','text'],
+ ['rated','Studied unit kVA'],['ph','Phases',3,['3','1']],['hv','Primary V'],['lv','Secondary V'],['feed','Actual supply V'],['tap','Primary tap %',0],['z','Impedance %'],['xr','X/R'],['core','Core loss kW'],['cu','Rated copper kW']],
  {kva:860,pf:.9,growth:10,spare:15,limit:80,cool:100,ratings:'750 1000 1250 1500 2000',rated:1500,hv:13800,lv:480,feed:13800,tap:0,z:5.75,xr:8,core:2,cu:10.696},
- 'Required kVA = planning kVA ÷ (loading fraction × availability). Linked studies use seasonal peak PF. Regulation uses a first-order lagging load approximation and the primary turns tap. Loss = fixed + rated copper × load fraction². Infinite bus assumes nominal voltage and no upstream impedance. Confirm cooling, vector group, harmonics, inrush and protection.'],
+ 'Use electrical input kW ÷ PF or RMS amps × load voltage × phase multiplier ÷ 1,000. Enter line-to-line V for three phases. Required kVA = planning kVA ÷ (loading fraction × availability). Linked studies use seasonal peak PF. Regulation uses a first-order lagging load approximation and the primary turns tap. Loss = fixed + rated copper × load fraction². Infinite bus assumes nominal voltage and no upstream impedance. Confirm cooling, vector group, harmonics, inrush and protection.'],
  generator:['Generator sizing','Compare steady demand and the largest new starting step with one unit unavailable.',[
  bus,season,['exclude','New load to remove from preload','','exclude'],['pre','Existing kW'],['prepf','Existing PF'],['step','Added running kW'],['pf','Added load PF'],['start','Step starting kVA'],['startpf','Starting PF'],['units','Units online'],['rating','Unit kVA'],['engine','Unit kW'],['der','Site rating %'],['limit','Running target %'],['maxStep','Step limit kW/unit'],['maxStart','Start limit kVA/unit'],['hz','Rated Hz'],['vband','Recovery ±V %'],['fband','Recovery ±Hz'],['trace','Optional test or vendor trace · seconds from step, voltage %, frequency Hz','','lines']],
  {pre:580,prepf:.87,step:160,pf:.91,start:980,startpf:.3,units:3,rating:625,engine:500,der:92,limit:85,maxStep:180,maxStart:420,hz:60,vband:5,fband:1,trace:'0 100 60\n0.12 81 58\n0.6 94 57.8\n1 98 59.3\n2 100 59.9\n3 100 60'},
@@ -34,9 +34,9 @@ const forms={
  {shaft:110,volts:460,pf:.87,eff:95,fla:168,supply:480,maxV:460,deff:97,truepf:.96,input:180,output:200,der:95,overload:150,seconds:60,period:600,length:80,allowed:100,filter:'dV/dt',reactor:'3%',choke:3,hz:60,spectrum:'5 21\n7 13\n11 5\n13 4',cycle:'30 145\n300 95\n240 60\n30 130'},
  'Balanced input kW uses shaft rating and both efficiencies. RMS duty = √(Σ I²t / Σ t). Peak and duration use the derated drive output. The sliding window repeats across the cycle boundary. Minimum output considers motor current, RMS, peak and duration at the entered overload ratio and derating. THDi uses the entered harmonic orders with sinusoidal voltage. Reactor impedance uses rated input amps. Use the actual manufacturer envelope, cable and filter combination.'],
  cable:['Cable thermal duty','Recheck a project cable or compare sizes against running, starting and fault duty.',[
- ['cable','Project run','','cable'],volts,['amps','Run A'],pf,['mult','Required A factor'],['feet','Total length ft'],['family','Cable','TC · All',['TC · Std','TC · All','1C Cu','1C Al']],['route','Path','Tray',['Tray','Raceway','PVC','Steel','Al']],['sets','Parallel sets',1],['air','Ambient °C'],['base','Insulation °C',90,['90','75']],['fromT','Source °C',75,['75','60']],['toT','Load °C',75,['75','60']],['cover','Tray cover','Open',['Open','Vented','Solid']],['solid','Solid cover ft',0],['vd','Run VD limit %'],['der','Additional factor %',100],['start','Start A · 0 to omit'],['startpf','Starting PF'],['max','Start VD limit %'],['energy','Duty basis','Fault current',['Fault current','Let-through I²t']],['i2t','Let-through A²s'],['ka','Fault kA per conductor'],['time','Clearing time s'],['k','k · A√s/mm²'],['peEnergy','Optional PE I²t A²s'],['peK','PE k · A√s/mm²'],['peArea','Installed PE mm²']],
+ ['cable','Project run','','cable'],volts,['amps','Run A'],pf,['mult','Required A factor'],['feet','Total length ft'],['family','Cable','TC · All',['TC · Std','TC · All','1C Cu','1C Al']],['route','Path','Tray',['Tray','Tray spaced','Raceway','PVC','Steel','Al']],['traySize','1C trial AWG / kcmil','Auto',['Auto',...CableSheet.airRows.map(r=>r[0])]],['trayR','Trial R Ω/kft'],['trayX','Trial X Ω/kft'],['sets','Parallel sets',1],['air','Ambient °C'],['base','Insulation °C',90,['90','75']],['fromT','Source °C',75,['75','60']],['toT','Load °C',75,['75','60']],['cover','Tray cover','Open',['Open','Vented','Solid']],['solid','Solid cover ft',0],['vd','Run VD limit %'],['der','Additional factor %',100],['start','Start A · 0 to omit'],['startpf','Starting PF'],['max','Start VD limit %'],['energy','Duty basis','Fault current',['Fault current','Let-through I²t']],['i2t','Let-through A²s'],['ka','Fault kA per conductor'],['time','Clearing time s'],['k','k · A√s/mm²'],['peEnergy','Optional PE I²t A²s'],['peK','PE k · A√s/mm²'],['peArea','Installed PE mm²']],
  {volts:480,amps:126,pf:.88,mult:1.25,feet:310,air:40,vd:3,start:760,startpf:.35,max:10,ka:18,time:.25,k:143,i2t:81000000,peEnergy:9600000,peK:143,peArea:35},
- 'Three-phase 60 Hz up to 600 V. Uses the project cable tables. Ampacity is limited by both terminals, adjusted insulation and cover ceiling. Voltage drop uses √3 I L (R cos φ + X sin φ). Adiabatic minimum S = I√t / k for 0.1–5 s. Enter a verified k for conductor and temperatures. Use manufacturer let-through I²t for current-limiting devices. Protective earth (PE) values are an optional thermal check. Verify code minimums separately.'],
+ 'Three-phase 60 Hz up to 600 V. Uses the project cable tables. In single-core tray, select a fixed trial and enter the actual AC resistance and reactance per conductor for verified geometry. Automatic trials use estimated nonmagnetic conduit values. Ampacity is limited by both terminals, adjusted insulation and cover ceiling. Voltage drop uses √3 I L (R cos φ + X sin φ). Adiabatic minimum S = I√t / k for 0.1–5 s. Enter a verified k for conductor and temperatures. Use manufacturer let-through I²t for current-limiting devices. Protective earth (PE) values are an optional thermal check. Verify code minimums separately.'],
  raceway:['Tray & conduit','Compare actual inside dimensions with the cable bundle and entered fill limits.',[
  ['kind','Path','Tray',['Tray','Conduit']],['fill','Allowable fill %'],['reserve','Hold back % of allowance',0],['depth','Usable depth mm'],['gap','Within group mm'],['between','Between groups mm'],['barrier','Divider per gap mm',0],['mass','Allowable kg/m'],['sizes','Available inside widths or diameters in mm','','text'],['bundle','One group per line · quantity, cable OD mm, mass per cable kg/m','','lines']],
  {kind:'Tray',fill:35,reserve:15,depth:100,gap:8,between:25,barrier:2,mass:55,sizes:'150 300 450 600 900',bundle:'5 36 4.8\n6 22 1.7'},
@@ -77,6 +77,12 @@ function example(){
  return p
 }
 function visible(id,k,x){
+ if(id==='transformer'){
+  if(k==='loadBasis')return !x.bus
+  if(k==='runningKw')return !x.bus&&x.loadBasis==='kW + PF'
+  if(k==='runningA'||k==='runningV')return !x.bus&&x.loadBasis==='A + V'
+  if(k==='kva')return !x.bus&&(!x.loadBasis||x.loadBasis==='kVA')
+ }
  if((id==='transformer'&&x.bus&&['kva','pf'].includes(k))||(id==='generator'&&x.bus&&['pre','prepf'].includes(k)))return false
  if(k==='sourceCase')return !!x.bus
  if(id==='sequence'&&x.bus&&['volts','r1','x1','sccr'].includes(k))return false
@@ -90,6 +96,8 @@ function visible(id,k,x){
   if(k==='i2t')return x.energy==='Let-through I²t'
   if(k==='ka'||k==='time')return x.energy!=='Let-through I²t'
   if(x.cable)return ['cable','der','start','startpf','max','ka','time','k','peK','peEnergy','peArea','energy','i2t'].includes(k)
+  if(k==='traySize')return CableSheet.isSingleTray(x.family,x.route)
+  if(k==='trayR'||k==='trayX')return CableSheet.isSingleTray(x.family,x.route)&&x.traySize&&x.traySize!=='Auto'
   if(k==='solid')return x.route==='Tray'&&x.cover==='Solid'
   if(k==='cover')return x.route==='Tray'
  }
@@ -143,7 +151,7 @@ function optionsFor(id,k,mode,p,x){
  if(mode==='load')return [['','Manual inputs'],...p.loads.filter(l=>+l.split===100).map(l=>[l.id,l.tag+' · '+l.kw+' '+l.unit])]
  if(mode==='cable')return [['','Manual inputs'],...(p.cables||[]).map(c=>[c.id,c.tag])]
  if(mode==='season')return Object.entries(D.cases)
- if(k==='route')return (x.family.startsWith('TC')?['Tray','Raceway']:['PVC','Steel','Al']).map(v=>[v,v])
+ if(k==='route')return (x.family.startsWith('TC')?['Tray','Raceway']:['Tray','Tray spaced','PVC','Steel','Al']).map(v=>[v,v])
  if(Array.isArray(mode))return mode.map(v=>[v,v])
 }
 const scratch={id:'standalone',nodes:[],loads:[],powerStudies:{}}
@@ -206,12 +214,13 @@ function mount(host,projectData){
    if(k==='mode'&&v==='Grid'){x.asset='';x.bound=[]}
    if(k==='bus'&&!v&&['transformer','generator','sequence'].includes(id))x.op=''
    if(id==='cable'){
-    if(k==='family')x.route=v.startsWith('TC')?'Tray':'PVC'
+    if(['traySize','family','route'].includes(k)){x.trayR=x.trayX='';if(k!=='traySize')x.traySize='Auto'}
+    if(k==='family'&&!CableSheet.routesFor(v).includes(x.route))x.route='Tray'
     if(x.route!=='Tray')x.cover='Open'
     if(x.cover!=='Solid')x.solid=0
    }
    persist()
-   if(['energy','asset','method','bus','load','cable','family','route','cover','kind','mode'].includes(k))display()
+   if(['traySize','loadBasis','energy','asset','method','bus','load','cable','family','route','cover','kind','mode'].includes(k))display()
    else solve()
   }
   const groups={

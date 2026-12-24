@@ -280,3 +280,31 @@ details p{max-width:80ch;margin:0 0 10px}
 #resume:hover{text-decoration:underline;color:white}
 .runHint{font-size:14px;color:#425e67;margin:4px 0 12px}
 @media(max-width:1100px){nav{gap:16px}}
+
+.powerMath .fields {grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px}
+.powerMath .mathHead{min-height:54px;font-size:14px;color:#435d6b}
+.powerMath .mathHead .choice{max-width:66%}
+.powerMath .mathHead .choice select{width:100%;font-size:16px;text-align-last:right}
+.wattsGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));padding:16px;gap:14px;border-radius:8px;background:#0a242e;color:#fff}
+.watt{display:grid;min-width:0;grid-template-columns:auto 1fr;gap:3px 5px;align-items:baseline}
+.watt span{grid-column:1/-1;color:#b3cbce;font-size:13px}
+.watt strong{letter-spacing:-.02em;font-size:clamp(16px,1.7vw,22px);font-weight:500;font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
+.watt small{font-size:12px;color:var(--mint)}
+.wattsError{color:#ffcf9c;grid-column:1/-1;margin:0}
+.powerNote{font-size:14px;color:#855029;margin:10px 0}
+.powerMath .mathFoot{flex-wrap:wrap}
+.powerMath details{flex:1;min-width:132px}
+.powerMath .text{white-space:nowrap}
+@media(max-width:650px){
+ .powerMath .fields,.wattsGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .powerMath .fields{padding:12px 0}
+ .powerMath .fields label{font-size:13px}
+ .powerMath .fields select{font-size:16px}
+ .powerMath .mathHead .choice select{font-size:15px}
+ .powerMath .sectionTitle{margin-bottom:6px}
+ .powerMath .mathFoot{font-size:13px}
+ .powerMath .mathFoot button{font-size:13px}
+ .wattsGrid{padding:12px 14px}
+ .watt:last-child:nth-child(odd){grid-column:1/-1;grid-template-columns:1fr auto auto}
+ .watt:last-child:nth-child(odd) span{grid-column:1}
+}

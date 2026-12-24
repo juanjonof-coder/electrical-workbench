@@ -79,6 +79,11 @@ api.assets=(p,x={})=>{
    if(!(+n.busAmps>0)&&!(n.buses?.length&&n.buses.every(b=>+b.rating>0)))missing.push('Bus A')
    if(!(+n.sccr>0))missing.push('SCCR')
   }
+  if(a.type==='transformer'){
+   if(!D.frequency(p,n))missing.push('Hz')
+   if(!filled(s.noLoad)||!filled(s.loadLoss))missing.push('performance loss data')
+   if(+s.tap)notes.push('Off-nominal tap · fault model unavailable')
+  }
   if(!a.isLoad&&['generator','ups'].includes(a.type)&&!(+n.capacity>0))missing.push('kVA')
   if(missing.length)notes.push('Missing '+missing.join(', '))
   if(!filled(s.maker)||!filled(s.model))notes.push('Manufacturer / model missing')
@@ -106,7 +111,7 @@ api.security=(p,x)=>{
   const loss=lost.reduce((sum,l)=>sum+kw.get(l),0)
   const overloaded=a.all.filter(b=>b.live&&b.over).map(b=>b.label)
   const unrated=a.all.filter(b=>b.live&&b.kva>0&&!(b.rating||+b.n.capacity>0)).length
-  const warnings=[unrated?unrated+' buses without limits':'',a.all.some(q=>q.live&&q.mixed)?'Mixed phases':'',lost.slice(0,6).map(l=>l.tag).join(', ')]
+  const warnings=[...a.all.filter(b=>b.over).map(b=>b.label+' · '+b.limits.join(', ')),unrated?unrated+' buses without limits':'',a.all.some(q=>q.live&&q.mixed)?'Mixed phases':'',lost.slice(0,6).map(l=>l.tag).join(', ')]
   rows.push([label,a.roots.length,a.roots.reduce((s,b)=>s+b.kw,0),lost.length,loss,overloaded.join(', ')||'—',warnings.filter(Boolean).join(' · ')||'—'])
  }
  run('Active',p)
@@ -148,7 +153,8 @@ api.security=(p,x)=>{
    const kva=up.has(b)?hyp(b.kw-loss,b.kvar-reactive):b.kva
    mixed||=b.mixed
    if(kva>1e-9&&!(b.rating||+b.n.capacity>0))unrated++
-   if((!b.mixed&&b.rating&&kva*1000/(+b.n.volts*Math.sqrt(b.n.phases||3))>b.rating+1e-8)||(+b.n.capacity>0&&kva>+b.n.capacity+1e-8))overloaded.push(b.label)
+   const remainingKW=up.has(b)?b.kw-loss:b.kw
+   if(D.ratingIssues(b,remainingKW,kva,b.mixed?null:kva*1000/(+b.n.volts*Math.sqrt(b.n.phases||3))).length)overloaded.push(b.label)
   }
   const label=g[0].source?g[0].to.n.tag:g[0].to.label
   const flags=[unrated?unrated+' buses without limits':'',mixed?'Mixed phases. Recheck feeder current.':'',lost.slice(0,6).map(l=>l.tag).join(', ')]
@@ -160,6 +166,7 @@ api.security=(p,x)=>{
 // 03  Scope the simultaneous load to an energized subtree, or to the whole project.
 function demandCase(p,x){
  const rows=[],notes=new Set()
+ let excluded=0,looseCount=0
  const growth=val(x.growth,'growth',0,1000)/100,reserve=val(x.spare,'additive spare',0,1000)/100
  const multiplier=(1+growth)*(1+reserve)
  const factors={C:1,S:0,I:.3,WR:.1,...p.factors}
@@ -172,6 +179,11 @@ function demandCase(p,x){
  for(const [key,title] of Object.entries(D.cases)){
   const a=net(p,key),b=x.bus?a.items.get(x.bus):null
   check(!x.bus||b?.live,'Select a live bus.')
+  if(key==='installed'){
+   looseCount=a.loose.length
+   excluded=a.loose.reduce((s,l)=>s+D.watts(p,l,key).kw,0)
+   if(looseCount)notes.add('HOLD · unassigned loads excluded from totals. Resolve before sizing equipment.')
+  }
   const tree=b?[b]:[...a.roots]
   check(tree.length,'No energized bus.')
   let w=0,q=0,scalar=0,n=0
@@ -190,13 +202,14 @@ function demandCase(p,x){
  }
  if(rows[0][4]===0)notes.add('Zero connected demand. Check load data.')
  const peak=rows.slice(1).reduce((a,b)=>a[4]>=b[4]?a:b)
- return out({'Governing':peak[0],'Peak kVA':peak[4],'Peak / connected %':rows[0][4]?peak[4]/rows[0][4]*100:'—','Planning kVA':peak[7]},['Load case','Loads','kW','kvar','kVA','PF','Σ |kVA|','Planning kVA'],rows,[...notes,peak[4]===0?'No seasonal demand. Check duty and service assignments.':''])
+ return out({...(looseCount?{'Unassigned loads':looseCount,'Excluded installed kW':excluded,'Scope':'HOLD · subtotal'}:{}),'Governing':peak[0],'Peak kVA':peak[4],'Peak / connected %':rows[0][4]?peak[4]/rows[0][4]*100:'—','Planning kVA':peak[7]},['Load case','Loads','kW','kvar','kVA','PF','Σ |kVA|','Planning kVA'],rows,[...notes,peak[4]===0?'No seasonal demand. Check duty and service assignments.':''])
 }
 api.demand=demandCase
 // 04 Planning, terminal currents, operating losses, tap ratio and regulation.
 api.transformer=(p,x)=>{
  const linked=x.bus?demandCase(p,x):null
- const base=linked?linked.metrics['Peak kVA']:pos(x.kva,'running kVA')
+ check(linked||!x.loadBasis||['kVA','kW + PF','A + V'].includes(x.loadBasis),'Unknown transformer load basis.')
+ const base=linked?linked.metrics['Peak kVA']:x.loadBasis==='kW + PF'?pos(x.runningKw,'running kW')/pos(x.pf,'load PF',1):x.loadBasis==='A + V'?pos(x.runningA,'running current')*pos(x.runningV,'load voltage')*Math.sqrt(+x.ph)/1000:pos(x.kva,'running kVA')
  const design=linked?linked.metrics['Planning kVA']:base*(1+val(x.growth,'growth',0,1000)/100)*(1+val(x.spare,'spare',0,1000)/100)
  check(design>0,'Verify seasonal demand or use a manual study.')
  const limit=pct(x.limit,'utilization limit'),cool=pct(x.cool,'site availability')
@@ -209,8 +222,10 @@ api.transformer=(p,x)=>{
  const pf=linked?linked.rows.find(a=>a[0]===linked.metrics.Governing)[5]:filled(x.pf)?pos(x.pf,'load PF',1):null
  const rows=ratings.map(y=>[y,y*cool*limit,design/y*100,hv?1000*y/hv/Math.sqrt(ph):'—',lv?1000*y/lv/Math.sqrt(ph):'—',y>=needed-1e-9?'Meets kVA target':'Below target'])
  const rated=optional('rated','studied nameplate kVA')
- const notes=[...(linked?.notes||[]),!chosen?'No candidate meets the target.':'']
- const m={'Required kVA':needed,'Candidate kVA':chosen||'—','Planning kVA':design}
+ const notes=[...(linked?.notes||[]),+x.tap?'Off-nominal tap · check fault duty separately.':'',!chosen?'No candidate meets the target.':'']
+ const partial=linked?.metrics['Unassigned loads']
+ const m={'Running kVA':base,'Required kVA':needed,'Candidate kVA':partial?'HOLD · incomplete':chosen||'—','Planning kVA':design}
+ if(partial)for(const row of rows)row[5]='Subtotal only · assign loads'
  if(rated){
   const pu=base/rated
   m['Studied load %']=pu*100
@@ -243,17 +258,21 @@ api.generator=(p,x)=>{
  const notes=[...(network?.notes||[])]
  if(network?.offline.length)notes.push(network.offline.length+' offline loads excluded.')
  check(!x.bus||a?.live,'Select an energized bus.')
+ let removed=null
  let w=a?a.kw:val(x.pre,'preload kW'),q=a?a.kvar:w?reactive(w,pos(x.prepf,'preload PF',1)):0
  if(a&&x.exclude){
   const tree=[a]
   for(const q of tree)tree.push(...q.children)
   const l=tree.flatMap(b=>b.loads).find(l=>l.id===x.exclude)
   check(l,'The new step must be a supplied load in the chosen preload scope.')
-  const y=D.watts(p,l,x.season)
+  const y=D.watts(p,l,x.season);removed=y
   w=Math.max(0,w-y.kw);q=Math.max(0,q-y.kvar)
   notes.push(l.tag+' removed from preload. Its new duty uses the entered step.')
  }
  const step=pos(x.step,'added running kW'),sq=reactive(step,pos(x.pf,'step PF',1))
+ const changed=removed&&(Math.abs(removed.kw-step)>1e-6||Math.abs(removed.kvar-sq)>1e-6)
+ if(changed)notes.push('Check replacement duty · excluded '+removed.kw.toFixed(2)+' kW / '+removed.kvar.toFixed(2)+' kvar, added '+step.toFixed(2)+' kW / '+sq.toFixed(2)+' kvar.')
+ if(network?.loose.length)notes.push('HOLD · assign missing loads before generator selection.')
  const start=pos(x.start,'starting kVA'),startPF=pos(x.startpf,'starting PF',1)
  const rating=pos(x.rating,'unit kVA'),engine=pos(x.engine,'engine kW',rating),der=pct(x.der,'site factor')
  const maxStep=pos(x.maxStep,'per-unit step limit kW'),maxStart=pos(x.maxStart,'per-unit starting limit kVA')
@@ -268,7 +287,7 @@ api.generator=(p,x)=>{
   if(kva>rating*k*target+1e-9)flags.push('Alternator')
   if(Math.max(sKw,step)>n*maxStep)flags.push('Step kW')
   if(start>n*maxStart)flags.push('Starting kVA')
-  return [n===num?'All units':'N−1',n,kw*100/(engine*k),kva*100/(rating*k),Math.max(sKw,step)/n,start/n,flags.join(' · ')||'Within entered limits']
+  return [n===num?'All units':'N−1',n,kw*100/(engine*k),kva*100/(rating*k),Math.max(sKw,step)/n,start/n,[...flags,changed?'Review replacement':'',network?.loose.length?'HOLD · unassigned loads':''].filter(Boolean).join(' · ')||'Within entered limits']
  })
  const trace={}
  if(filled(x.trace)){
@@ -424,6 +443,13 @@ api.cable=(p,x)=>{
  const entry=link?C.evaluate(C.registry(p),link,p.cables):null
  check(!entry||!entry.issue,entry?.issue)
  const v=entry?entry.v.slice():['Run','','',x.volts,x.amps,'',x.pf,'A',x.mult,'',x.feet,x.family,x.route,x.sets,x.air,x.base,x.fromT,x.toT,x.cover,x.solid,'None',x.vd,'Auto']
+ if(!entry&&C.isSingleTray(x.family,x.route)){
+  v[22]=x.traySize||'Auto'
+  if(filled(x.trayR)||filled(x.trayX)){
+   check(v[22]!=='Auto','Choose the trial size for these R and X values.')
+   v[23]={family:x.family,route:x.route,size:v[22],r:x.trayR,x:x.trayX}
+  }
+ }
  const first=entry?.result||C.calc(v)
  check(!first.error||first.error==='Outside range',first.error+' · check cable inputs')
  const der=pct(x.der,'additional thermal factor')
@@ -441,13 +467,15 @@ api.cable=(p,x)=>{
  }
  const start=val(x.start,'starting A (0 if inapplicable)'),pf=start?pos(x.startpf,'starting PF',1):1,max=start?pos(x.max,'starting drop %',100):100
  let need=null
+ const requestedTrial=v[22]
  const rows=[]
  for(const [size] of C.reference().amps){
+  if(v[23]&&size!==v[23].size)continue
   v[22]=size
   const z=C.calc(v)
   if(z.error)continue
   need=z.need
-  const each=Math.min(z.term,z.correct*der,z.ceiling)
+  const each=Math.min(z.term,z.correct*der,z.singleTray?z.ceiling*der:z.ceiling)
   const cap=each*z.sets,area=mm(size)
   const drop=100*rt*start*(z.R*pf+z.X*Math.sqrt(1-pf*pf))*v[10]/(1000*z.sets*v[3])
   const issues=[cap+1e-8<z.need?'Ampacity':'',!z.okV?'Run VD':'',drop>max+1e-10?'Start VD':'',required>area+1e-8?'Fault':'']
@@ -455,7 +483,8 @@ api.cable=(p,x)=>{
  }
  check(rows.length,'No applicable size in cable dataset.')
  const best=rows.find(r=>r[6]==='Within inputs')
- return out({...ground,'Worksheet size':first.size||'None','Minimum screened size':best?.[0]||'None','Required A':need,'Thermal minimum mm²':required,'Per-conductor I²t A²s':energy},['AWG / kcmil','Area mm²','Total A','Run VD %','Start VD %',limited?'Withstand A²s':'Withstand kA','Review'],rows,[!best?'No candidate meets all entered limits.':'',!start?'Starting duty excluded.':'',ground['PE area margin mm²']<0?'PE area below thermal minimum.':'',first.review?'Verify route, cover and parallel set conditions in Cable sizing.':'',best?.[0]!==first.size?'Worksheet selection differs from the combined screen. Review before changing the project.':'','Use the maximum fault current in one conductor. Verify protective device, termination, grounding, short-time data and circuit rules separately.'])
+ const tray=C.isSingleTray(v[11],v[12]),peFail=ground['PE area margin mm²']<0
+ return out({'Circuit review':peFail?'HOLD · PE area':!best?'HOLD · phase':requestedTrial!=='Auto'&&(first.error||rows.find(r=>r[0]===requestedTrial)?.[6]!=='Within inputs')?'HOLD · selected trial':tray&&!v[23]?'Verify tray R/X':'Verify protection',...ground,'Worksheet size':first.size||'None','Minimum screened size':v[23]?'Fixed trial only':best?.[0]||'None','Required A':need,'Thermal minimum mm²':required,'Per-conductor I²t A²s':energy},['AWG / kcmil','Area mm²','Total A','Run VD %','Start VD %',limited?'Withstand A²s':'Withstand kA','Review'],rows,[tray?C.trayNote:'',tray&&!v[23]?'Voltage drop uses a nonmagnetic PVC impedance proxy. Verify R and X with a fixed worksheet trial.':'',!best?'No candidate meets all entered limits.':'',!start?'Starting duty excluded.':'',ground['PE area margin mm²']<0?'PE area below thermal minimum.':'',first.review?'Verify route, cover and parallel set conditions in Cable sizing.':'',best?.[0]!==first.size?'Worksheet selection differs from the combined screen. Review before changing the project.':'','Use the maximum fault current in one conductor. Verify protective device, termination, grounding, short-time data and circuit rules separately.'])
 }
 // 09  Physical fit check against entered, project-specific fill and loading limits.
 api.raceway=(p,x)=>{
@@ -583,10 +612,14 @@ api.flow=(p,x)=>{
   const flow=scale(mul(v,conj(i)),1000),heat=scale(z,mag(i)**2*1000)
   loads=add(loads,scale(b.s,1000));loss=add(loss,heat)
   if(!b.parent)source=add(source,flow)
-  const issues=[100*mag(v)<low-1e-7?'Low V':'',100*mag(v)>high+1e-7?'High V':'',q.rating&&amps>q.rating?'Bus A':'',q.n.capacity&&mag(flow)>+q.n.capacity?'kVA':''].filter(Boolean)
+  const issues=[100*mag(v)<low-1e-7?'Low V':'',100*mag(v)>high+1e-7?'High V':'',...D.ratingIssues(q,flow[0],mag(flow),amps)].filter(Boolean)
   if(issues.length)flags++
   return [q.label,volts,mag(v)*100,Math.atan2(v[1],v[0])*180/Math.PI,amps,flow[0],flow[1],heat[0],heat[1],issues.join(' · ')||'—']
  })
+ for(const b of order){
+  if(D.kind(b.q.n)==='generator'&&!(b.q.n.spec?.kwRated>0))notes.push(b.q.label+' · engine kW unverified')
+  if(+b.q.n.spec?.tap&&D.kind(b.q.n)==='transformer')notes.push(b.q.label+' · off-nominal tap used here. Linked fault duty unavailable.')
+ }
  if(order.every(b=>!b.parent))notes.push('Incoming buses only. No downstream voltage drops modeled.')
  if(order.every(b=>!mag(b.s)))notes.push('No live demand in this load case.')
  const error=mag(sub(source,add(loads,loss)))
@@ -658,7 +691,7 @@ api.sequence=(p,x)=>{
  if(mag(f)>0)notes.push('Nonzero fault impedance. Equipment rating comparison withheld.')
  else if(!sccr)notes.push('Equipment short-circuit rating missing.')
  else if(max>sccr*(1+1e-10))notes.push('Entered SCCR exceeded by a symmetrical phase current.')
- return out({'3φ kA':rms,'R₁ Ω':z1[0],'X₁ Ω':z1[1],'Max phase kA':max,'Equipment SCCR kA':sccr||'—','3φ X/R':z[0]===0?'∞':z[1]/z[0],'3φ DC offset at t kA':dcAt,'3φ asym. estimate kA':hyp(rms,dcAt),'Elapsed ms':1000*cycles/hz,'3φ R–L peak kA':peak},['Fault','A kA','B kA','C kA','Residual kA','Largest kA','I₁ kA','I₂ kA','I₀ kA'],rows,notes)
+ return out({'SCCR review':mag(f)>0?'Withheld · fault Z':!sccr?'Missing':max>sccr*(1+1e-10)?'HOLD · phase duty':'Check device basis','3φ kA':rms,'R₁ Ω':z1[0],'X₁ Ω':z1[1],'Max phase kA':max,'Equipment SCCR kA':sccr||'—','3φ X/R':z[0]===0?'∞':z[1]/z[0],'3φ DC offset at t kA':dcAt,'3φ asym. estimate kA':hyp(rms,dcAt),'Elapsed ms':1000*cycles/hz,'3φ R–L peak kA':peak},['Fault','A kA','B kA','C kA','Residual kA','Largest kA','I₁ kA','I₂ kA','I₀ kA'],rows,notes)
 }
 // Resolve linked records on every run, without writing derived values into the project.
 const mapping={
@@ -683,6 +716,21 @@ api.links=(id,p,x)=>{
   if(filled(value)&&(key!=='choke'||Number(value)>0))values[key]=value
  }
  return values
+}
+// Re-evaluate the linked sequence inputs on the current project. Never merge unlike protection ratings.
+api.sequenceReviews=p=>{
+ const study=p.powerStudies?.sequence,byBus=new Map()
+ for(const c of [...(study?.cases||[]),{name:'Working',inputs:study?.inputs}]){
+  const x=c.inputs
+  if(!x?.bus)continue
+  if(!byBus.has(x.bus))byBus.set(x.bus,[])
+  const records=byBus.get(x.bus)
+  try{
+   const z=api.run('sequence',p,x),value=z.metrics['Max phase kA'],status=z.metrics['SCCR review']
+   records.push({label:c.name+' · '+(x.op||'active')+' · '+value.toFixed(2)+' kA · '+status,value,hold:status.startsWith('HOLD')})
+  }catch(e){records.push({label:c.name+' · unresolved sequence inputs',hold:true})}
+ }
+ return byBus
 }
 api.run=(id,p,x)=>{
  check(!p.pending?.length,'Finish the pending load edits first.')

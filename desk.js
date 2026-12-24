@@ -134,7 +134,7 @@ function distribution(p,box){
  for(const q of a.all){
   const line=a.lines.find(l=>!l.tie&&l.to.id===q.id),ready=a.valid&&q.live
   const toggle=select(q.label+' incomer',['Closed','Open'],line.closed?'Closed':'Open',s=>save(()=>(p.switches??={})[line.id]=s==='Closed'))
-  row(btn(q.label,()=>openRecord(q.n,false),'textBtn'),line.name,line.source||line.from||line.missing?toggle:'—',a.valid?q.source:'—',!a.valid?'Hold':ready?'Fed':'Isolated',...['kw','kvar','kva','amps'].map(k=>ready?num(q[k]):'—'),q.b.rating||'—',!a.valid?'Review case':!ready?q.loads.length+' loads off':q.over?'Over rating':q.mixed?'Phase review':!q.rating?'Bus A missing':'Radial')
+  row(btn(q.label,()=>openRecord(q.n,false),'textBtn'),line.name,line.source||line.from||line.missing?toggle:'—',a.valid?q.source:'—',!a.valid?'Hold':ready?'Fed':'Isolated',...['kw','kvar','kva','amps'].map(k=>ready?num(q[k]):'—'),q.b.rating||'—',!a.valid?'Review case':!ready?q.loads.length+' loads off':q.over?'Over · '+q.limits.join(', '):q.mixed?'Phase review':!q.rating?'Bus A missing':'Radial')
  }
  note(area,'Lossless P and Q totals by selected season. Current assumes balanced phases. '+a.offline.length+' loads isolated · '+a.loose.length+' unassigned.')
  if(a.notes.length)note(area,a.notes.slice(0,3).join(' · '),true)
@@ -171,9 +171,10 @@ function protection(p,box){
  const n=chooser(p,bar,focus,v=>focus=v)
  if(!n){note(area,'Create equipment first.');return}
  bar.append(btn('Open equipment',()=>openRecord(n,false)),btn('Short circuit',()=>go('faults',n.id)))
+ const reviewed=BifilarStudies.sequenceReviews(p)
  const duties=D.faults?.(p),db=CableSheet.registry(p)
  const rows=D.circuits(p,n)
- const summary=table(area,['Circuit','Device','Poles','Unit / class','Frame A','Rated A','Device V','IR kA','Duty kA','Connected A','Required A¹','Max OCPD A','Cable A','Min A','Trial A','Review'])
+ const summary=table(area,['Circuit','Device','Poles','Unit / class','Frame A','Rated A','Device V','IR kA','3φ duty kA','Connected A','Required A¹','Max OCPD A','Cable A','Min A','Trial A','Review'])
  const trippers=[]
  for(const rec of rows){
   const d=rec.dev
@@ -186,6 +187,12 @@ function protection(p,box){
   const c=rec.links.length===1?CableSheet.evaluate(db,rec.links[0],p.cables).result:null
   const ka=duties?.get(rec.bus?.id)?.total
   const z=D.protect(rec,ka,c?.cap)
+  const linked=reviewed.get(rec.bus?.id)||[]
+  if(linked.length){
+   const attention=linked.some(v=>v.hold||d.interrupt>0&&v.value>d.interrupt)
+   if(attention){z.issues.push('Resolve sequence duty');z.suggested=null}
+   z.status=(attention?'HOLD · verify rating basis · ':'')+linked.map(v=>v.label).join(' / ')+' · 3φ screen · '+z.status
+  }else z.status+=' · 3φ only, sequence unchecked'
   if(c?.error||c?.okA===false||c?.okV===false){
    z.status='Cable · '+(c.error||c.reason)+' · '+z.status
    z.issues.push('Review cable')
@@ -207,14 +214,15 @@ function protection(p,box){
 function faults(p,box){
  box.replaceChildren()
  if(hasDraft()){note(box,'Complete the highlighted load rows to refresh the study.');return}
- const net=D.route(p),results=D.faults(p,net)
+ const net=D.route(p),results=D.faults(p,net),reviewed=BifilarStudies.sequenceReviews(p)
  const {area,bar}=panel(box,'Three-phase fault duty','Initial symmetrical RMS · 1 pu nominal voltage · active radial network · contributions combine as phasors. Use one consistent source and machine operating case.')
  bar.append(btn('Operating case',()=>{activeParent='';location.hash='distribution'}),btn('Device register',()=>go('protection',focus)))
  for(const msg of net.errors)note(area,msg,true)
- const add=table(area,['Bus section','V','Source kA','Machines kA','Total kA','X/R','SCCR kA','Margin kA','Review'])
+ const add=table(area,['Bus section','V','Source kA','Machines kA','Total kA','X/R','SCCR kA','3φ margin kA','3φ review','Linked sequence reviews'])
  for(const b of net.all){
   const d=results.get(b.id)
-  const row=add(btn(b.label,()=>openRecord(b.n,false),'textBtn'),b.n.volts||'—',num(d.supply,3),num(d.motor,3),num(d.total,3),num(d.xr),b.n.sccr||'—',d.total&&d.sccr?num(d.sccr-d.total,3):'—',d.error||d.status)
+  const row=add(btn(b.label,()=>openRecord(b.n,false),'textBtn'),b.n.volts||'—',num(d.supply,3),num(d.motor,3),num(d.total,3),num(d.xr),b.n.sccr||'—',d.total&&d.sccr?num(d.sccr-d.total,3):'—',d.error||d.status,(reviewed.get(b.id)||[]).map(v=>v.label).join(' / ')||'Unchecked')
+  if(reviewed.get(b.id)?.some(v=>v.hold))row.cells[9].className='flag'
   if(d.status==='SCCR exceeded')row.cells[8].className='flag'
  }
  if(!net.all.length){note(area,'Create equipment first.');return}
@@ -299,9 +307,12 @@ function deliver(p,box){
  const cables=rec=>rec.links.map(c=>c.tag).join(', ')||'—'
  const mains=D.circuits(p,n).filter(r=>r.main).map(full).join(' / ')
  note(paper,[n.parent?'From '+n.parent:'Upstream unassigned',n.volts?n.volts+' V':'Voltage missing',(n.phases||3)+'φ',n.busAmps?'Bus '+n.busAmps+' A':'',n.sccr?'SCCR '+n.sccr+' kA':'','Main '+mains,n.room].filter(Boolean).join('   ·   '))
- const totals=(season==='installed'?'':'Connected '+num(s.connected.kva)+' kVA   ·   ')+D.cases[season]+' '+num(s.selected.kw)+' kW / '+num(s.selected.kvar)+' kvar / '+num(s.selected.kva)+' kVA'
+ const active=s.energized?.map(b=>b.bus+' via '+b.source+' · '+num(b.kw)+' kW / '+num(b.kva)+' kVA').join(' | ')
+ const liveText='Active supply · '+D.cases[season]+' · '+(active||'HOLD · resolve switch case')
+ note(paper,liveText,!active)
+ const totals='Normal assignments · '+(season==='installed'?'':'Connected '+num(s.connected.kva)+' kVA   ·   ')+D.cases[season]+' '+num(s.selected.kw)+' kW / '+num(s.selected.kvar)+' kvar / '+num(s.selected.kva)+' kVA'
  note(paper,totals)
- const lines=[[p.name,n.tag,title,D.cases[season]],[totals],['Normal assignments · Preliminary only',n.volts?n.volts+' V':'Voltage missing',n.parent||'Upstream unassigned','Main '+mains]]
+ const lines=[[p.name,n.tag,title,D.cases[season]],[liveText],[totals],['Normal assignments · Preliminary only',n.volts?n.volts+' V':'Voltage missing',n.parent||'Upstream unassigned','Main '+mains]]
  if(panelMode){
   const setup=el('details',null,'edConfig')
   setup.open=detail==='positions'

@@ -1,6 +1,25 @@
-# Bifilar power studies · release 38
+# Bifilar power studies · release 39
 
 **Engineering review build.** The studies provide preliminary calculations for the cases described below. Automated checks cover the stated models. Independent engineering acceptance, project data verification and approval for construction remain open.
+
+## Power and cable workflow
+
+Open **Calculators → Power calculator**. Choose the values you know. For a single load, 800 kW at 0.80 power factor gives 1,000 kVA. With a 480 V three-phase supply this is 1,202.81 A. Leave voltage empty when only power is needed. Use electrical input kW. The shaft modes apply motor efficiency separately. For sinusoidal loads, leading kvar has a negative sign. With distorted waveforms use true PF and RMS inputs. The calculator suppresses the reactive estimate because distortion can contribute to nonactive power.
+
+**Size cable** transfers the full numerical current for a compatible balanced, lagging or unity power factor, three-phase load. Confirm 60 Hz, duty, voltage and the applicable design minimum. A running current does not establish a code motor current or protective-device rating. For a mixed project, sum real and reactive components separately. The quick calculator's leading and distortion options do not extend the project engine's lagging-load model.
+
+**Transformer sizing** accepts running kVA, electrical kW and PF, or RMS current and voltage. Linked demand takes precedence over manual inputs. Check the chosen demand scope, cooling, growth, reserve and loading target.
+
+### Single-core tray screening
+
+- Use **1C Cu** or **1C Al** in the worksheet, or the corresponding single-core cable in the calculator. The assumed application is industrial ladder or ventilated tray with qualified supervision, eligible marked conductors of at least 1/0 AWG, and suitable rung spacing, support, sunlight resistance, fill and grouping. Verify all conditions separately. Solid-bottom trays and mixed thermal conditions require separate review.
+- The calculation applies ambient correction to the 310.17 free-air data. Through 500 kcmil the open tray screen uses 65%. From 600 kcmil it uses 75%. For continuous solid unventilated cover over 6 ft the respective screening factors are 60% and 70%. **Tray spaced** assumes one uncovered layer with at least one cable diameter of clear spacing and uses the full free-air basis. Verify spacing along the entire route. Check the governing adopted edition, notably 392.10, 392.22 and 392.80, before relying on the result.
+- Termination limits use the lower entered temperature rating with 310.16 values. A dedicated final raceway adds an adjusted raceway limit. This is a conservative check without short-section relief. Model changing conductors, grouping and different ambient conditions separately.
+- Automatic tray sizes are restricted to sizes with a nonmagnetic conduit impedance estimate. The voltage-drop estimate can change the candidate. For the physical layout, set a trial size and supply both AC resistance and reactance in ohms per 1,000 ft per conductor at the applicable temperature and frequency. Confirm equal current sharing and the complete impedance including any final connection. Check the next smaller size separately. Load flow and fault studies reject the estimate. Fixed-trial impedance is specific to the selected cable type, size and path.
+- A protective-earth thermal failure holds the circuit even if a phase conductor passes. Equipment duty checks distinguish the three-phase result from linked sequence reviews. Confirm interrupting ratings, time-current coordination, actual source configurations and published equipment performance before release.
+
+Background references include [OSHA 1910.305](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.305), [NFPA committee material on tray ampacity](https://docinfofiles.nfpa.org/files/AboutTheCodes/70/70_A2022_NEC_P08_SD_PCStatements.pdf#page=149) and [Schneider Electric on power factor](https://www.electrical-installation.org/enwiki/Definition_of_Power_Factor). The committee record supplies background only. Confirm the governing text and local amendments independently.
+
 
 ## Start a study
 
@@ -45,6 +64,9 @@ Use Node 24 from the repository root. The numerical benchmark also needs Python 
 ```sh
 node power-tests.cjs
 node power-integration.cjs
+node regression-tests.cjs
+node qa29.cjs
+CHROME=/path/to/chromium node regression-ui.cjs
 python3 power-bench.py /path/to/case33bw.m
 CHROME=/path/to/chromium node power-ui.cjs
 ```
