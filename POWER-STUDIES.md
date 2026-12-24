@@ -1,6 +1,19 @@
-# Bifilar power studies · release 41
+# Bifilar power studies · release 42
 
 **Engineering review build.** The studies provide preliminary calculations for the cases described below. Automated checks cover the stated models. Independent engineering acceptance, project data verification and approval for construction remain open.
+
+## Choose a mode
+
+- **Quick** answers one question per study. For example, the network check estimates the current of a single balanced load. For network voltages and losses, use the full study.
+- **Advanced** opens the full method. When entered from project studies, it works on an isolated copy for what-if edits. Switch back to Project to continue with the saved values. A copy can go out of date. Reopen the study for a fresh copy.
+- **Project** reads local records in this browser. Start by selecting the equipment, load, bus, operating case or cable. Use **Reuse project data** for other compatible sources. Review the proposed fields and select **Link selected**. Checked values follow their source when the study runs. **Unlink** keeps available values as editable inputs. Named study cases retain their links. A project revision preserves a separate model.
+- The power calculator and single-cable and pump tools use read-only project selections. Use **Size cable** to pass the selected load or bus to cable sizing. Use the project worksheet to edit saved runs. Additional inputs in the standalone calculators stay separate from the project. Keep the same browser profile and site origin. Local records do not sync across devices.
+- For **Parallel sources & loops**, choose **Reuse project data** and the active utility network at the desired load case. The import uses closed paths, the selected loads, manual or fixed-cable line impedances and utility short-circuit data. It requires a common voltage and frequency, passive buses and three-phase utility supplies. Verify the assumed equal source voltages and angles. Current ratings remain unchecked. Use Advanced with manual data for other supported source phasors or ratings.
+- Missing or incompatible data can prevent a link or result. Verify assumptions, study-specific ratings, impedances, fault and clearing data, and active topology. Manual arc timing requires explicit confirmation of the linked fault duty and separate clearing times.
+
+## Reproduce the mode checks
+
+Run `node mode-tests.cjs` from the repository root. For the browser checks install Playwright and run `CHROME=/path/to/chromium node modes-ui.cjs`. These tests create synthetic records in an isolated context. They cover varied Quick examples, project bindings, operating cases, reload, cross-tab changes, copy isolation and mobile layout. Run the separate engineering benchmarks for the full calculation models.
 
 ## Start with the question
 
@@ -12,7 +25,7 @@
 
 ## Supplemental engineering studies
 
-Choose a study in **Calculators → Power studies** or **Project → Studies**. Use **Try example** for isolated data. On the standalone page a direct link can use `hub.html?v=41&study=flash#powerStudies`. Each extended form has a source field. Include the equipment ID, study state, date, document and revision. The user supplies those details. They are not authentication or approval.
+Choose a study in **Calculators → Power studies** or **Project → Studies**. Use **Try example** for isolated data. On the standalone page a direct link can use `hub.html?v=42&study=flash#powerStudies`. Each extended form has a source field. Include the equipment ID, study state, date, document and revision. The user supplies those details. They are not authentication or approval.
 
 | Study | What to enter and check |
 |---|---|

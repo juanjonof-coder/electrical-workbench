@@ -219,6 +219,28 @@ add('hrg','HRG & resistor duty','Check a neutral grounding resistor, detection a
 const model={"VCB":[[0.84887,0.063225,-0.011183,0.0009691,-4.15685e-05,7.1345e-07,-0.0],[[0.9060037599100695,1.035,-0.083,[1.092,0.003141,-0.000229,1.962e-06,-4.783e-09,0.0,0.0],1.4226790172161883,0.566,4.035593527044713,0.0,-1.598,0.957,null],[1.0150793665726912,1.001,-0.024,[0.9729,-0.003191,5.482e-05,8.346e-07,-4.186e-08,4.556e-10,-1.557e-12],63.08889578798557,0.165,0.8155802451086771,0.0,-1.569,0.9778,null],[1.0134329021401616,1.015,-0.011,[0.9729,-0.003191,5.482e-05,8.346e-07,-4.186e-08,4.556e-10,-1.557e-12],1681.3569609713286,0.11,-2.3020071441357044,0.0,-1.568,0.99,null]]],"VCBB":[[0.83238,0.12033,-0.0401085,0.006889,-0.0006379,3.01435e-05,-5.69e-07],[[0.9606562221149967,0.98,-0.05,[1.013,0.01187,-0.00034,2.524e-06,-5.767e-09,0.0,0.0],293.9015836671148,0.26,-0.22589971571836687,-0.06,-1.809,1.19,null],[1.0065213698521993,0.995,-0.0125,[0.9825,-0.004003,0.0001569,-3.262e-06,2.901e-08,-9.204e-11,0.0],1863.5237250129567,0.185,-1.6961256260310882,0.0,-1.742,1.09,null],[1.0347299027913548,1.01,-0.01,[0.9825,-0.004003,0.0001569,-3.262e-06,2.901e-08,-9.204e-11,0.0],1106.7561049100138,0.215,-1.3482142288200598,0.0,-1.677,1.06,null]]],"HCB":[[0.826865,0.08091,-0.016654,0.00168045,-8.2025e-05,1.5485e-06,-0.0],[[1.1348069841763029,0.988,-0.11,[0.9725,0.0091,-0.000302,2.316e-06,-5.382e-09,0.0,0.0],2975.006550010813,0.344,-0.8525528539468824,0.0,-2.03,1.036,null],[1.0023306252235047,1.003,-0.0249,[0.9881,-0.0007,-9.128e-06,-1.814e-07,4.859e-10,0.0,0.0],769.3676586683703,0.177,-0.44463148404224323,0.027,-1.723,1.055,null],[1.0202180431175358,0.999,-0.02,[0.9839,-0.001145,0.000116,-3.046e-06,2.233e-08,-5.043e-11,0.0],278.1371026123484,0.125,0.5643774218033986,0.0,-1.655,1.084,null]]],"VOA":[[0.83152,0.11792,-0.0375625,0.00621,-0.00055805,2.57715e-05,-4.7803e-07],[[1.106076079043967,1.04,-0.18,[1.092,0.003141,-0.000229,1.962e-06,-4.783e-09,0.0,0.0],1.1996012958927906,0.746,2.8152234277578683,0.0,-1.598,0.997,null],[0.9463461072162098,1.006,-0.0188,[0.9729,-0.003191,5.482e-05,8.346e-07,-4.186e-08,4.556e-10,-1.557e-12],1907.5104517327213,0.105,-4.38880317255472,0.0,-1.515,1.115,null],[1.0124439743927285,1.0102,-0.029,[0.9729,-0.003191,5.482e-05,8.346e-07,-4.186e-08,4.556e-10,-1.557e-12],638.5529656484439,0.12,-2.1470454699622983,0.0,-1.534,0.979,null]]],"HOA":[[0.826855,0.07995,-0.017062,0.00173035,-8.41e-05,1.57775e-06,-0.0],[[1.2916563994994752,1.008,-0.24,[1.1,0.002615,-0.000197,1.641e-06,-3.895e-09,0.0,0.0],741.5832744566916,0.465,-0.6029618402066999,0.0,-1.99,1.04,null],[1.0010021263088096,1.006,-0.038,[0.9981,-0.0007,-9.128e-06,-1.914e-07,7.859e-10,0.0,0.0],1037.5497408087201,0.149,-1.7535590060056387,0.0,-1.639,1.078,null],[1.002083704825978,0.999,-0.02,[0.9981,-0.0007,-9.128e-06,-1.914e-07,7.859e-10,0.0,0.0],27.557062818905486,0.177,2.3143098562875717,-0.05,-1.633,1.151,null]]]}
 
 function poly(coeff,z){return coeff.reduceRight((a,b)=>a*z+b,0)}
+function arcFit(v,B,G,ec){
+ const lv=v<=.6
+ const [variation,fits]=model[ec],bands=lv?fits.slice(0,1):fits
+ const ref=bands.map(([a,b,c,z])=>a*B**b*G**c*poly(z,B))
+ function blend([a,b,c]){
+  if(lv)return a
+  const high=b+(c-b)*(v-2.7)/11.6
+  if(v>=2.7)return high
+  const t=(v-.6)/2.1,low=a+(b-a)*t
+  return low*(1-t)+high*t
+ }
+ const nominal=lv?1/sqrt(sq(.6/v)*(1/sq(ref[0])-(.36-v*v)/(.36*B*B))):blend(ref)
+ const reduced=poly(variation,v)
+ check(reduced>0&&reduced<=1&&nominal>0,'Arc current outside model.')
+ return {nominal,reduced,blend,bands,ref}
+}
+function arcCurrent(volts,bf,gap,ec){
+ const v=num(volts,'line V',208,15000)/1000,lv=v<=.6
+ check(Object.hasOwn(model,ec),'Choose electrodes.')
+ const r=arcFit(v,num(bf,'bolted kA',lv?.5:.2,lv?106:65),num(gap,'gap mm',lv?6.35:19.05,lv?76.2:254),ec)
+ return {'Arc kA':r.nominal,'Reduced arc kA':r.nominal*r.reduced}
+}
 function arc(x,p){
  let volts=x.volts,bf=x.bf
  if(x.bus){
@@ -246,18 +268,7 @@ function arc(x,p){
   cf=shallow?1/poly(arrays[ec][1],size):poly(arrays[ec][0],size)
   check(cf>0,'Enclosure correction outside model.')
  }
- const [variation,fits]=model[ec],bands=lv?fits.slice(0,1):fits
- const ref=bands.map(([a,b,c,z])=>a*B**b*G**c*poly(z,B))
- function blend([a,b,c]){
-  if(lv)return a
-  const high=b+(c-b)*(v-2.7)/11.6
-  if(v>=2.7)return high
-  const t=(v-.6)/2.1,low=a+(b-a)*t
-  return low*(1-t)+high*t
- }
- const nominal=lv?1/sqrt(sq(.6/v)*(1/sq(ref[0])-(.36-v*v)/(.36*B*B))):blend(ref)
- const reduced=poly(variation,v)
- check(reduced>0&&reduced<=1&&nominal>0,'Arc current outside model.')
+ const {nominal,reduced,blend,bands,ref}=arcFit(v,B,G,ec)
  check(['Manual','Curve'].includes(x.timing),'Select the clearing time basis.')
  const tt=x.timing==='Curve',saved=x.tcCase&&tt?p.powerStudies?.coord?.cases?.find(c=>c.name===x.tcCase):null
  if(x.tcCase&&tt)check(saved,'Select a current coordination case.')
@@ -493,6 +504,6 @@ add('mesh','Parallel sources & loops','Find bus voltages, line currents and loss
  return result({...(missing?{'Ratings unchecked':missing}:{}),'Flags':rows.filter(r=>r.at(-1)==='HOLD').length,'Loss kW incl. sources':loss,'Residual A':err,'Iterations':iterations+1},['Item','V %','Angle °','A','Utilization %','Loss kW','Review'],rows,[missing?'Voltage and current only where ratings are blank. Add amp ratings to check utilization.':'','Independent network. Project switch cases and fault duty remain separate.'])
 })
 
-return {forms,math,show,sections}
+return {forms,math,show,sections,arcCurrent}
 }
 if(typeof module!=='undefined')module.exports=advancedStudies

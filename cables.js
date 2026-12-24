@@ -45,6 +45,7 @@ function calc(v){
  if(blank(req)&&blank(factor))return err('Set A or factor');
  if(!blank(req)&&!(Number.isFinite(+req)&&+req>0)||!blank(factor)&&!(Number.isFinite(+factor)&&+factor>=1))return err('Check load basis');
  if(blank(feet)&&cover==='Solid')return err('Check cover ft');
+ if(blank(feet))feet=0
  if(![V,input,pf,L,sets,T,base,endA,endB,vd,feet].every(a=>Number.isFinite(+a)))return err('Check numbers');
  if(!(V>0&&V<=600&&input>0&&pf>0&&pf<=1&&L>0&&sets>=1&&Number.isInteger(+sets)&&T>=0&&T<=85&&Number.isInteger(+T)&&vd>0&&vd<100&&feet>=0&&+feet<=+L))return err('Check inputs');
  if(multi&&manual!=='Auto'&&family==='TC · Std'&&['14','3','1','300','400'].includes(String(manual)))return err('Excel excludes');

@@ -99,3 +99,25 @@
 .pw .pwScroll table tr :is(td,th):first-child{min-width:85px;word-break:normal}
 .pw .pwScroll table tr th:first-child{z-index:3}
 .pw .pwCells input:disabled{cursor:not-allowed}
+
+/* Shared calculation contexts */
+.bfModes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:390px;padding:4px;border-radius:9px;background:#e8eff1;gap:3px;margin:12px 0;color:#1b4554}
+.bfModes button,.pw .bfModes button{height:auto;border:1px solid transparent;background:transparent;color:#385464;font:600 13px/1.2 system-ui;cursor:pointer;border-radius:6px;min-height:40px;padding:6px 2px;min-width:0}
+.bfModes button[aria-pressed=true],.pw .bfModes button[aria-pressed=true]{background:#115958;color:white;border-color:#0c5253}
+.bfModes button:hover{border-color:#98b4bb}
+.bfSource,.bfReuse,.bfPreview{display:flex;flex-wrap:wrap;gap:9px;align-items:center;min-width:0;max-width:100%;overflow-wrap:anywhere;color:#245259;font:500 13px/1.45 system-ui}
+.bfSource,.bfBound,.bfPreview:not(:empty){margin-block:12px;background:#edf6f5;padding:12px;border-radius:6px}
+.bfSource a,.bfImport summary{font:600 13px/1.55 system-ui;color:#096962}
+.bfSource select,.bfReuse select{background:white;border:1px solid #bbcdd3;min-width:0;max-width:100%;width:min(100%,330px);font:inherit;color:#153944;min-height:40px;border-radius:5px;padding:6px}
+.bfBound,.bfPreview{flex-basis:100%}
+.bfBound,.bfPreview label{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.bfBound button{flex-shrink:0}
+.bfPreview label{padding:5px 8px;background:white;cursor:pointer;overflow-wrap:anywhere;max-width:100%}
+.bfPreview input[type=checkbox]{width:18px;min-height:18px;flex-shrink:0;accent-color:#126963;margin:0}
+.pwFull{grid-column:1/-1}
+.bfImport{padding:6px 0}
+.bfPreview:empty,.bfReuse:empty{display:none}
+.bfSource:empty{display:none}
+@media(max-width:760px){.bfSource select,.bfReuse select{font-size:16px;width:100%}.bfModes button,.pw .bfModes button{min-height:44px}}
+#workspaceConflict{position:sticky;top:0;z-index:10000;background:#fff2cf;color:#6a4004;margin:0;border-bottom:1px solid #b17a29}
+.pw .pwFull{min-width:0;max-width:100%}

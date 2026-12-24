@@ -19,7 +19,7 @@ const Journey=(()=>{
     const {id,section}=JSON.parse(window[name].getItem(key))
     const p=projects.find(p=>p.id===id)
     if(typeof section==='string'&&Object.hasOwn(sections,section)&&p?.name&&Array.isArray(p.loads))
-     return {id,name:p.name,label:sections[section],href:'app.html?v=38&project='+encodeURIComponent(id)+'#'+section}
+     return {id,name:p.name,label:sections[section],href:'app.html?v=42&project='+encodeURIComponent(id)+'#'+section}
    }catch{}
   }
  }

@@ -3,6 +3,7 @@ const BifilarStudies=(()=>{
 'use strict'
 const D=typeof module==='undefined'?Design:require('./engineering.js')
 const C=typeof module==='undefined'?CableSheet:require('./cables.js')
+const reuse=typeof module==='undefined'?(typeof StudyLinks==='undefined'?null:StudyLinks):require('./reuse.js')
 const api={},rt=Math.sqrt(3),hyp=Math.hypot
 const check=(ok,message)=>{if(!ok)throw Error(message)}
 const filled=x=>x!=null&&String(x).trim()!==''
@@ -628,7 +629,7 @@ api.flow=(p,x)=>{
 }
 // 12  Positive, negative and zero sequence Thevenin equivalents at the study point.
 // Currents are symmetrical RMS kA, impedances in ohms. Z0 excludes separately entered neutral.
-api.sequence=(p,x)=>{
+api.sequence=(p,x,focus=false)=>{
  let volts,z1,sccr
  const notes=[]
  if(x.bus){
@@ -643,7 +644,7 @@ api.sequence=(p,x)=>{
    const xr=val(s.minXR,'minimum case X/R')
    const alt={...p,nodes:p.nodes.map(n=>n===root.n?{...n,spec:{...s,ka,xr}}:n)}
    const network=net(alt,x.season)
-   return api.sequence(alt,{...x,sourceCase:'Applied minimum',sourceName:root.label})
+   return api.sequence(alt,{...x,sourceCase:'Applied minimum',sourceName:root.label},focus)
   }
   if(x.sourceCase==='Applied minimum')notes.push(x.sourceName+' minimum utility input used. Machine contributions unchanged. Review minimum duty separately.')
   const f=D.faults(p,a).get(x.bus)
@@ -660,6 +661,7 @@ api.sequence=(p,x)=>{
   z1=[val(x.r1,'R₁'),val(x.x1,'X₁')]
   sccr=filled(x.sccr)?pos(x.sccr,'SCCR'):null
  }
+ if(focus)return {volts,zmag:mag(z1)}
  const z2=[val(x.r2,'R₂'),val(x.x2,'X₂')],z0=[val(x.r0,'R₀')+3*val(x.rn,'neutral R'),val(x.x0,'X₀')+3*val(x.xn,'neutral X')]
  check([z1,z2,z0].every(z=>mag(z)>0),'Each sequence must have a nonzero impedance.')
  const f=[val(x.rf,'fault R'),val(x.xf,'fault X')],e=[volts*val(x.pre,'prefault %',50,150)/100000/rt,0],zero=[0,0]
@@ -704,13 +706,21 @@ const mapping={
 api.links=(id,p,x)=>{
  const n=p.nodes.find(o=>o.id===x.asset)
  const values={}
+ if(x.bus&&['flash','sequence'].includes(id)){
+  const port=D.ports(p).find(q=>q.id===x.bus)
+  const hz=port&&D.frequency(p,port.n)
+  if(hz)values.hz=String(hz)
+ }
  const load=p.loads.find(o=>o.id===x.load)
  if(load){
   const spec=D.specOf(p,load)
+  const supply=p.nodes.find(b=>b.tag===load.bus)
+  if(id==='motor'&&supply&&D.frequency(p,supply))values.hz=D.frequency(p,supply)
   if(id==='drive'&&filled(spec.nameA))values.fla=spec.nameA
   if(id==='motor'&&!n)for(const key of ['rpm','lra','poles'])if(filled(spec[key]))values[key]=spec[key]
  }
  if(!n)return values
+ if(['generator','ground','drive','motor'].includes(id)&&D.frequency(p,n))values.hz=D.frequency(p,n)
  for(const [key,path] of Object.entries(mapping[id]||{})){
   const value=path.startsWith('spec.')?n.spec?.[path.slice(5)]:n[path]
   if(filled(value)&&(key!=='choke'||Number(value)>0))values[key]=value
@@ -732,7 +742,60 @@ api.sequenceReviews=p=>{
  }
  return byBus
 }
+// Quick estimates use the selected equipment basis without writing back.
+api.focus=(id,p,inputs)=>{
+ const x={...inputs}
+ if(p.pending?.length)throw Error('Review pending edits.')
+ if(x.op){
+  const c=p.operatingCases?.find(c=>'case:'+c.name===x.op)
+  check(x.op==='normal'||D.compatible(p,c),'Check the operating case.')
+  p={...p,switches:x.op==='normal'?{}:c.switches}
+ }
+ if(x.load&&['motor','drive'].includes(id)){
+  const m=shaftData(p,x)
+  Object.assign(x,{shaft:m.kw,eff:100*m.eff,volts:m.v,pf:m.pf})
+ }
+ if(id==='drive'&&x.shaft>0&&x.eff>0&&x.deff>0)x.inputKW=x.shaft*1e4/(x.eff*x.deff)
+ if(id==='segments'&&x.cable){
+  const {v,z}=reuse.cable(p,x.cable)
+  Object.assign(x,{volts:v[3],amps:z.I,pf:v[6]})
+ }
+ if(id==='transformer'){
+  if(x.bus){
+   if(x.serviceCase){
+    const src=p.powerStudies?.demand?.cases?.find(c=>c.name===x.serviceCase)
+    check(src,'Missing service case.')
+    for(const k of ['factorC','factorS','factorI','factorWR'])x[k]=src.inputs[k]
+   }
+   const d=demandCase(p,x)
+   check(!d.metrics['Unassigned loads'],'Review assignments.')
+   x.kva=d.metrics['Peak kVA']
+  }else if(x.loadBasis==='kW + PF')x.kva=+x.runningKw/+x.pf
+  else if(x.loadBasis==='A + V')x.kva=x.runningA*x.runningV*Math.sqrt(+x.ph)/1000
+ }
+ if(x.bus&&id==='flash'){
+  const b=D.ports(p).find(q=>q.id===x.bus)
+  const f=D.faults(p).get(x.bus)
+  check(b&&+b.n.phases===3&&f?.total&&!f.error,'Review bus fault current.')
+  x.volts=b.n.volts;x.bf=f.total
+ }
+ if(id==='sequence'&&!x.bus&&filled(x.r1)&&filled(x.x1))x.zmag=hyp(+x.r1,+x.x1)
+ if(id==='sequence'&&x.bus){
+  Object.assign(x,api.sequence(p,x,true))
+ }
+ return x
+}
 api.run=(id,p,x)=>{
+ if(x.references?.length||x.inheritPlanning?.length){
+  check(reuse,'Linked inputs require the current version.')
+  x=reuse.resolve(id,p,x,api)
+ }
+ if(id==='flash'&&x.timing==='Curve'&&x.tcCase){
+  const entry=p.powerStudies?.coord?.cases?.find(c=>c.name===x.tcCase)
+  if(entry?.inputs.references?.length){
+   x={...x,tc:reuse.resolve('coord',p,entry.inputs,api).down,tcCase:''}
+  }
+ }
  check(!p.pending?.length,'Finish the pending load edits first.')
  if(x.serviceCase&&id==='transformer'&&x.bus){
   const saved=p.powerStudies?.demand?.cases?.find(c=>c.name===x.serviceCase)
@@ -749,7 +812,7 @@ api.run=(id,p,x)=>{
   check(n&&(id==='ground'||D.kind(n)===id),'Equipment changed. Select a matching nameplate.')
   if(['motor','drive','ground'].includes(id)&&x.mode!=='Grid')check(+(n.phases||3)===3,'Select three-phase equipment.')
  }
- if(x.asset||x.load){
+ if(x.asset||x.load||x.bus){
   const linked=api.links(id,p,x)
   if(x.bound)for(const key of x.bound)check(Object.hasOwn(linked,key),'Linked field removed. Reselect equipment and check '+key+'.')
   x={...x,...linked}

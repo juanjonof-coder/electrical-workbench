@@ -47,7 +47,7 @@ const SingleCable=(()=>{
   if(z.error)return invalid(z.error==='Review req A'?'requiredA':'',warnings[z.error]||z.error)
   return {z,row}
  }
- function mount(box,add,incoming){
+ function mount(box,add,incoming,context={}){
   const controls={},rows={},x={...base}
   const heading=group('sectionTitle',$el('h1','Cable sizing'),link('#worksheet','Worksheet ↗','more'))
   const example=btn('Use example',()=>{apply({...base,load:'100',distance:'200',multiplier:'1.25'});announce.textContent='Example loaded. Change any value to recalculate.'},'text')
@@ -150,6 +150,7 @@ const SingleCable=(()=>{
    update()
   }
   function update(){
+   context.remember?.({...x})
    rows.efficiency.hidden=x.units!=='HP out'
    rows.multiplier.hidden=x.basis!=='factor';rows.requiredA.hidden=!rows.multiplier.hidden
    const single=CableSheet.isSingleTray(x.family,x.route)
@@ -195,7 +196,13 @@ const SingleCable=(()=>{
    trace.append(item('R / X per 1,000 ft',z.R+' / '+z.X+' Ω'),item('Total run',num(result.row.feet)+' ft'),item('Drop limit',x.dropLimit+'%'))
   }
   apply({...base,...incoming})
-  if(incoming)announce.textContent='Power calculator current, voltage and PF applied. Enter length and verify all other assumptions.'
+  if(context.mode==='Advanced'){advanced.open=true;breakdown.open=true}
+  if(context.values){
+   example.hidden=clear.hidden=true
+   for(const k of Object.keys(context.values))if(controls[k])controls[k].disabled=true
+   save.textContent='Copy to standalone worksheet'
+   announce.textContent='Shaded values follow the project. A worksheet copy is independent.'
+  }else if(incoming&&!context.remember)announce.textContent='Power calculator current, voltage and PF applied. Enter length and verify all other assumptions.'
  }
  return {mount,evaluate,base}
 })()

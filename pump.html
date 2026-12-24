@@ -10,12 +10,13 @@ header .brand{font:700 24px Brand,Arial,sans-serif;letter-spacing:-1px;color:whi
 #resume:not([hidden]){display:block;line-height:44px;font-size:13px;white-space:pre;overflow:hidden;text-overflow:ellipsis;padding:0 max(4vw,calc((100vw - 1240px)/2));background:#0b252e;color:#c2f2e9;text-decoration:none}
 #resume:hover{text-decoration:underline}
 @media(max-width:600px){nav{flex-wrap:wrap;gap:4px 16px}nav a{width:100%;padding-top:10px}nav button{font-size:12px;min-height:42px}main .grid>*{min-width:0}.top .flex{flex-wrap:wrap}.row{flex-wrap:wrap}}
-</style>
-<header><a class="flex brand" href="hub.html?v=37"><img src="bifilar.svg" width="32" height="32" alt="">Bifilar</a><small>Calculators　 /　 Pump feeder</small></header>
-<a id="resume" hidden></a><nav><a href="hub.html?v=37#calculators" style="color:#087569;text-decoration:none;white-space:nowrap">← Calculators</a><button id=design class=on>Motor feeder</button><button id=review>Technical report</button><button id=openBrief>Design brief ↗</button></nav>
+[hidden]{display:none!important}#pumpModes{margin-bottom:16px}#inputs :disabled{color:#17625b;background:#edf6f5}@media print{#pumpModes{display:none}}
+</style><link rel="stylesheet" href="power.css?v=42">
+<header><a class="flex brand" href="hub.html?v=42"><img src="bifilar.svg" width="32" height="32" alt="">Bifilar</a><small>Calculators　 /　 Pump feeder</small></header>
+<a id="resume" hidden></a><nav><a href="hub.html?v=42#calculators" style="color:#087569;text-decoration:none;white-space:nowrap">← Calculators</a><button id=design class=on>Motor feeder</button><button id=review>Technical report</button><button id=openBrief>Design brief ↗</button></nav>
 <main>
 <div class="row top"><div><div class=label>LV DISTRIBUTION　 /　 PRELIMINARY</div><h1>Centrifugal pump feeder</h1><small id=status>Example project · Editable assumptions</small></div><div class=flex><button id=reset>Reset example</button><button id=save>Save case</button><button class=primary id=pdf>Print / save PDF</button></div></div>
-<div class=grid id=work>
+<div id="pumpModes"></div><div class=grid id=work>
 <section class=card><div class=row><h2>Design inputs</h2><small>3-phase AC</small></div><form class=form id=inputs></form>
 <hr><small>Starting values are illustrative. Use efficiencies and true input power factor at the selected operating point.</small>
 <details><summary>Compare saved cases</summary><div id=cases></div></details></section>
@@ -26,10 +27,10 @@ header .brand{font:700 24px Brand,Arial,sans-serif;letter-spacing:-1px;color:whi
 <div class=results id=results></div><details><summary>Explain the calculation</summary><div id=explain></div></details></section>
 <section class=card><div class=row><strong>Open engineering checks</strong><span id=count class=tag></span></div><div style="height:11px"></div><div id=issues></div></section></div></div>
 <section id=report class=card hidden></section></main>
-<footer>This example is independent of your projects. Cases stay in this browser. Use synthetic data only. Preliminary results require engineering review.</footer>
+<footer>Linked project inputs are read-only. Cases stay in this browser. Use synthetic data only. Preliminary results require engineering review.</footer>
 <dialog id=brief><div class=row><h2>Design brief</h2><button id=close>Close</button></div>
 <p>Paste a pump assignment. The local parser recognizes hp, V, ft and MCC tags. Other fields return to example assumptions. No live AI connection.</p>
 <textarea id=source>Feed a 250 hp pump at 480 V from MCC-01 via VFD. Existing tray route is 350 ft.</textarea>
 <p id=found></p><button class=primary id=apply>Use detected inputs</button>
 <details><summary>Use ChatGPT for extraction</summary><p>Copy this prompt to ChatGPT with a synthetic brief. Paste the JSON response into the brief above and verify the detected values.</p><textarea readonly id=promptBox></textarea><button id=copy>Copy prompt</button></details></dialog>
-<script src="journey.js?v=37"></script><script src="app.js"></script></html>
+<script src="journey.js?v=42"></script><script src="engine.js?v=127"></script><script src="engineering.js?v=39"></script><script src="modes.js?v=42"></script><script src="app.js?v=42"></script></html>

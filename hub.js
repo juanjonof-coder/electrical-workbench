@@ -58,7 +58,7 @@ function loadStore(){
  if(!Array.isArray(db.items)||db.items.some(p=>!p?.name||!p.id||!Array.isArray(p.loads)))throw Error('format')
  return db
 }
-const openURL=p=>'app.html?v=38&project='+encodeURIComponent(p.id)+'#home'
+const openURL=p=>'app.html?v=42&project='+encodeURIComponent(p.id)+'#home'
 const storageError='Project storage could not be read. Check browser storage before opening or creating projects.'
 function projects(){
  const box=$('projectRows')
@@ -165,16 +165,152 @@ function quickCalc(key,x){
 }
 const powerState={...powerDefaults}
 let activeMode='kw',sendToCable=null
-function quick(box,key,mini=false){
- const state=powerState
+// A live, read-only view of this browser's committed project data.
+const contexts={power:'Quick',sizing:'Quick',worksheet:'Advanced'}
+const selected={power:{},sizing:{},worksheet:{}}
+let linkedSizing
+function rememberProject(id){
+ for(const k of Object.keys(selected))if(selected[k].project!==id)selected[k]={project:id}
+ try{sessionStorage.setItem('bifilar.calculator.project',id)}catch{}
+}
+let cableDraft,projectPower
+function recordSource(page,box,state,redraw){
+ if(selected[page].project==null)selected[page].project=Modes.lastProject()
+ const sel=selected[page],items=Modes.repository(),p=items.find(v=>v.id===sel.project)
+ const panel=group('bfSource')
+ box.append(panel)
+ panel.append(Modes.picker('Project source',[['','Select project…'],...items.map(a=>[a.id,a.name])],p?.id||'',v=>{
+  rememberProject(v);selected[page]={project:v};redraw()
+ }))
+ panel.append(link('hub.html?v=42#projects','Manage projects →'))
+ if(!p)return
+ if(page==='worksheet'){
+  const a=link(Modes.link(p,'cables'),'Open project cable worksheet →')
+  panel.append(a);return
+ }
+ if(p.pending?.length){panel.append(link(Modes.link(p,'loads'),'Complete pending load edits →'));return}
+ const choices=[...p.loads.map(l=>['load:'+l.id,'Load · '+l.tag]),...Design.ports(p).map(b=>['bus:'+b.id,'Bus · '+b.label])]
+ if(page==='power')for(const n of p.nodes.filter(n=>Design.kind(n)==='transformer'))choices.push(['tx:'+n.id,'Transformer · '+n.tag])
+ if(page==='sizing'){
+  panel.append(link(Modes.link(p,'cables'),'Open project cable runs →'))
+  for(const c of p.cables||[])choices.unshift(['run:'+c.id,'Cable · '+c.tag])
+ }
+ const rec=sel.record||''
+ panel.append(Modes.picker('Project record',[['','Select load or equipment…'],...choices],rec,v=>{sel.record=v;redraw()}))
+ if(!rec)return
+ try{
+  if(choices.filter(([k])=>k===rec).length!==1)throw Error('Reselect the missing or ambiguous source.')
+  if(rec.startsWith('tx:')){
+   const n=p.nodes.find(q=>q.id===rec.slice(3))
+   if(!(+n.capacity>0&&+n.inlet>0&&+n.volts>0&&[1,3].includes(+n.phases)))throw Error('Verify transformer kVA, voltages and phase count.')
+   return {basis:'transformer',v:n.volts,hv:n.inlet,kva:n.capacity,ph:+n.phases===3?'Three-phase':'Single-phase',pf:'',wave:'Lagging'}
+  }
+  if(rec.startsWith('run:')){
+   const row=p.cables.find(c=>c.id===rec.slice(4))
+   if(row.to&&p.nodes.some(n=>n.id===row.to)){
+    panel.append(link(Modes.link(p,'cables'),'Use the project worksheet for equipment-to-equipment runs →'));return
+   }
+   const {v,z}=StudyLinks.cable(p,row.id)
+   return {load:z.I,voltage:v[3],pf:v[6],units:'A',distance:v[10],lengthUnit:'ft',family:v[11],route:v[12],sets:v[13],ambient:v[14],insulation:v[15],sourceTemp:v[16],loadTemp:v[17],cover:v[18],solidFeet:v[19],drop:v[20],dropLimit:v[21],trial:v[22],basis:'direct',requiredA:z.need,r:v[23]?.r??'',x:v[23]?.x??''}
+  }
+  const season=sel.season||'installed'
+  panel.append(Modes.picker('Load case',Object.entries(Design.cases),season,v=>{sel.season=v;redraw()}))
+  let y
+  if(rec.startsWith('load:')){
+   const l=p.loads.find(a=>a.id===rec.slice(5))
+   y=StudyLinks.power(p,l,season)
+   if(page==='sizing'){
+    const sources=p.nodes.filter(n=>n.tag===l.bus)
+    if(sources.length&&!(sources.length===1&&Design.frequency(p,sources[0])===60))throw Error('Check the selected supply. Cable sizing requires 60 Hz.')
+    const matches=(p.cables||[]).filter(c=>c.to===l.id)
+    if(matches.length===1&&matches[0].feet>0&&p.nodes.some(n=>n.id===matches[0].from&&n.tag===l.bus)){
+     y.distance=matches[0].feet;panel.append($el('span','Length from '+matches[0].tag+'. Select the cable for all run conditions.'))
+    }
+   }
+  }else{
+   const net=Design.route(p,season),bus=net.items.get(rec.slice(4))
+   if(!net.valid||!bus?.live||bus.mixed||net.loose.length||!(bus.kva>0))throw Error('Check assignments, switch states, phases and live demand.')
+   if(page==='sizing'&&Design.frequency(p,bus.n)!==60)throw Error('Cable sizing requires 60 Hz.')
+   const v=bus.n.volts
+   y={kw:bus.kw,kva:bus.kva,pf:bus.kw/bus.kva,a:bus.amps,v,ph:+bus.n.phases===1?'Single-phase':'Three-phase',wave:'Lagging'}
+  }
+  if(page==='power')return y
+  if(y.ph!=='Three-phase'||!(y.v>0&&y.v<=600&&y.a>0))throw Error('Use a balanced three-phase load up to 600 V.')
+  return {load:y.a,voltage:y.v,pf:y.pf,units:'A',...(y.distance?{distance:y.distance,lengthUnit:'ft'}:{})}
+ }catch(e){panel.append($el('span',e.message));return}
+}
+function renderPower(){
+ const box=$('calculator')
+ if(contexts.power!=='Project'){quick(box,'power');return}
+ box.replaceChildren(Modes.strip('Project',powerSwitch))
+ projectPower=null
+ const values=recordSource('power',box,null,renderPower)
+ if(values){
+  const sub=group('bfLinked')
+  box.append(sub)
+  const previous=activeMode
+  activeMode=values.basis||'kw'
+  projectPower=values
+  try{quick(sub,'power',false,values)}finally{activeMode=previous}
+ }
+}
+function powerSwitch(next){
+ if(contexts.power==='Project'&&projectPower&&next==='Advanced'){
+  activeMode=projectPower.basis||'kw'
+  Object.assign(powerState,projectPower,{allowance:0})
+ }
+ contexts.power=next;renderPower()
+}
+function renderSizing(incoming){
+ const box=$('singleCable'),mode=contexts.sizing
+ box.replaceChildren(Modes.strip(mode,next=>{
+  if(mode==='Project'&&linkedSizing&&next==='Advanced')cableDraft={...linkedSizing}
+  contexts.sizing=next;renderSizing()
+ }))
+ let values
+ linkedSizing=null
+ if(mode==='Project'){
+  values=recordSource('sizing',box,null,renderSizing)
+  if(!values)return
+ }
+ const inner=group('bfCable')
+ box.append(inner)
+ SingleCable.mount(inner,addToWorksheet,values||incoming||cableDraft,{mode,values,remember:x=>{if(!values)cableDraft=x;else linkedSizing=x}})
+}
+function sheetMode(){
+ const box=$('worksheetModes')
+ box.replaceChildren(Modes.strip(contexts.worksheet,v=>{
+  if(v==='Quick'){contexts.sizing='Quick';location.hash='sizing';return}
+  contexts.worksheet=v;sheetMode()
+ }))
+ const pick=contexts.worksheet==='Project'
+ for(const k of ['cables','undoCable','scratchStatus'])$(k).hidden=pick
+ if(pick)recordSource('worksheet',box,null,sheetMode)
+}
+function refreshSources(){
+ if(current==='power'&&contexts.power==='Project')renderPower()
+ if(current==='sizing'&&contexts.sizing==='Project')renderSizing()
+ if(current==='worksheet'&&contexts.worksheet==='Project')sheetMode()
+}
+window.addEventListener('storage',e=>{if(!e.key||e.key===key)refreshSources()})
+window.addEventListener('pageshow',e=>{if(e.persisted)refreshSources()})
+
+function quick(box,key,mini=false,bound=null){
+ const state=bound||powerState
  const result=group('wattsGrid'),line=group('fields'),details=$el('details'),mode=$el('select',null,'switcher')
  const title=group('sectionTitle',$el(mini?'h2':'h1','Power calculator'))
  title.append(link(mini?'#power':'#calculators',mini?'Open calculator ↗':'All calculators','more'))
  const panel=group('math powerMath'),notice=$el('p',null,'powerNote'),math=$el('p')
  const transfer=btn('Size cable →',()=>{
-  const z=powerBalance(activeMode,state)
+  const z=powerBalance(m,state)
   if(!transfer.disabled&&!z.error){
-   sendToCable={voltage:state.v,load:z.amps,pf:z.F,units:'A'}
+   if(bound){
+    contexts.sizing='Project';selected.sizing={...selected.power}
+    $('singleCable').replaceChildren()
+   }else{
+    contexts.sizing='Quick'
+    sendToCable={voltage:state.v,load:z.amps,pf:z.F,units:'A'}
+   }
    location.hash='sizing'
   }
  },'text')
@@ -184,9 +320,21 @@ function quick(box,key,mini=false){
  const head=group('mathHead',$el('span','Known values'),group('choice',mode))
  result.setAttribute('aria-live','polite')
  details.append($el('summary','Calculation basis'),math,$el('p','m = √3 for balanced three-phase line voltage or 1 for single-phase voltage. PF is a decimal. Example values are editable. Transformer currents use the same kVA on each winding, neglecting losses.'))
- const reset=btn('Reset',()=>{Object.assign(state,powerDefaults);activeMode='kw';quick(box,'power',mini)},'text')
+ const reset=btn('Reset',()=>{Object.assign(state,powerDefaults,{allowance:0});activeMode='kw';quick(box,'power',mini)},'text')
  panel.append(head,line,result,notice,group('mathFoot',details,transfer,reset))
  box.replaceChildren(title,panel)
+ if(!mini&&!bound){
+  box.prepend(Modes.strip(contexts.power,powerSwitch))
+  if(contexts.power==='Advanced'){
+   details.open=true
+   const margin=$el('input'),label=$el('label','Planning allowance (%)')
+   margin.type='number';margin.inputMode='decimal';margin.step='any';margin.min=0; margin.max=1000
+   margin.value=state.allowance??0
+   margin.oninput=()=>{state.allowance=margin.value;update()}
+   label.append(margin);line.append(label)
+  }
+ }
+ if(bound){mode.disabled=true;reset.hidden=true;transfer.hidden=true}
  const m=activeMode,fields=modes[m][1],optionPF=['amps','kva','transformer'].includes(m)
  mode.onchange=()=>{
   const prev=powerBalance(activeMode,state)
@@ -196,7 +344,7 @@ function quick(box,key,mini=false){
   }
   activeMode=mode.value;quick(box,'power',mini);box.querySelector('select.switcher')?.focus({preventScroll:true})}
  function update(){
-  const z=powerBalance(m,state)
+  const z=powerBalance(m,state),notes=[]
   result.replaceChildren()
   transfer.disabled=transfer.hidden=true
   notice.textContent=math.textContent=''
@@ -206,8 +354,17 @@ function quick(box,key,mini=false){
    const reading=group('watt',$el('span',label),$el('strong',v===null?'—':format(v)),$el('small',v===null?'':u))
    reading.dataset.reading=label;result.append(reading)
   }
+  if(!mini&&!bound&&contexts.power==='Advanced'){
+   const a=state.allowance??0
+   if(a===''||!(a>=0&&a<=1000)){notice.textContent='Enter a planning allowance from 0 to 1,000%.';return}
+   const factor=1+a/100
+   for(const [name,n,u] of [['Planning load',z.S,'kVA'],['Planning current',z.amps,'A']]){
+    if(n!=null)result.append(group('watt',$el('span',name),$el('strong',format(n*factor)),$el('small',u)))
+   }
+   if(+a)notes.push('Planning includes '+a+'%. Cable transfer uses running current only.')
+  }
   math.textContent=z.formula.join('  ·  ')
-  const notes=[z.F===null?'Add PF for active and reactive power.':'',z.amps===null?'Add voltage for current.':'',state.wave==='Distorted'?'True PF includes distortion. Reactive power needs separate measurements.':'',z.Q<0?'Negative kvar indicates a leading load.':'']
+  notes.push(...[z.F===null?'Add PF for active and reactive power.':'',z.amps===null?'Add voltage for current.':'',state.wave==='Distorted'?'True PF includes distortion. Reactive power needs separate measurements.':'',z.Q<0?'Negative kvar indicates a leading load.':''])
   transfer.disabled=transfer.hidden=!(z.amps>0&&z.F>0&&state.ph==='Three-phase'&&state.v<=600&&state.wave==='Lagging'&&m!=='transformer')
   notice.textContent=notes.filter(Boolean).join(' ')
  }
@@ -218,6 +375,7 @@ function quick(box,key,mini=false){
   const c=$el(options?'select':'input');c.dataset.power=k;c.setAttribute('aria-label',label+(u?' ('+u+')':''))
   if(options){options.forEach(v=>c.add(new Option(v,v)));if(!options.includes(state[k]))state[k]=options[0]}
   else{c.type='number';c.inputMode='decimal';c.step='any';c.min=0;c.placeholder='—';if(k==='pf')c.max=1}
+  if(bound)c.disabled=true
   c.value=state[k]
   if(!options&&typeof state[k]==='number')compactDerived(c,()=>state[k])
   c.oninput=()=>{state[k]=c.value;if(k==='ph'){quick(box,'power',mini);box.querySelector('[data-power=ph]')?.focus({preventScroll:true})}else update()}
@@ -234,7 +392,7 @@ const calcPages=[
  ['powerStudies','Power studies','Size equipment or model a network. Check protection, grounding and arc flash.']
 ]
 const pumpTool=['pump','Pump feeder','Explore a motor and drive example and prepare a technical report']
-const toolURL=id=>id==='pump'?'pump.html?v=38':'#'+id
+const toolURL=id=>id==='pump'?'pump.html?v=42':'#'+id
 for(const [id,title,detail] of [...calcPages,pumpTool])$('calcIndex').append(row(toolURL(id),title,detail))
 
 
@@ -248,6 +406,7 @@ const adapter={
 }
 try{scratch.cables=JSON.parse(sessionStorage.getItem('bifilar.scratch'))||[]}catch{}
 function addToWorksheet(row){
+ contexts.worksheet='Advanced'
  adapter.snapshot(scratch)
  const list=scratch.cables??=[]
  list.push({...CableSheet.make(list),...row})
@@ -519,15 +678,15 @@ function route(){
  if(page==='new')$('createStatus').textContent=''
  if(target==='sheet'){
   if(key!=='power')activeMode=powerLinks[key]
-  quick($('calculator'),key)
+  renderPower()
  }
  if(page==='hub')quick($('quick'),'power',true)
  if(page==='powerStudies'&&!$('independentStudies').childElementCount)PowerDesk.mount($('independentStudies'))
- if(page==='sizing'&&(sendToCable||!$('singleCable').childElementCount)){
-  SingleCable.mount($('singleCable'),addToWorksheet,sendToCable)
+ if(page==='sizing'){
+  renderSizing(sendToCable)
   sendToCable=null
  }
- if(page==='worksheet')sizeCable()
+ if(page==='worksheet'){sizeCable();sheetMode()}
  if(page==='design'){designContext();checkAI()}
  if(table){$('filterDoc').value='';collectionList('base');collection(Number(key.slice(6)))}
  $('main').focus({preventScroll:true});window.scrollTo(0,0)

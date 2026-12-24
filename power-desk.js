@@ -166,7 +166,7 @@ function plot(host,[a,b,lo,hi,w]){
 function paint(box,id,p,x){
  box.replaceChildren()
  try{
-  if(id==='mesh'&&!x.volts){box.append(el('p','Enter line-to-line voltage, then the source and load values.'));return}
+  if(id==='mesh'&&!x.volts&&!x.references?.length){box.append(el('p','Enter line-to-line voltage, then the source and load values.'));return}
   if(p.pending?.length)throw Error('Complete pending load edits before running studies.')
   if(!p.nodes.length&&!p.loads.length&&['assets','security','demand','flow'].includes(id))throw Error('Add equipment and loads to a project or try the example.')
   const result=A.run(id,p,x)
@@ -179,6 +179,7 @@ function paint(box,id,p,x){
   if(result.notes.length)box.append(el('p',result.notes.join(' '),'pwWarning'))
   if(result.plot&&document.createElementNS)plot(box,result.plot)
   table(box,result.columns,result.rows)
+  return result.metrics
  }catch(e){box.append(el('p',e.message,'pwWarning'))}
 }
 function optionsFor(id,k,mode,p,x){
@@ -392,16 +393,39 @@ function sheet(id,k,x,onEdit){
 
 const scratch={id:'standalone',nodes:[],loads:[],powerStudies:{}}
 function mount(host,projectData){
- const projectMode=!!projectData,base=projectData||scratch
- const memory='bifilar.study.'+base.id
+ const memory='bifilar.study.'+(projectData||scratch).id
+ const modes=typeof Modes!=='undefined'&&typeof StudyLinks!=='undefined'
+ let mode=projectData?'Project':'Advanced',copy
+ const quickValues={}
+ let projectMode=!!projectData
  let id=projectMode?'assets':'transformer',sample=false,exp,custom
  try{const k=sessionStorage.getItem(memory);if(keys.includes(k))id=k}catch{}
- if(!projectMode&&typeof URLSearchParams!=='undefined'){
+ if(typeof URLSearchParams!=='undefined'){
   const requested=new URLSearchParams(location.search).get('study')
-  if(keys.includes(requested))id=requested
+  if(keys.includes(requested)){
+   id=requested
+   if(projectData&&typeof history!=='undefined'){
+    const u=new URL(location.href);u.searchParams.delete('study')
+    history.replaceState(null,'',u)
+    try{sessionStorage.setItem(memory,id)}catch{}
+   }
+  }
+  if(modes&&new URLSearchParams(location.search).get('mode')==='quick')mode='Quick'
+ }
+ if(modes&&host.dataset.enterMode){
+  mode=host.dataset.enterMode
+  if(mode==='Advanced')copy=structuredClone(projectData)
+  delete host.dataset.enterMode
  }
  function display(){
   host.replaceChildren()
+  projectMode=mode==='Project'&&!!projectData
+  const base=projectMode||mode==='Quick'&&projectData?projectData:(copy||scratch)
+  const attached=projectMode||!!copy
+  const toggle=v=>{
+   if(v==='Advanced'&&projectData&&!copy)copy=structuredClone(projectData)
+   mode=v;sample=false;display()
+  }
   const [title,caption,defs,preset,basis]=forms[id]
   const bar=el('div',null,'pwBar')
   const picker=select(keys.map((k,i)=>[k,(i+1).toString().padStart(2,'0')+'  '+forms[k][0]]),id,'Study module',v=>{
@@ -418,11 +442,45 @@ function mount(host,projectData){
   const card=el('div',null,'pwCard'),editor=el('div',null,'pwInputs'),result=el('div',null,'pwResult')
   const badge=el('p',sample?'Example · Edit freely without changing your work':projectMode?'Project · '+base.name:'Standalone · This tab only',sample?'pwSample':'pwBadge')
   if(projectMode&&failed)badge.textContent='Unsaved changes · '+$('storage').textContent
-  if(!projectMode)host.append(el('h1','Power studies'))
+  if(!projectData)host.append(el('h1','Power studies'))
+  if(modes)host.append(Modes.strip(mode,toggle))
+  if(mode==='Project'&&!projectData){
+   host.append(el('h2',title))
+   Modes.choose(host,p=>{location.href=Modes.link(p,'studies',id)})
+   return
+  }
+  if(mode==='Quick'){
+   host.append(bar,card)
+   card.append(el('h2',title),el('p',sample?'Example · Isolated values':'Quick · Estimate only','pwBadge'))
+   let values={...(base.powerStudies?.[id]?.inputs||{})}
+   try{
+    values=StudyLinks.resolve(id,base,values,A)
+    Object.assign(values,A.links(id,base,values))
+    if(projectData)values=A.focus(id,base,values)
+   }catch(e){values={};card.append(el('p','Project values unavailable · '+e.message,'pwWarning'))}
+   const draft=quickValues[id]??={}
+   Modes.quick(card,id,{...values,...draft},(key,v)=>{
+    draft[key]=v
+    if(!projectData&&!copy&&defs.some(d=>d[0]===key)&&!['t1','t2'].includes(key)){
+     const r=base.powerStudies[id]??={}
+     r.inputs={...r.inputs,[key]:v}
+     if(id==='flash')r.inputs.t1=r.inputs.t2=''
+    }
+   },sample)
+   return
+  }
+  if(copy&&!projectMode)badge.textContent='Advanced · Isolated copy of '+copy.name+' · Changes stay in this view'
+  if(modes&&!attached&&!sample){
+   const use=el('details',null,'bfImport')
+   use.append(el('summary','Start from a project copy'))
+   Modes.choose(use,p=>{copy=structuredClone(p);display()})
+   host.append(use)
+  }
+  if(copy&&!projectMode&&!sample)bar.append(action('Close copy',()=>{copy=null;display()}))
   host.append(bar,card)
   card.append(badge,el('h2',title),el('p',caption))
   if(sample&&['security','demand','assets','flow'].includes(id))card.append(el('p','Example network · 13.8 kV grid → 1,500 kVA transformer → 480 V MCC with two 225 kW motors. A 130 kW heater is on the transformer bus. A 900 kVA generator can feed the MCC through a normally open tie.'))
-  if(!sample&&!projectMode&&['assets','security','demand','flow'].includes(id)){
+  if(!sample&&!attached&&['assets','security','demand','flow'].includes(id)){
    const open=el('a','Open projects →');open.href='#projects';open.className='pwOpen'
    card.append(open)
   }
@@ -433,11 +491,22 @@ function mount(host,projectData){
    card.append(a)
   }
   const initial=Object.fromEntries(defs.map(([k,,d])=>[k,d??'']))
-  if(id==='demand'||id==='transformer'){initial.growth=model.growth??0;initial.spare=model.spare??0}
+  if(id==='demand'||id==='transformer'){initial.growth=model.growth??0;initial.spare=model.spare??0;if(id==='transformer'&&attached&&model.limit>0)initial.limit=model.limit}
   if(id==='mesh')Object.assign(initial,{sources:'1 100 0 ? ? -',demands:'1 ? ?'})
   const state=model.powerStudies?.[id]||{}
   const x={...initial,...(sample?custom:state.inputs)}
+  if(attached&&!sample&&!state.inputs&&['transformer','demand'].includes(id)){
+   const fields=['growth','spare',...(id==='transformer'?['limit']:[])].filter(k=>model[k]!=null&&model[k]!=='')
+   if(fields.length)x.inheritPlanning=fields
+  }
+  for(const k of x.inheritPlanning||[])if(['growth','spare','limit'].includes(k))x[k]=model[k]??''
   const linked=A.links(id,model,x)
+  const linkedKeys=new Set((x.references||[]).flatMap(r=>r.fields))
+  let derived={}
+  if(x.references?.length&&modes){
+   try{derived=StudyLinks.resolve(id,model,x,A)}catch{}
+  }
+  const shown={...x,...derived,...linked}
   const persist=(update={})=>{
    if(sample){Object.assign(custom,x);return}
    if(projectMode)prev=structuredClone(data)
@@ -448,21 +517,77 @@ function mount(host,projectData){
     if(failed)badge.textContent='Unsaved changes · '+$('storage').textContent
    }
   }
+  if(modes&&attached&&!sample){
+   const options=StudyLinks.choices(model,id)
+   const labels=new Map(defs.map(d=>[d[0],d[1]]))
+   const pane=el('div',null,'bfReuse')
+   for(const [i,ref] of (x.references||[]).entries()){
+    const row=el('div',null,'bfBound')
+    row.append(el('span',ref.label+' · '+ref.fields.map(k=>labels.get(k)).join(', ')),action('Unlink',()=>{
+     for(const k of ref.fields)x[k]=derived[k]??''
+     x.references=x.references.filter((_,j)=>i!==j)
+     if(id==='flash')x.t1=x.t2=x.basisKA=x.basisV=''
+     persist();display()
+    }))
+    pane.append(row)
+   }
+   if(options.length){
+    const preview=el('div',null,'bfPreview')
+    const dropdown=select([['','Reuse project data…'],...options.map((r,i)=>[String(i),r.label])],'','Reuse project data',index=>{
+     preview.replaceChildren()
+     if(!index)return
+     const ref=options[+index]
+     try{
+      const values=StudyLinks.source(model,id,ref,x,A,[id])
+      const fields=Object.keys(values).filter(k=>labels.has(k)&&visible(id,k,x)&&!Object.hasOwn(linked,k)&&(values[k]!=null&&values[k]!==''||ref.type==='mesh'))
+      if(!fields.length)throw Error('No compatible values for this selection. Check the method and source fields.')
+      const pick=[]
+      for(const k of fields){
+       const c=el('input');c.type='checkbox';c.checked=true;c.disabled=ref.type==='mesh'
+       const l=el('label');l.append(c,el('span',labels.get(k)+' · '+(String(values[k]).includes('\n')?String(values[k]).split('\n').length+' rows':values[k]||String(values[k]))))
+       pick.push([c,k]);preview.append(l)
+      }
+      if(ref.type==='mesh')preview.append(el('p','Uses all closed paths and utility fault impedances. All source phasors are assumed 100% at 0°. Current ratings remain unchecked. Verify phasing separately.'))
+      preview.append(action('Link selected',()=>{
+       const fields=pick.filter(([c])=>c.checked).map(([,k])=>k)
+       if(!fields.length)return
+       const old=(x.references||[]).map(r=>({...r,fields:r.fields.filter(k=>!fields.includes(k))})).filter(r=>r.fields.length)
+       x.references=[...old,{...ref,fields}]
+       if(x.inheritPlanning)x.inheritPlanning=x.inheritPlanning.filter(k=>!fields.includes(k))
+       for(const k of fields)delete x[k]
+       if(id==='flash')x.t1=x.t2=x.basisKA=x.basisV=''
+       persist();display()
+      }))
+     }catch(e){preview.append(el('p',e.message,'pwWarning'))}
+    })
+    pane.append(dropdown,preview)
+   }
+   card.append(pane)
+  }
   let comparison
   const solve=()=>{
-   paint(result,id,model,x)
+   const metrics=paint(result,id,model,x)
+   if(id==='flash'&&x.bus&&x.timing==='Manual'&&metrics?.['Line V']&&metrics['3φ bolted kA']){
+    result.append(action('Confirm voltage and fault current',()=>{
+     x.basisV=metrics['Line V'];x.basisKA=metrics['3φ bolted kA']
+     x.t1=x.t2=''
+     persist();display()
+    }))
+   }
    const ready=!!result.querySelector('.pwMetrics')
    go.textContent=ready?'View results ↓':'Review inputs ↓'
    if(id==='mesh'){
     guide.replaceChildren()
     if(ready){
-     const records=k=>String(x[k]||'').trim().split(/\r?\n/).filter(Boolean).map(v=>v.trim().split(/\s+/))
+     const records=k=>String((linkedKeys.has(k)?derived[k]:x[k])||'').trim().split(/\r?\n/).filter(Boolean).map(v=>v.trim().split(/\s+/))
      const sources=records('sources'),lines=records('branches'),loads=records('demands')
      const items=(n,t)=>n+' '+t+(n===1?'':'s')
      const info=el('strong',items(sources.length,'source')+' · '+items(lines.length,'line')+' · '+items(loads.length,'load'))
      const desc=el('p','Sources at '+[...new Set(sources.map(r=>'bus '+r[0]))].join(', ')+'. Loads of '+loads.slice(0,4).map(([b,p])=>p+' kW at bus '+b).join(', ')+(loads.length>4?' and '+(loads.length-4)+' more':'')+'.')
      const jump=action('See results ↓',()=>go.onclick())
-     guide.append(info,desc,jump)
+     guide.append(info,desc)
+     if(linkedKeys.has('sources'))guide.append(el('p',D.ports(model).map((b,i)=>(i+1)+' · '+b.label).join('   /   ')),el('p','Source assumptions · 100% at 0°. Ratings unchecked.'))
+     guide.append(jump)
     }
    }
    if(comparison)comparison()
@@ -475,8 +600,17 @@ function mount(host,projectData){
     if(x.timing==='Manual'){persist();display();return}
    }
    if(k==='bus'&&id==='generator')x.exclude=''
+   if(k==='bus'&&id==='transformer')x.autoBus=false
    if(k==='bus'&&!v&&id==='transformer')x.serviceCase=''
-   if(k==='asset'||k==='load')x.bound=Object.keys(A.links(id,model,x))
+   if(k==='asset'||k==='load'||k==='bus')x.bound=Object.keys(A.links(id,model,x))
+   if(k==='asset'&&id==='transformer'&&projectMode){
+    const b=D.ports(model).filter(q=>q.n.id===v)
+    if(!x.bus||x.autoBus){
+     x.bus=b.length===1?b[0].id:''
+     x.autoBus=!!x.bus
+     if(!x.bus)x.serviceCase=x.op=''
+    }
+   }
    if(k==='mode'&&v==='Grid'){x.asset='';x.bound=[]}
    if(k==='bus'&&!v&&['transformer','generator','sequence'].includes(id))x.op=''
    if(id==='cable'){
@@ -509,13 +643,30 @@ function mount(host,projectData){
   const fold=[...(extras[id]||[]),['Source and revision','evidence']].map(([name,fields])=>({name,fields:fields.split(' ')}))
   if(id==='transformer'&&x.loadBasis!=='A + V')fold[0].fields.push('ph')
   if(id==='transformer'&&x.loadBasis!=='kW + PF')fold[0].fields.push('pf')
-  const ordered=defs.filter(([k])=>visible(id,k,x))
+  const ordered=defs.filter(([k])=>visible(id,k,shown))
   for(const [k,label,def,mode] of ordered){
    const group=fold.find(g=>g.fields.includes(k))
    let target=editor
    if(group){
     if(!group.box)group.box=el('div',null,'pwInputs')
     target=group.box
+   }
+   if(linkedKeys.has(k)&&!Object.hasOwn(linked,k)){
+    if(mode==='lines'&&Object.hasOwn(derived,k)){
+     const [name,cols]=sheetDefs[id==='flow'?'overrides':k]
+     const view=el('section',null,'pwFull')
+     view.dataset.readonly=k
+     view.append(el('strong',name+' · Linked'))
+     const rows=String(derived[k]).split(/\r?\n/).filter(Boolean).map(r=>r.trim().split(/\s+/))
+     if(rows.length)table(view,cols.split('|'),rows.map(r=>r.map(v=>v==='-'?'Unchecked':Number.isFinite(+v)?Number(v):v)))
+     else view.append(el('p','No lines'))
+     target.append(view)
+     continue
+    }
+    const l=el('label',label),input=el('input')
+    input.dataset.parameter=k;input.value=derived[k]??'';input.disabled=true
+    l.append(el('small',Object.hasOwn(derived,k)?'Linked':'Source unavailable'),input);target.append(l)
+    continue
    }
    if(mode==='lines'){
     target.append(sheet(id,k,x,(raw,commit)=>{
@@ -533,7 +684,7 @@ function mount(host,projectData){
     ctrl=select(choices,x[k],label,v=>edited(k,v))
     if(['asset','op','bus','exclude','cable','load','serviceCase'].includes(mode)){
      if(mode==='serviceCase'&&choices.length===1&&!x[k])continue
-     if(!projectMode&&!sample&&(choices.length===1||mode==='op'))continue
+     if(!attached&&!sample&&(choices.length===1||mode==='op'))continue
      l.className='pwWide'
     }
    }else{
@@ -544,8 +695,14 @@ function mount(host,projectData){
     }
     else{ctrl.type='number';ctrl.step='any';ctrl.inputMode='decimal'}
     if(id==='demand'&&k.startsWith('factor'))ctrl.placeholder=String(100*(model.factors?.[k.slice(6)]??({C:1,I:.3,S:0,WR:.1})[k.slice(6)]))
+    const planning=x.inheritPlanning?.includes(k)?el('small','Project · edit to override'):null
+    if(planning)l.append(planning)
     ctrl.value=x[k];ctrl.maxLength=500
     ctrl.oninput=()=>{
+     if(planning){
+      x.inheritPlanning=x.inheritPlanning.filter(f=>f!==k)
+      planning.textContent='Study override'
+     }
      if(id==='flash'&&['volts','bf','gap'].includes(k)&&x.timing==='Manual'){
       x.t1=x.t2=''
       for(const t of ['t1','t2']){const f=editor.querySelector('[data-parameter='+t+']');if(f)f.value=''}
@@ -557,7 +714,7 @@ function mount(host,projectData){
    }
    if(Object.hasOwn(linked,k)){
     ctrl.value=linked[k];ctrl.disabled=true;ctrl.title='Linked to equipment record'
-    l.append(el('small','Nameplate'))
+    l.append(el('small','Linked'))
    }
    ctrl.dataset.parameter=k
    l.append(ctrl);target.append(l)
@@ -587,7 +744,7 @@ function mount(host,projectData){
   const method=el('details');method.append(el('summary','Calculation basis & limits'),el('p',basis))
   card.append(method,el('p','Preliminary study · Verify inputs and results before engineering use.','pwNotice'),result)
   result.setAttribute('aria-live','polite')
-  if(!sample&&(projectMode||!['assets','security','demand','flow'].includes(id))){
+  if(!sample&&(attached||!['assets','security','demand','flow'].includes(id))){
    const tools=el('div',null,'pwTools')
    const name=el('input');name.placeholder='Case name';name.maxLength=60;name.setAttribute('aria-label','Case name')
    const msg=el('span');msg.setAttribute('role','status')
