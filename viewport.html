@@ -9,26 +9,47 @@
 <script>
 const frame=document.querySelector('iframe'),size=document.querySelector('#size'),view=document.querySelector('#view'),result=document.querySelector('#result'),check=document.querySelector('#check')
 const resize=w=>{frame.width=w;frame.height=w==844?390:w<=360?690:844}
-const once=()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok)))
+const once=()=>new Promise(ok=>requestAnimationFrame(ok))
 size.onchange=()=>resize(size.value)
-view.onchange=()=>frame.contentWindow.location.hash=view.value
-frame.onload=()=>{const w=frame.contentWindow;w.addEventListener('hashchange',()=>view.value=w.location.hash.slice(1)||'welcome')}
+const current=()=>frame.contentDocument.getElementById('welcome')?'welcome':frame.contentWindow.location.hash.slice(1)||'home'
+function sync(){view.value=current()}
+function loaded(){sync();frame.contentWindow.addEventListener('hashchange',sync)}
+frame.onload=loaded
+async function show(key){
+ if(current()!==key){
+  if(key==='welcome'||current()==='welcome'){
+   await new Promise(resolve=>{
+    frame.addEventListener('load',resolve,{once:true})
+    frame.src=key==='welcome'?'./':'app.html#'+key
+   })
+  }else{
+   await new Promise(resolve=>{
+    frame.contentWindow.addEventListener('hashchange',resolve,{once:true})
+    frame.contentWindow.location.hash=key
+   })
+  }
+ }
+ await once()
+}
+view.onchange=()=>show(view.value)
 check.onclick=async()=>{
- const w=frame.contentWindow,doc=w.document,original=w.location.hash||'#welcome',bad=[]
+ const original=current(),bad=[]
  check.disabled=view.disabled=size.disabled=true
  let n=0
  try{
   for(const o of view.options){
-   w.location.hash=o.value
-   await once()
    result.value=o.text
+   await show(o.value)
+   const doc=frame.contentDocument
    for(const width of size.options){
-    resize(width.value);await once();n++
+    resize(width.value)
     const d=doc.documentElement
+    void d.offsetWidth
+    n++
     if(!doc.querySelector('#'+o.value)?.getClientRects().length||d.scrollWidth>d.clientWidth+1)bad.push(o.value+'@'+width.value+' +'+(d.scrollWidth-d.clientWidth))
    }
   }
   result.value=n+' checks · '+(bad.join(', ')||'No page overflow')
- }finally{resize(size.value);w.location.hash=original;check.disabled=view.disabled=size.disabled=false}
+ }finally{resize(size.value);await show(original);check.disabled=view.disabled=size.disabled=false}
 }
 </script></html>
