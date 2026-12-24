@@ -308,7 +308,88 @@ function branchZ(p,line){
  }else if(z.mode!=='Bus link')reason=reason||'Specify series impedance or confirm a bus link'
  return {series,reason}
 }
-// Project converters are one-way boundaries. A solved terminal is the AC input.
+// ABB ACS880-11 hardware manual H, UL (NEC) 480 V table.
+// Type, frame, nominal I1, Imax, Sn, Ild, Pld hp, Ihd, Phd hp.
+const regenProfiles=Object.freeze(Object.fromEntries([
+ ["07A6-5","R3",7,9.5,6.6,7.6,5,5.2,3],
+ ["11A0-5","R3",9,13.8,9.5,11,7.5,7.6,5],
+ ["014A-5","R3",12,18.7,12,14,10,11,7.5],
+ ["021A-5","R3",17,26.3,18,21,15,14,10],
+ ["027A-5","R6",24,35.7,23,27,20,21,15],
+ ["034A-5","R6",29,45.9,29,34,25,27,20],
+ ["040A-5","R6",34,57.8,35,40,30,34,25],
+ ["052A-5","R6",44,68,45,52,40,40,30],
+ ["065A-5","R6",54,88.4,56,65,50,52,40],
+ ["077A-5","R6",66,110.5,67,77,60,65,50],
+ ["101A-5","R8",74,148,87,96,75,77,60],
+ ["124A-5","R8",100,178,107,124,100,96,75],
+ ["156A-5","R8",120,247,135,156,125,124,100],
+ ["180A-5","R8",147,287,156,180,150,156,125]
+].map(([type,frame,i1,imax,sn,ld,ldhp,hd,hdhp])=>[type,Object.freeze({frame,i1,imax,sn,ld,ldhp,hd,hdhp})])))
+function abbType(n){
+ const name=String(n?.spec?.model||'').trim().toUpperCase().replace(/^ABB\s+/,'').replace(/^ACS880-11-/,'')
+ return Object.hasOwn(regenProfiles,name)?name:null
+}
+function braking(p,x){
+ const requireInput=(test,m)=>{if(!test)throw Error(m)}
+ const entered=v=>v!=null&&String(v).trim()!==''
+ function number(key,label,max=1e9,min=1e-9){
+  const v=x[key]
+  requireInput(entered(v)&&['number','string'].includes(typeof v)&&Number.isFinite(+v)&&+v>=min&&+v<=max,'Check '+label+'.')
+  return +v
+ }
+ const n=x.asset&&p.nodes.find(a=>a.id===x.asset)
+ requireInput(!x.bound?.includes('regenModel')||abbType(n),'Linked ABB model removed. Reselect equipment.')
+ const key=abbType(n)||x.regenModel
+ requireInput(Object.hasOwn(regenProfiles,key),'Select an ABB ACS880-11 rating at 480 V.')
+ const r=regenProfiles[key],heavy=x.brakeDuty==='Heavy',shaft=x.brakeBasis==='Shaft'
+ requireInput(heavy||x.brakeDuty==='Light','Select heavy or light duty.')
+ requireInput(shaft||x.brakeBasis==='AC return','Select where the braking power is measured.')
+ if(x.asset){
+  requireInput(n&&kind(n)==='drive'&&+(n.phases||3)===3&&+n.volts===480&&(!+n.inlet||+n.inlet===480),'Link a 480 V three-phase drive.')
+  requireInput(!entered(n.spec?.maker)||/^abb\b/i.test(n.spec.maker.trim()),'The linked manufacturer must be ABB.')
+  requireInput(!entered(n.spec?.model)||abbType(n)===key,'Check the linked model. Use the ABB ACS880-11 type code or unlink the equipment.')
+ }
+ if(x.load){
+  const m=p.loads.find(a=>a.id===x.load)
+  requireInput(m&&+m.split===100&&['hp','kw'].includes(String(m.unit).toLowerCase())&&+m.voltage===480&&+(m.phase||3)===3&&(!n||m.bus===n.tag),'Link a three-phase motor on the selected drive.')
+ }
+ const duty=heavy?r.hd:r.ld
+ const motor=number('brakeA','motor-side RMS A'),seconds=number('brakeSec','braking duration in seconds')
+ const input=number('brakeKW','positive braking power in kW')
+ const elect=shaft?input*number('genEff','generating motor efficiency %',100)/100:input
+ const returned=shaft?elect*number('backEff','reverse drive efficiency %',100)/100:input
+ const q=number('brakeQ','signed reactive power in kvar',1e9,-1e9),pf=number('returnPF','true PF magnitude',1)
+ const kva=returned/pf,amps=kva*1000/(480*Math.sqrt(3))
+ requireInput(Math.hypot(returned,q)<=kva+1e-8,'Reactive power conflicts with true PF. Enter positive kvar for absorption or negative kvar for supply.')
+ requireInput(elect<=Math.sqrt(3)*.48*motor+1e-8,'Motor current cannot transfer this power at ≤480 V. Check kW, current and measurement point.')
+ const allowed=Math.min(duty*number('brakeDer','available motor current %',100)/100,+n?.spec?.outputA>0?+n.spec.outputA:Infinity)
+ const nominal=Math.min(r.i1,+n?.spec?.inputA>0?+n.spec.inputA:Infinity)
+ const sink=entered(x.sinkKW)?number('sinkKW','absorption capacity kW',1e9,0):null
+ const flags=[motor>allowed+1e-8?'Continuous motor current exceeded':'',amps>nominal+1e-8?'Above nominal I1 at 480 V':'',sink===null?'Confirm AC absorption capacity':returned>sink+1e-8?'Absorption capacity exceeded':''].filter(Boolean)
+ if(n&&!abbType(n))flags.push('Equipment model unconfirmed')
+ const note='ABB ACS880-11-'+key+' · '+r.frame+' · '+x.brakeDuty+' duty. '+(flags.length?'HOLD · '+flags.join('. ')+'. ':'')+'Nominal I1 is a comparison only. Confirm reverse current limits, actual motor voltage, site derating and permission to export. No overload or fault contribution inferred.'
+ return {kw:-returned,kvar:q,inputPF:pf,amps,allowed,nominal,key,r,motor,seconds,sink,kva,flags,note,regen:true,energy:returned*seconds/3600,loss:shaft?input-returned:null}
+}
+// Replace exactly one drive demand, without modifying normal demand or fault studies.
+function brakingCase(p,mode){
+ if(!mode||mode==='Motoring')return {read:(n,loads,k)=>converterDemand(p,n,loads,k),finish:()=>null}
+ const x=p.powerStudies?.drive?.inputs
+ if(mode!=='Linked braking'||x?.driveMode!=='Regeneration'||!x.asset||!x.load)throw Error('Select Regeneration and link the equipment and motor in VFD selection first.')
+ let seen=null
+ return {
+  read(n,loads,k){
+   if(n.id!==x.asset)return converterDemand(p,n,loads,k)
+   if(seen||loads.length!==1||!isMotor(loads[0])||+loads[0].voltage!==480||+(loads[0].phase||3)!==3||x.load&&x.load!==loads[0].id)throw Error('Check the linked braking motor and drive assignment.')
+   return seen={...braking(p,x),asset:n.id,tag:n.tag}
+  },
+  finish(){
+   if(!seen)throw Error('Linked braking drive is unavailable in this operating case.')
+   return seen
+  }
+ }
+}
+// Normal converter demand. The solved terminal is the AC input.
 const electronic=n=>['drive','ups'].includes(kind(n))
 function converterDemand(p,n,loads,season){
  const s=specOf(p,n),drive=kind(n)==='drive',d=p.powerStudies?.drive?.inputs
@@ -524,6 +605,6 @@ function oneLine(p,season='installed',includeLoads=false,rootId=''){
  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+width+' '+(y+28)+'" width="'+width+'" height="'+(y+28)+'" font-family="Arial,sans-serif"><rect width="100%" height="100%" fill="white"/>'+draw.join('')+labels.join('')+'</svg>'
  return {svg,nodes,errors:[]}
 }
-return {electronic,converterDemand,kind,frequency,ratingIssues,schedule,oneLine,downstream,faults,machines,branchZ,cableZ,circuits,protect,isMotor,converter,ratings,ports,portFor,edges,circuit,route,capture,compatible,labels,spec,validate,specOf,num,profile,targets,watts,cases}
+return {regenProfiles,abbType,braking,brakingCase,electronic,converterDemand,kind,frequency,ratingIssues,schedule,oneLine,downstream,faults,machines,branchZ,cableZ,circuits,protect,isMotor,converter,ratings,ports,portFor,edges,circuit,route,capture,compatible,labels,spec,validate,specOf,num,profile,targets,watts,cases}
 })()
 if(typeof module!=='undefined')module.exports=Design

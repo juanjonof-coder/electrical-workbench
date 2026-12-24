@@ -93,6 +93,7 @@ function calculate(id,values){
  return out
 }
 function quick(host,id,x,edit,sample){
+ const back=id==='drive'&&x.driveMode==='Regeneration'&&!sample
  const [caption,spec,example]=scoped[id],controls=[],box=element('div','','pwInputs'),result=element('div','','pwResult')
  result.setAttribute('aria-live','polite')
  function paint(){
@@ -100,18 +101,18 @@ function quick(host,id,x,edit,sample){
   try{
    const readings=calculate(id,controls.map(c=>c.value)),dl=element('dl','','pwMetrics')
    for(const [label,value] of Object.entries(readings)){
-    const pair=element('div');pair.append(element('dt',label),element('dd',value.toLocaleString('en-US',{maximumSignificantDigits:7})));dl.append(pair)
+    const pair=element('div');pair.append(element('dt',back?'Return RMS A':label),element('dd',value.toLocaleString('en-US',{maximumSignificantDigits:7})));dl.append(pair)
    }
    result.append(dl)
   }catch(e){result.append(element('p',e.message))}
  }
  spec.split(';').forEach((part,i)=>{
-  const k=part.split('|')[0],label=element('label',part.slice(k.length+1)),c=k==='config'?picker('Electrodes',['VCB','VCBB','HCB','VOA','HOA'].map(q=>[q,q]),'VCB',()=>{}):element('input')
+  const k=part.split('|')[0],label=element('label',back&&k==='inputKW'?'AC return (kW)':part.slice(k.length+1)),c=k==='config'?picker('Electrodes',['VCB','VCBB','HCB','VOA','HOA'].map(q=>[q,q]),'VCB',()=>{}):element('input')
   if(k!=='config'){c.type='number';c.step='any';c.inputMode='decimal'}
   c.value=sample?example[i]:x[k]??(k==='config'?'VCB':'');c.dataset.quick=k
   c.oninput=()=>{if(!sample)edit(k,c.value);paint()};controls.push(c);label.append(c);box.append(label)
  })
- host.append(element('p',caption),box,result,element('p','Estimate only. Use Advanced for the full calculation or Project for saved equipment.','pwNotice'));paint()
+ host.append(element('p',back?'AC return · balanced three-phase':caption),box,result,element('p','Estimate only. Use Advanced for the full calculation or Project for saved equipment.','pwNotice'));paint()
 }
 return {lastProject,strip,picker,element,button,link,repository,choose,scoped,calculate,quick}
 })()

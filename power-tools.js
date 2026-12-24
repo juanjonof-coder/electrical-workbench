@@ -289,51 +289,109 @@ api.transformer=(p,x)=>{
 }
 // 05  Identical paralleled units. Preload excludes the incoming step.
 const reactive=(kw,pf)=>kw*Math.sqrt(1/(pf*pf)-1)
-api.generator=(p,x)=>{
- const network=x.bus?net(p,x.season):null,a=network?.items.get(x.bus)
- if(a?.live)acTotals(p,network,x.season,a)
- const notes=[...(network?.notes||[])]
- if(network?.offline.length)notes.push(network.offline.length+' offline loads excluded.')
- check(!x.bus||a?.live,'Select an energized bus.')
- let removed=null
- if(a?.input)notes.push('Selected converter uses AC input demand.')
- let w=a?(a.input||a).kw:val(x.pre,'preload kW'),q=a?(a.input||a).kvar:w?reactive(w,pos(x.prepf,'preload PF',1)):0
- if(a&&x.exclude){
-  const tree=[a]
-  for(const q of tree)tree.push(...q.children)
-  const l=tree.flatMap(b=>b.loads).find(l=>l.id===x.exclude)
-  check(l,'The new step must be a supplied load in the chosen preload scope.')
-  const c=tree.find(b=>b.loads.includes(l))?.input
-  let y=D.watts(p,l,x.season)
-  if(c){
-   const kw=y.kw*100/c.eta
-   y={kw,kvar:reactive(kw,c.pf)}
-   notes.push('Step exclusion removes the AC input share. Charger demand remains in preload. Enter the new step on the input side.')
-  }
-  removed=y
-  w=Math.max(0,w-y.kw);q=Math.max(0,q-y.kvar)
-  notes.push(l.tag+' removed from preload. Its new duty uses the entered step.')
+// Manufacturer prototype measurements, not continuous response curves or site guarantees.
+// Generac reports give starting kVA at 0.3 lagging PF and, separately, a unity-PF load step.
+// https://legacy.genconnect.generac.com/Media/vwDoc.axd?d=77fb0efd-d292-44b9-91b7-0988470d0b8e
+// https://legacy.genconnect.generac.com/Media/vwDoc.axd?d=2bbfa6e6-0455-4c30-80a9-13a485cdc9e3
+// https://incal.cummins.com/www/Commercial/Datasheets/Prototype/pts-149.pdf
+// Standby nameplates, p.1. SD350 and DGDK kVA are rounded on these sheets.
+// https://www.generac.com/globalassets/products/business/stationary-generators/diesel-industrial-generators/spec-sheets/sd0300-300kw-diesel-generator-specsheet.pdf
+// https://www.generac.com/globalassets/products/business/stationary-generators/diesel-industrial-generators/spec-sheets/md350-350kw-diesel-generator-mps-specsheet.pdf
+// https://incal.cummins.com/www/common/templatehtml/technicaldocument/SpecSheets/Diesel/na/s-1577.pdf
+// Event arrays contain voltage deviation %, recovery s, frequency deviation %, recovery s.
+const generatorTests={
+ 'Generac SD300':{doc:'0184370SSD Rev B',set:'10.3 L FPT, 350 kW 520 mm alternator',kw:300,kva:375,starts:[767,958,1150,1342],on:[16,4.6]},
+ 'Generac SD350':{doc:'0184380SSD Rev B',set:'12.9 L FPT, 400 kW 520 mm alternator',kw:350,kva:438,starts:[775,968,1162,1356],on:[33,4]},
+ 'Cummins 125DGDK':{doc:'PTS-149a',set:'6BTA5.9-G3, UC3E alternator',kw:125,kva:156,on:[20.58,3,17.33,3.6],off:[23.3,.8,4.67,.9]}
+}
+function generatorPrototype(p,x,w,q,notes){
+ const model=x.genTest,event=x.testEvent||'Motor start'
+ check(Object.hasOwn(generatorTests,model),'Choose a published generator test.')
+ check(['Motor start','Full load on','Full load off'].includes(event),'Choose a prototype event.')
+ const g=generatorTests[model],metrics={'Prototype':model,'Test event':event},result={metrics,columns:[],rows:[],hold:false}
+ const asset=x.asset&&p?.nodes?.find(n=>n.id===x.asset)
+ if(asset){
+  const spec=D.specOf(p,asset)
+  const clean=t=>String(t).toUpperCase().replace(/[^A-Z0-9]/g,'')
+  const [maker,tag]=model.split(' ')
+  check(!filled(spec.model)||[clean(tag),clean(model)].includes(clean(spec.model)),'Linked generator model differs from the selected prototype.')
+  check(!filled(spec.maker)||clean(spec.maker).startsWith(clean(maker)),'Linked generator manufacturer differs from the selected prototype.')
+  check(!g.starts||(+asset.volts===480&&+asset.phases===3),'Generac prototype requires a 480 V three-phase nameplate.')
+  if(!filled(spec.model)||!filled(spec.maker)){result.hold=true;notes.push('HOLD · linked manufacturer or model is missing.')}
  }
- const step=pos(x.step,'added running kW'),sq=reactive(step,pos(x.pf,'step PF',1))
- const changed=removed&&(Math.abs(removed.kw-step)>1e-6||Math.abs(removed.kvar-sq)>1e-6)
- if(changed)notes.push('Check replacement duty · excluded '+removed.kw.toFixed(2)+' kW / '+removed.kvar.toFixed(2)+' kvar, added '+step.toFixed(2)+' kW / '+sq.toFixed(2)+' kvar.')
- if(network?.loose.length)notes.push('HOLD · assign missing loads before generator selection.')
- const start=pos(x.start,'starting kVA'),startPF=pos(x.startpf,'starting PF',1)
- const rating=pos(x.rating,'unit kVA'),engine=pos(x.engine,'engine kW',rating),der=pct(x.der,'site factor')
- const maxStep=pos(x.maxStep,'per-unit step limit kW'),maxStart=pos(x.maxStart,'per-unit starting limit kVA')
- const num=count(x.units,'units',100),target=pct(x.limit,'running target')
- const kw=w+step,kva=hyp(kw,q+sq),sKw=start*startPF,sKva=hyp(w+sKw,q+start*Math.sqrt(1-startPF**2))
- const required=Math.ceil(Math.max(kw/(engine*der*target),kva/(rating*der*target))-1e-12)
- const withStep=Math.max(1,required,Math.ceil(Math.max(Math.max(sKw,step)/maxStep,start/maxStart)-1e-12))
- const rows=[num,num-1].map(n=>{
-  if(!n)return ['N−1',0,'—','—','—','—','No supply']
-  const k=n*der,flags=[]
-  if(kw>engine*k*target+1e-9)flags.push('Engine')
-  if(kva>rating*k*target+1e-9)flags.push('Alternator')
-  if(Math.max(sKw,step)>n*maxStep)flags.push('Step kW')
-  if(start>n*maxStart)flags.push('Starting kVA')
-  return [n===num?'All units':'N−1',n,kw*100/(engine*k),kva*100/(rating*k),Math.max(sKw,step)/n,start/n,[...flags,changed?'Review replacement':'',network?.loose.length?'HOLD · unassigned loads':''].filter(Boolean).join(' · ')||'Within entered limits']
- })
+ check(!filled(x.hz)||pos(x.hz,'rated Hz')===60,'Published generator tests are at 60 Hz only.')
+ metrics['Catalog standby kW']=g.kw
+ metrics['Catalog standby kVA']=g.kva
+ if((filled(x.engine)&&pos(x.engine,'unit kW')!==g.kw)||
+    (filled(x.rating)&&![g.kva,g.kw/.8].includes(pos(x.rating,'unit kVA')))){
+  notes.push('HOLD · entered ratings differ from the catalog standby unit. Verify duty and alternator selection.')
+  result.hold=true
+ }
+ notes.push(model+' · '+g.doc+' · '+g.set+' · 60 Hz'+(g.starts?' · 277/480 V three-phase.':'.'))
+ notes.push('Prototype reference only. Confirm configuration, excitation, site conditions and starting duty. No site waveform or bank capacity is inferred.')
+ if(event==='Motor start'){
+  const start=filled(x.start)?pos(x.start,'starting kVA'):null
+  const pf=filled(x.startpf)?pos(x.startpf,'starting PF',1):null
+  if(!g.starts){
+   metrics['Test start kVA']=422
+   metrics['Recovered voltage ≥ %']=90
+   metrics['Peak dip']='Unreported'
+   notes.push('Cummins used a lagging PF of 0.4 or lower. The 90% figure is recovered voltage. Peak dip and recovery time were not reported for this start.')
+   if(start!==null){metrics['Start vs test kVA']=start-422;metrics['Motor comparison']=start>422?'Above test':'Reference only';result.hold=true}
+   return result
+  }
+  const caps=[20,25,30,35]
+  result.columns=['Instantaneous dip %','Published start kVA']
+  result.rows=caps.map((v,i)=>[v,g.starts[i]])
+  notes.push('Inductive load bank at 0.3 PF. Published starting kVA at 20 / 25 / 30 / 35% instantaneous dip · '+g.starts.join(' / ')+'. No recovery trace or frequency limits for this event.')
+  if(!filled(x.dipCap)){metrics['Motor comparison']='Enter 20–35% ceiling';result.hold=true;return result}
+  const cap=val(x.dipCap,'motor start dip ceiling %',20,35)
+  const i=caps.findLastIndex(v=>v<=cap),point=g.starts[i]
+  metrics['Selected test dip %']=caps[i];metrics['Published start kVA']=point
+  if(cap!==caps[i])notes.push('Using the next lower published dip. Intermediate points are unverified.')
+  const reasons=[]
+  if(start===null)reasons.push('starting kVA')
+  if(pf!==.3)reasons.push('0.3 lagging PF')
+  if(w!==0||q!==0)reasons.push('zero preload')
+  if(!filled(x.units)||count(x.units,'units',100)!==1)reasons.push('single unit')
+  if(!filled(x.der)||pct(x.der,'site factor')!==1)reasons.push('100% site rating')
+  if(reasons.length||result.hold){
+   result.hold=true;metrics['Motor comparison']='Reference only'
+   if(reasons.length)notes.push('HOLD · point comparison requires '+reasons.join(', ')+'.')
+  }else{
+   metrics['Point margin kVA']=point-start
+   metrics['Motor comparison']=start>point?'Above selected point':'At or below point'
+   result.hold=start>point
+  }
+  return result
+ }
+ const off=event==='Full load off',record=off?g.off:g.on
+ check(record,'No load rejection test published in this report. Choose full load on or a different model.')
+ const [volt,vtime,freq,ftime]=record
+ const excursion=off?'rise':'dip'
+ const hz=freq==null?null:60*freq/100
+ metrics['Voltage '+excursion+' %']=volt;metrics['Voltage recovery s']=vtime
+ if(hz!=null){
+  metrics['Frequency '+excursion+' %']=freq
+  metrics['Frequency '+excursion+' Hz']=hz
+  metrics['Frequency recovery s']=ftime
+ }else metrics['Frequency response']='Unreported'
+ notes.push((g.starts?'Full load applied at unity PF.':'Full load '+(off?'rejection':'acceptance')+'. Test PF and voltage unspecified.')+' Recovery bands are unspecified. These times use the manufacturer’s recovery criteria.')
+ result.columns=['Prototype measure','Recorded','User limit','Comparison']
+ const assess=(key,value,limit)=>{
+  const status=limit===null?'No limit':value==null?'Unreported':value>limit+1e-10?'Above':'Within'
+  result.rows.push([key,value??'—',limit??'—',status])
+  if(limit!==null)metrics[key+' check']=status
+  if(status==='Above'||status==='Unreported')result.hold=true
+ }
+ const seconds=filled(x.testSec)?val(x.testSec,'recovery ceiling s'):null
+ assess('Voltage '+excursion+' %',volt,filled(x.testDip)?val(x.testDip,'voltage excursion %',0,100):null)
+ assess('Voltage time s',vtime,seconds)
+ assess('Frequency '+excursion+' Hz',hz,filled(x.testHz)?val(x.testHz,'frequency excursion Hz',0,60):null)
+ assess('Frequency time s',ftime,seconds)
+ return result
+}
+function generatorTrace(x,notes){
  const trace={}
  if(filled(x.trace)){
   const samples=lines(x.trace).map((r,i)=>{
@@ -351,7 +409,73 @@ api.generator=(p,x)=>{
   trace['Trace ends s']=samples.at(-1)[0]
   notes.push('Recovery is the first sample after the last excursion. It holds only through the supplied record. Check sample rate and observation duration.')
  }
- return out({...trace,'Preload kW':w,'Running kW':kw,'Running kVA':kva,'Start total kVA':sKva,'Start total kW':w+sKw,'Units for steady load':Math.max(1,required),'Units incl. step limits':withStep,'With one spare':withStep+1},['Case','Units','Engine %','Alternator %','Step kW/unit','Start kVA/unit','Review'],rows,[...notes,a&&!x.exclude?'Bus demand is the preload. Exclude the new step from that bus.':'',a?.mixed?'Mixed-phase demand. Check individual phases.':'','Verify voltage and frequency recovery with manufacturer transient curves at this preload.'])
+ return trace
+}
+api.generator=(p,x)=>{
+ const network=x.bus?net(p,x.season):null,a=network?.items.get(x.bus)
+ if(a?.live)acTotals(p,network,x.season,a)
+ const notes=[...(network?.notes||[])]
+ if(network?.offline.length)notes.push(network.offline.length+' offline loads excluded.')
+ check(!x.bus||a?.live,'Select an energized bus.')
+ let removed=null
+ if(a?.input)notes.push('Selected converter uses AC input demand.')
+ const prototype=filled(x.genTest)&&x.genTest!=='Manual'
+ let w=a?(a.input||a).kw:prototype&&!filled(x.pre)?null:val(x.pre,'preload kW')
+ let q=a?(a.input||a).kvar:w===null?null:w?prototype&&!filled(x.prepf)?null:reactive(w,pos(x.prepf,'preload PF',1)):0
+ if(a&&x.exclude){
+  const tree=[a]
+  for(const q of tree)tree.push(...q.children)
+  const l=tree.flatMap(b=>b.loads).find(l=>l.id===x.exclude)
+  check(l,'The new step must be a supplied load in the chosen preload scope.')
+  const c=tree.find(b=>b.loads.includes(l))?.input
+  let y=D.watts(p,l,x.season)
+  if(c){
+   const kw=y.kw*100/c.eta
+   y={kw,kvar:reactive(kw,c.pf)}
+   notes.push('Step exclusion removes the AC input share. Charger demand remains in preload. Enter the new step on the input side.')
+  }
+  removed=y
+  w=Math.max(0,w-y.kw);q=Math.max(0,q-y.kvar)
+  notes.push(l.tag+' removed from preload. Its new duty uses the entered step.')
+ }
+ const trace=generatorTrace(x,notes)
+ if(network?.loose.length)notes.push('HOLD · assign missing loads before generator selection.')
+ const demo=prototype?generatorPrototype(p,x,w,q,notes):null
+ if(demo){
+  const required=['step','pf','start','startpf','units','rating','engine','der','limit'].filter(k=>!filled(x[k]))
+  if(w===null)required.push('pre')
+  if(q===null&&w)required.push('prepf')
+  if(required.length){
+   const labels={pre:'existing kW',prepf:'existing PF',step:'added kW',pf:'added PF',start:'starting kVA',startpf:'starting PF',units:'units',rating:'unit kVA',engine:'unit kW',der:'site %',limit:'running target'}
+   notes.push('Sizing withheld. Still needed for the bank calculation · '+required.map(k=>labels[k]).join(', ')+'.')
+   return out({...demo.metrics,...trace,'Bank sizing':'Incomplete'},demo.columns,demo.rows,notes)
+  }
+ }
+ const step=pos(x.step,'added running kW'),sq=reactive(step,pos(x.pf,'step PF',1))
+ const changed=removed&&(Math.abs(removed.kw-step)>1e-6||Math.abs(removed.kvar-sq)>1e-6)
+ if(changed)notes.push('Check replacement duty · excluded '+removed.kw.toFixed(2)+' kW / '+removed.kvar.toFixed(2)+' kvar, added '+step.toFixed(2)+' kW / '+sq.toFixed(2)+' kvar.')
+ const start=pos(x.start,'starting kVA'),startPF=pos(x.startpf,'starting PF',1)
+ const rating=pos(x.rating,'unit kVA'),engine=pos(x.engine,'engine kW',rating),der=pct(x.der,'site factor')
+ const maxStep=prototype&&!filled(x.maxStep)?null:pos(x.maxStep,'per-unit step limit kW')
+ const maxStart=prototype&&!filled(x.maxStart)?null:pos(x.maxStart,'per-unit starting limit kVA')
+ // Published single-unit prototype points are not site limits and cannot be added across units.
+ if(!maxStep||!maxStart)notes.push('HOLD · enter site-specific '+[!maxStep?'step kW':'',!maxStart?'start kVA':''].filter(Boolean).join(' and ')+' per unit for transient unit counts.')
+ const num=count(x.units,'units',100),target=pct(x.limit,'running target')
+ const kw=w+step,kva=hyp(kw,q+sq),sKw=start*startPF,sKva=hyp(w+sKw,q+start*Math.sqrt(1-startPF**2))
+ const required=Math.ceil(Math.max(kw/(engine*der*target),kva/(rating*der*target))-1e-12)
+ const withStep=maxStep&&maxStart?Math.max(1,required,Math.ceil(Math.max(Math.max(sKw,step)/maxStep,start/maxStart)-1e-12)):null
+ const rows=[num,num-1].map(n=>{
+  if(!n)return ['N−1',0,'—','—','—','—','No supply']
+  const k=n*der,flags=[]
+  if(kw>engine*k*target+1e-9)flags.push('Engine')
+  if(kva>rating*k*target+1e-9)flags.push('Alternator')
+  if(!maxStep||!maxStart)flags.push('HOLD · limits missing')
+  if(demo?.hold)flags.push('HOLD · review prototype')
+  if(maxStep&&Math.max(sKw,step)>n*maxStep)flags.push('Step kW')
+  if(maxStart&&start>n*maxStart)flags.push('Starting kVA')
+  return [n===num?'All units':'N−1',n,kw*100/(engine*k),kva*100/(rating*k),Math.max(sKw,step)/n,start/n,[...flags,changed?'Review replacement':'',network?.loose.length?'HOLD · unassigned loads':''].filter(Boolean).join(' · ')||'Within entered limits']
+ })
+ return out({...demo?.metrics,...trace,'Preload kW':w,'Running kW':kw,'Running kVA':kva,'Start total kVA':sKva,'Start total kW':w+sKw,'Units for steady load':Math.max(1,required),'Units incl. step limits':withStep??'Withheld','With one spare':withStep?withStep+1:'Withheld'},['Case','Units','Engine %','Alternator %','Step kW/unit','Start kVA/unit','Review'],rows,[...notes,a&&!x.exclude?'Bus demand is the preload. Exclude the new step from that bus.':'',a?.mixed?'Mixed-phase demand. Check individual phases.':'','Verify voltage and frequency recovery with manufacturer transient curves at this preload.'])
 }
 // 06  Motor mechanical model. Linear interpolation of net torque between speed stations.
 const lines=s=>String(s||'').trim().split(/\n/).map(r=>r.trim().split(/[,;\t ]+/))
@@ -408,6 +532,14 @@ api.motor=(p,x)=>{
 }
 // 07  Compare an entered drive against cyclic motor current and manufacturer limits.
 api.drive=(p,x)=>{
+ if(x.driveMode==='Regeneration'){
+  const b=D.braking(p,x)
+  return out({'Review':b.flags.length?'HOLD':'Screen only','Returned kW':-b.kw,'Returned kWh':b.energy,'Line RMS A at 480 V':b.amps,'Line kVA':b.kva,'Motor limit A':b.allowed,'Nominal line A':b.nominal,
+   'Sink margin kW':b.sink===null?'Unverified':b.sink+b.kw,...(b.loss===null?{}:{'Conversion loss kW':b.loss})},
+   ['Case','Grid kW','Grid kvar','Braking A','Seconds'],[['ACS880-11-'+b.key,b.kw,b.kvar,b.motor,b.seconds]],
+   [b.note,'Negative grid kW denotes returned power. Positive kvar denotes absorption. Constant duty without voltage boost. Use Linked braking in Load flow or Parallel sources & loops to study one linked drive.'])
+ }
+ check(!x.driveMode||x.driveMode==='Motoring','Select a drive operating state.')
  const m=shaftData(p,x),v=pos(x.supply,'input V'),eff=pct(x.deff,'drive efficiency')
  const dpf=pos(x.truepf,'true input PF',1),amps=pos(x.fla,'nameplate motor A')
  const disp=x.asset&&p?.nodes?.find(n=>n.id===x.asset)?.spec?.linePF
@@ -594,6 +726,7 @@ const conj=([r,x])=>[r,-x],mag=z=>hyp(...z),scale=(z,a)=>z.map(v=>v*a)
 function div(z,y){const d=mag(y);check(d>1e-14,'Zero impedance or collapsed voltage.');return scale(mul(z,conj(y)),1/(d*d))}
 const sub=(a,b)=>add(a,scale(b,-1))
 api.flow=(p,x)=>{
+ const driveCase=D.brakingCase(p,x.driveCase)
  const a=net(p,x.season),live=a.ordered.filter(q=>q.live)
  check(live.length,'No live buses.')
  const ref=val(x.slack,'slack %',50,150)/100,low=val(x.low,'lower voltage %',1,150),high=val(x.high,'upper voltage %',1,200)
@@ -630,11 +763,12 @@ api.flow=(p,x)=>{
    }
   }else if(!['generator','utility'].includes(kind))notes.push(q.label+' assumed to be a regulated incoming source.')
   if(D.electronic(n)){
-   const c=D.converterDemand(p,n,q.loads,x.season)
+   const c=driveCase.read(n,q.loads,x.season)
    b.input=c;b.s=[c.kw/1000,c.kvar/1000];notes.push(c.note)
   }else for(const l of q.loads){const z=D.watts(p,l,x.season);b.s=add(b.s,[z.kw/1000,z.kvar/1000])}
   buses.set(q.id,b)
  }
+ const braking=driveCase.finish()
  const order=[...buses.values()],reverse=order.slice().reverse()
  function currents(){
   for(const b of order)b.i=conj(div(b.s,b.v))
@@ -663,11 +797,19 @@ api.flow=(p,x)=>{
    issues.splice(0,issues.length,...issues.filter(t=>t==='Low V'||t==='High V'))
    let rms=amps
    if(b.input.inputPF){
-    rms=b.input.kw*1000/(rt*volts*b.input.inputPF)
+    rms=Math.abs(b.input.kw)*1000/(rt*volts*b.input.inputPF)
     notes.push(q.label+' · estimated input RMS '+rms.toFixed(2)+' A at true PF '+b.input.inputPF+'. Bus current and feeder losses use fundamental current only.')
    }else issues.push('RMS input unverified')
+   if(b.input.regen){
+    if(b.input.flags.length)issues.push('HOLD · review braking limits')
+    if(rms>b.input.nominal+1e-8)issues.push('Above nominal I1')
+   }
    if(+q.n.spec?.inputA>0&&rms>+q.n.spec.inputA)issues.push('Input A')
    if(!(q.n.spec?.inputA>0))issues.push('Input rating unchecked')
+  }
+  if(braking&&!b.parent&&flow[0]<-1e-7){
+   issues.push(D.kind(q.n)==='utility'?'Verify grid export':'HOLD · reverse power')
+   notes.push(q.label+' · '+(-flow[0]).toFixed(2)+' kW returned to source. Check reverse power protection and the permitted export at this source.')
   }
   if(issues.length)flags++
   return [q.label+(D.electronic(q.n)?' · input':''),volts,mag(v)*100,Math.atan2(v[1],v[0])*180/Math.PI,amps,flow[0],flow[1],heat[0],heat[1],issues.join(' · ')||'—']
@@ -680,7 +822,7 @@ api.flow=(p,x)=>{
  if(order.every(b=>!mag(b.s)))notes.push('No live demand in this load case.')
  const error=mag(sub(source,add(loads,loss)))
  check(error<1e-6*Math.max(1,mag(source)),'Power balance outside tolerance.')
- return out({'Source kW':source[0],'Source kvar':source[1],'Loss kW':loss[0],'Loss kvar':loss[1],'Lowest V %':Math.min(...rows.map(r=>r[2])),'Flags':flags,'Iterations':iteration,'Balance error VA':error*1000},['Bus','V L–L','V %','Angle °','Bus A','Received kW','kvar','Incomer loss kW','Incomer kvar','Limits'],rows,notes)
+ return out({...(braking?{'Returned kW':-braking.kw}:{}),'Source kW':source[0],'Source kvar':source[1],'Loss kW':loss[0],'Loss kvar':loss[1],'Lowest V %':Math.min(...rows.map(r=>r[2])),'Flags':flags,'Iterations':iteration,'Balance error VA':error*1000},['Bus','V L–L','V %','Angle °','Bus A','Received kW','kvar','Incomer loss kW','Incomer kvar','Limits'],rows,notes)
 }
 // 12  Positive, negative and zero sequence Thevenin equivalents at the study point.
 // Currents are symmetrical RMS kA, impedances in ohms. Z0 excludes separately entered neutral.
@@ -776,6 +918,7 @@ api.links=(id,p,x)=>{
   if(id==='motor'&&!n)for(const key of ['rpm','lra','poles'])if(filled(spec[key]))values[key]=spec[key]
  }
  if(!n)return values
+ if(id==='drive'&&D.abbType(n))values.regenModel=D.abbType(n)
  if(['generator','ground','drive','motor'].includes(id)&&D.frequency(p,n))values.hz=D.frequency(p,n)
  for(const [key,path] of Object.entries(mapping[id]||{})){
   const value=path.startsWith('spec.')?n.spec?.[path.slice(5)]:n[path]
@@ -806,6 +949,10 @@ api.focus=(id,p,inputs)=>{
   const c=p.operatingCases?.find(c=>'case:'+c.name===x.op)
   check(x.op==='normal'||D.compatible(p,c),'Check the operating case.')
   p={...p,switches:x.op==='normal'?{}:c.switches}
+ }
+ if(id==='drive'&&x.driveMode==='Regeneration'){
+  const b=D.braking(p,x)
+  return {...x,inputKW:-b.kw,truepf:b.inputPF,supply:480}
  }
  if(x.load&&['motor','drive'].includes(id)){
   const m=shaftData(p,x)
@@ -843,12 +990,14 @@ api.focus=(id,p,inputs)=>{
  return x
 }
 api.run=(id,p,x)=>{
+ if(id==='mesh'&&x.driveCase==='Linked braking')check(x.references?.filter(r=>r.type==='mesh').length===1,'Link the complete project network to apply braking.')
  if(x.references?.length||x.inheritPlanning?.length){
   check(reuse,'Linked inputs require the current version.')
   x=reuse.resolve(id,p,x,api)
  }
  if(id==='flash'&&x.timing==='Curve'&&x.tcCase){
   const entry=p.powerStudies?.coord?.cases?.find(c=>c.name===x.tcCase)
+  check([undefined,'','Manual envelopes'].includes(entry?.inputs?.coordMode),'Use verified total clearing curves for arc flash. Relay and breaker screens cannot supply clearing times.')
   if(entry?.inputs.references?.length){
    x={...x,curveOrigin:x.tcCase,tc:reuse.resolve('coord',p,entry.inputs,api).down,tcCase:''}
   }

@@ -51,13 +51,172 @@ function at(a,i){
 }
 const lower='200 10\n500 1.2\n1200 .24\n3000 .07\n20000 .035'
 const upper='100 50\n600 4\n1500 .8\n5000 .37\n20000 .28'
-add('coord','Protection coordination','Check the closest approach of downstream total clearing and upstream earliest operation.',
- [txt('downName','Downstream device'),txt('upName','Upstream device'),['lo','Minimum through A'],['hi','Maximum through A'],['margin','Required interval s'],['scale','Upstream A per downstream A',1],list('down','Downstream max · A and total s'),list('up','Upstream min · A and operate s')],
- {downName:'Feeder',upName:'Main',lo:250,hi:15000,margin:.2,down:lower,up:upper},
- 'Enter one current and time per row. Use primary RMS amperes at each device. Include tolerances, CT and breaker delays in the envelopes. Fixed current ratio only. Split changes of slope at each knee. Log–log interpolation tests all breakpoints and internal extrema. Current-limiting performance, simultaneous sources, transfer logic and instantaneous overlap need manufacturer data.',
+// SEL RTAC PowerSystemProtection, date code 20180920, Tables 1–2, p. 9.
+// https://cdn.selinc.com/assets/Literature/Miscellaneous/RTAC%20Library%20Extension%20Manuals/PowerSystemProtection.pdf?v=20181019-202244#page=9
+// Schneider Sepam series 20, PCRED301005EN, Phase overcurrent and Tripping curves.
+// https://download.se.com/files?p_Doc_Ref=PCRED301005EN&p_File_Name=PCRED301005EN_14.pdf&p_enDocType=User+guide#page=78
+// [A,B,p] for TD (A/(M^p-1)+B). Sepam type 1.2 is normalized to T at 10 Is.
+const curves={
+ 'SEL U3':[3.88,.0963,2],'SEL U1':[.0104,.0226,.02],'SEL U2':[5.95,.180,2],
+ 'SEL U4':[5.67,.0352,2],'SEL U5':[.00342,.00262,.02],
+ 'SEL C1':[.14,0,.02],'SEL C2':[13.5,0,1],'SEL C3':[80,0,2],'SEL C4':[120,0,1],'SEL C5':[.05,0,.04],
+ 'Sepam 20 SIT':[10**.02-1,0,.02],'Sepam 20 VIT':[9,0,1],'Sepam 20 EIT':[99,0,2],
+ 'IEC standard':[.14,0,.02],'IEC very':[13.5,0,1],'IEC extreme':[80,0,2],
+ 'IEEE moderate':[.0515,.114,.02],'IEEE very':[19.61,.491,2],'IEEE extreme':[28.2,.1217,2]
+}
+const laws=Object.keys(curves),sepam=v=>String(v).startsWith('Sepam 20 ')
+function lawNotes(...names){
+ return [names.some(v=>v.startsWith('SEL '))&&'SEL RTAC PowerSystemProtection, 20180920, p. 9, Tables 1–2. Confirm the selected law and dial range on your relay.',
+ names.some(sepam)&&'Schneider Sepam series 20, PCRED301005EN, type 1.2 phase IDMT. T in seconds at 10 Is. Timing flattens at the lower of 20 Is and 40 In. Verify setting resolution and tolerances.']
+}
+function inverse(law,pickup,dial,rated,ratio=1,factor=1){
+ check(laws.includes(law),'Select the inverse law.')
+ const [a,b,p]=curves[law],ref=pickup/ratio
+ let cap=Infinity
+ if(sepam(law)){
+  const In=num(rated,'Sepam CT primary rating In')
+  check(pickup/In>=.1-1e-12&&pickup/In<=2.4+1e-12,'Sepam 20 requires Is between 0.1 and 2.4 times In.')
+  check(dial>=.1&&dial<=12.5,'Enter Sepam T at 10 Is in seconds (0.1–12.5).')
+  cap=Math.min(20*pickup,40*In)/ratio
+ }
+ const active=i=>sepam(law)?i>=1.2*ref:i>ref
+ const time=i=>active(i)?factor*dial*(a/Math.expm1(p*Math.log(Math.min(i,cap)/ref))+b):Infinity
+ const half=i=>p*Math.log(i/ref)/2
+ return {active,cap,time,
+  logSlope:i=>Math.log(factor*dial*a*p)-2*Math.log(2*Math.sinh(half(i))),
+  curvature:i=>p/Math.tanh(half(i))}
+}
+// dT/d(log I) = -TD A p / (4 sinh²(p log M / 2)). Compare slope
+// magnitudes for the two relays up to the first plateau. The derivative
+// of their log ratio can cross zero only once: at every zero its derivative
+// has sign p_up²-p_down². Equal powers give a monotone or constant ratio.
+function pairPoints(d,u,l,h){
+ const end=Math.min(d.cap,u.cap,h),points=new Set([l,h])
+ for(const i of [d.cap,u.cap])if(i>l&&i<h)points.add(i)
+ const root=(a,b,f)=>{
+  const va=f(a),vb=f(b)
+  if(!(va*vb<0))return
+  for(let j=0;j<62;j++){
+   const c=Math.sqrt(a*b),v=f(c)
+   if(!v||a===c||b===c)return c
+   if(v*va<0)b=c
+   else a=c
+  }
+  return Math.sqrt(a*b)
+ }
+ if(end>l){
+  const mid=root(l,end,i=>u.curvature(i)-d.curvature(i))
+  const split=mid?[l,mid,end]:[l,end]
+  if(mid)points.add(mid)
+  for(let j=1;j<split.length;j++){
+   const x=root(split[j-1],split[j],i=>d.logSlope(i)-u.logSlope(i))
+   if(x)points.add(x)
+  }
+ }
+ // Extra samples for the log-log plot, independent of the extrema search.
+ for(let j=1;j<32;j++)points.add(l*(h/l)**(j/32))
+ return [...points].sort((a,b)=>a-b)
+}
+function relayPair(x,l,h,m,r){
+ check(!x.references?.some(b=>b.curveCase||b.fields?.some(k=>['up','down'].includes(k))),'Unlink manual curves before comparing relay settings.')
+ const br=num(x.downOpen,'downstream trip path and breaker time')
+ const d=inverse(x.downLaw,num(x.downPickup,'downstream pickup'),num(x.downDial,'downstream dial'),x.downIn,1,1+num(x.downTol,'downstream added time %',0)/100)
+ const u=inverse(x.upLaw,num(x.upPickup,'upstream pickup'),num(x.upDial,'upstream dial'),x.upIn,r,1-num(x.upTol,'upstream deduction %',0,99.999)/100)
+ check(d.active(l)&&u.active(l),'Both 51 elements must operate at minimum through current. Check pickups, ratio and fault range. Sepam type 1.2 starts at 1.2 Is.')
+ const rows=pairPoints(d,u,l,h).map(i=>{
+  const s=d.time(i)+br,t=u.time(i),delta=t-s
+  return [i,i*r,s,t,delta,delta>0&&delta+1e-12>=m?'Screen only':'HOLD']
+ })
+ const w=rows.reduce((a,b)=>a[4]<=b[4]?a:b)
+ return result({'Interval review':w[5],'Minimum interval s':w[4],'At downstream A':w[0],'Reserve s':w[4]-m},
+ ['Through A','Upstream A','Clears s','Operates s','Interval s','Review'],rows,
+ [(x.downName||'Downstream')+' ('+x.downLaw+') → '+(x.upName||'Upstream')+' ('+x.upLaw+'). Fully reset 51 elements only. Time adjustments apply to relay time before downstream breaker delay.',
+  'Verify actual device bands, CT errors, minimum operating time, instantaneous elements and logic. Use verified total clearing envelopes for damage or arc flash studies.',...lawNotes(x.downLaw,x.upLaw)],
+ {plot:[rows.map(q=>[q[0],q[2]]),rows.map(q=>[q[0],q[3]]),l,h,w,'51 clearing','51 operating']})
+}
+const pairFields=[sel('downLaw','Downstream curve',laws),['downPickup','51 pickup · primary A'],['downDial','Dial or Sepam T at 10 Is (s)'],['downIn','Sepam In · CT primary A'],['downTol','Add to relay time (%)',0],['downOpen','Trip path + breaker (s)'],
+ sel('upLaw','Upstream curve',laws),['upPickup','51 pickup · primary A'],['upDial','Dial or Sepam T at 10 Is (s)'],['upIn','Sepam In · CT primary A'],['upTol','Deduct from relay time (%)',0]]
+// Schneider Electric 48049-137-05, long-time protection. Use only published
+// current multiples. Preserve nonlinear limits and special minimum delays.
+// https://productinfo.se.com/micrologic_literature/48049-137-05-micrologic-5.0p-and-6.0p-electronic-trip-units-instruction-bulletin/English/48049-137-05-Eng%20%28bookmap%29_0000407232.xml/%24/Long-TimeProtection-BA615E23
+const longDelay={
+ 'Standard I²t':[[12.5,25,50,100,200,300,400,500,600],
+      [.5,1,2,4,8,12,16,20,24],
+      [.34,.69,1.38,2.7,5.5,8.3,11,13.8,16.6]],
+ DT:[[0.52,1,2,4,8,12,16,20,24],
+      [0.52,1,2,4,8,12,16,20,24],
+      [0.52,1,2,4,8,12,16,16.6,16.6],
+      [0.52,1,2,4,8,12,16,16.6,16.6]],
+ SIT:[[1.9,3.8,7.6,15.2,30.4,45.5,60.7,75.8,91],
+      [0.7,1,2,4,8,12,16,20,24],
+      [0.7,0.88,1.77,3.54,7.08,10.6,14.16,17.7,21.2],
+      [0.7,0.8,1.43,2.86,5.73,8.59,11.46,14.33,17.19]],
+ VIT:[[1.9,7.2,14.4,28.8,57.7,86.5,115.4,144.2,173.1],
+      [0.7,1,2,4,8,12,16,20,24],
+      [0.7,0.81,1.63,3.26,6.52,9.8,13.1,16.34,19.61],
+      [0.7,0.75,1.14,2.28,4.57,6.86,9.13,11.42,13.7]],
+ EIT:[[12.5,25,50,100,200,300,400,500,600],
+      [0.7,1,2,4,8,12,16,20,24],
+      [0.7,0.69,1.38,2.7,5.5,8.3,11,13.8,16.6],
+      [0.7,0.7,0.7,1.41,2.82,4.24,5.45,7.06,8.48]],
+ HVF:[[164.5,329,658,1316,2632,3950,5265,6581,7900],
+      [0.7,1,2,4,8,12,16,20,24],
+      [0.7,0.7,1.1,1.42,3.85,5.78,7.71,9.64,11.57],
+      [0.7,0.7,0.7,0.7,1.02,1.53,2.04,2.56,3.07]]
+}
+const ml='MicroLogic 5.0P / 6.0P',et='Eaton LGS + QBHW'
+const mlFields=[sel('mlCurve','Long-time curve',Object.keys(longDelay)),['mlSensor','Sensor In (A)'],['mlPickup','Ir / In · 0.4 to 1.0'],
+ sel('mlDelay','Delay at 6 Ir (s)',['Select setting','Minimum','1','2','4','8','12','16','20','24']),
+ sel('mlShort','tsd = 0.4 off?',['Check setting','Yes','No'])]
+const etFields=[['lineFault','LGS340032GC · available kA'],['branchFault','QBHW2035 · available kA']]
+function mlPoints(x){
+ const curve=x.mlCurve,tab=longDelay[curve]
+ check(Object.hasOwn(longDelay,curve),'Select a published curve.')
+ const standard=curve==='Standard I²t',j=mlFields[3][3].indexOf(String(x.mlDelay))-1
+ check(j>=0,'Choose the delay at 6 Ir. Minimum selects the leftmost published setting.')
+ const ir=num(x.mlSensor,'sensor A')*num(x.mlPickup,'Ir / In',.4,1)
+ if(standard&&!j)check(['Yes','No'].includes(x.mlShort),'Confirm the short-time setting for the minimum I²t delay.')
+ const rows=tab.map((row,i)=>{
+  const multiple=[1.5,6,7.2,10][i]
+  const t=standard&&!j&&i===2&&x.mlShort==='Yes'?.5:row[j]
+  let minus=!i&&!standard&&curve!=='DT'?30:20
+  if(!j&&i===3&&['SIT','VIT'].includes(curve))minus=60
+  if(['EIT','HVF'].includes(curve)){
+   if(!j&&i===1)minus=40
+   if(!j&&i>=2)minus=60
+   if(curve==='EIT'&&i===3&&[1,2].includes(j))minus=40
+   if(curve==='HVF'&&i===2&&[1,2].includes(j))minus=40
+   if(curve==='HVF'&&i===3&&[1,2,3].includes(j))minus=j===1?60:40
+  }
+  return [multiple,ir*multiple,t*(1-minus/100),t,minus]
+ })
+ return result({'Element':'Long time only','Ir A':ir,'Lower pickup A':ir*1.05,'Upper pickup A':ir*1.2,'Delay at 6 Ir s':tab[1][j]},
+  ['× Ir','Primary A','Earliest s','Latest s','Negative tolerance %'],rows,
+  ['Schneider Electric 48049-137-05 · '+ml+' · '+curve+'. Verify the actual sensor, rating plug and available dial positions.',
+   'Tabulated points with reset thermal memory. Short-time or instantaneous pickup may override this element. Excludes interruption time. Do not use these points as total clearing times.'])
+}
+// Eaton IA01200002E, p. 5, Table 2. Specific 208Y/120 V worked pair.
+// LGS340032GC (400 A sensor at C) and QBHW2035 are matching product selections.
+function eatonPair(x){
+ const line=num(x.lineFault,'line fault kA'),branch=num(x.branchFault,'branch fault kA')
+ check(branch<=line,'This radial example excludes downstream fault sources. Review both fault levels.')
+ const rows=[['LGS at 225 A · interrupting',line,85],['QBHW 35 A · interrupting',branch,22],['Table 2 · selectivity',branch,14.4]].map(([k,a,b])=>[k,a,b,b-a,status(a<=b)])
+ return result({'System':'208Y/120 V only','Table review':rows.every(r=>r[3]>=0)?'Screen only':'HOLD','Selectivity margin kA':14.4-branch},
+  ['Limit','Available kA','Limit kA','Margin kA','Review'],rows,
+  ['Eaton IA01200002E · Example 1. Compare RMS symmetrical duty with the 400 A LG electronic frame set to 225 A and two-pole 35 A QBHW. Eaton uses the next 40 A row for this branch.',
+   'Use only on the stated grounded wye system. Review low-current magnetic and short-delay coordination separately. Verify exact devices, settings, voltage and individual interrupting ratings. No series rating inferred.'])
+}
+add('coord','Protection coordination','Compare relay settings and clearing envelopes or check published breaker limits.',
+ [sel('coordMode','Comparison',['Manual envelopes','Relay pair',ml,et]),...mlFields,...etFields,txt('downName','Downstream device'),txt('upName','Upstream device'),['lo','Minimum through A'],['hi','Maximum through A'],['margin','Required interval s'],['scale','Upstream A per downstream A',1],...pairFields,list('down','Downstream max · A and total s'),list('up','Upstream min · A and operate s')],
+ {mlSensor:400,mlPickup:.8,mlDelay:'4',lineFault:67,branchFault:10.968,downName:'Feeder',upName:'Main',lo:250,hi:15000,margin:.2,down:lower,up:upper,downPickup:100,downIn:100,downDial:1,downOpen:.066,upPickup:200,upIn:200,upDial:4,downTol:5,upTol:5},
+ 'Relay pair uses primary amperes, a fixed current ratio and fully reset inverse laws. Enter SEL dial, IEC multiplier or Sepam T in seconds at 10 Is. Set both time adjustments to zero for nominal comparison. Manual envelopes use one current and time per row. Include tolerances, CT and breaker delays. Split changes of slope at each knee. Log–log interpolation tests all breakpoints and internal extrema. Current-limiting performance, simultaneous sources, transfer logic and instantaneous overlap need manufacturer data.',
  x=>{
+ if(x.coordMode===ml)return mlPoints(x)
+ if(x.coordMode===et)return eatonPair(x)
  const l=num(x.lo,'minimum'),h=num(x.hi,'maximum'),m=num(x.margin,'interval',0),r=num(x.scale,'ratio')
  check(h>l,'Maximum through current must exceed minimum.')
+ if(x.coordMode==='Relay pair')return relayPair(x,l,h,m,r)
+ check(!x.coordMode||x.coordMode==='Manual envelopes','Select the coordination method.')
  const a=curve(x.down,'downstream'),b=curve(x.up,'upstream').map(([i,t])=>[i/r,t])
  const k=[...new Set([l,h,...a.map(t=>t[0]),...b.map(t=>t[0])].filter(i=>i>=l&&i<=h))].sort((u,v)=>u-v)
  const all=k.slice()
@@ -73,27 +232,35 @@ add('coord','Protection coordination','Check the closest approach of downstream 
  const w=rows.reduce((a,b)=>a[4]<b[4]?a:b)
  return result({'Interval review':w[5],'Minimum interval s':w[4],'At downstream A':w[0],'Reserve s':w[4]-m},['Through A','Upstream A','Clears s','Operates s','Interval s','Review'],rows,
  [(x.downName||'Downstream')+' → '+(x.upName||'Upstream')+'. Envelope comparison only. Verify selectivity tables and high-current limits separately.'],{plot:[a,b,l,h,w]})
+},{lineFault:'208Y/120 V · 225 A LG electronic → 35 A QBHW · RMS symmetrical',mlCurve:'Schneider Electric · published long-time points',downLaw:'Downstream · clearing',upLaw:'Upstream · operation'},(k,x)=>{
+ if(k==='coordMode'||k==='evidence')return true
+ if(k==='mlShort')return x.coordMode===ml&&x.mlCurve==='Standard I²t'&&x.mlDelay==='Minimum'
+ if(mlFields.some(f=>f[0]===k))return x.coordMode===ml
+ if(etFields.some(f=>f[0]===k))return x.coordMode===et
+ if([ml,et].includes(x.coordMode))return false
+ const pair=x.coordMode==='Relay pair'
+ if(k==='up'||k==='down')return !pair
+ if(k==='downIn'||k==='upIn')return pair&&sepam(x[k.slice(0,-2)+'Law'])
+ return pair||!pairFields.some(f=>f[0]===k)
 })
-const curves={'SEL U3':[3.88,.0963,2],'IEC standard':[.14,0,.02],'IEC very':[13.5,0,1],'IEC extreme':[80,0,2],'IEEE moderate':[.0515,.114,.02],'IEEE very':[19.61,.491,2],'IEEE extreme':[28.2,.1217,2]}
 add('relay','Relay & CT check','Convert relay pickups to primary amps and calculate 50/51 operation and clearing times.',
- [sel('law','Inverse curve',Object.keys(curves)),['ctr','CT ratio primary ÷ secondary'],['pickup','51 pickup secondary A'],['dial','Time dial or multiplier'],['delay','51 adder s',0],['floor','51 minimum s',0],['instant','50 pickup secondary A · optional'],['definite','50 delay s',0],['open','Trip path + breaker s'],['loadA','Maximum load primary A'],['burden','Loop burden Ω incl. CT'],['limitV','Available CT excitation V'],list('faults','Primary fault A · one per line')],
- {ctr:120,pickup:4,dial:1,instant:80,definite:.04,open:.066,loadA:385,burden:.65,limitV:100,faults:'1200\n3500\n12500'},
+ [sel('law','Inverse curve',laws),['sepamIn','Sepam In · CT primary A'],['ctr','CT ratio primary ÷ secondary'],['pickup','51 pickup secondary A'],['dial','Dial, multiplier or Sepam T at 10 Is (s)'],['delay','51 adder s',0],['floor','51 minimum s',0],['instant','50 pickup secondary A · optional'],['definite','50 delay s',0],['open','Trip path + breaker s'],['loadA','Maximum load primary A'],['burden','Loop burden Ω incl. CT'],['limitV','Available CT excitation V'],list('faults','Primary fault A · one per line')],
+ {ctr:120,sepamIn:600,pickup:4,dial:1,instant:80,definite:.04,open:.066,loadA:385,burden:.65,limitV:100,faults:'1200\n3500\n12500'},
  '51 time = dial × [A / (M^p − 1) + B], with M = current / pickup. Add the entered constant after the minimum. Earliest of 50 and 51 plus output and interruption time. CT voltage is a steady-state burden screen only. Separately verify transient saturation, allowable curve range, relay firmware, logic, wiring and tolerances.',
  x=>{
- const [a,b,p]=Object.hasOwn(curves,x.law)?curves[x.law]:[]
- check(a,'Select the inverse law.')
  const r=num(x.ctr,'CT ratio'),i=r*num(x.pickup,'51 pickup'),td=num(x.dial,'time dial'),ins=filled(x.instant)?r*num(x.instant,'50 pickup'):Infinity
+ const device=inverse(x.law,i,td,x.sepamIn)
  const br=num(x.open,'trip and breaker time'),load=num(x.loadA,'maximum load',0)
  const burden=num(x.burden,'burden'),cap=num(x.limitV,'excitation voltage'),delay=num(x.delay,'adder',0),floor=num(x.floor,'minimum',0),d=num(x.definite,'50 delay',0)
  check(!filled(x.instant)||ins>i,'Check instantaneous versus inverse pickup.')
  const rows=lines(x.faults,1,'primary A',1e-9).map(([f])=>{
   const M=f/i,v=f*burden/r
-  const t=M>1?Math.max(floor,td*(a/(M**p-1)+b))+delay:Infinity
+  const t=Math.max(floor,device.time(f))+delay
   const z=f>=ins?d:Infinity,s=Math.min(t,z)
   return [f,f/r,M,v,t===Infinity?null:t,z===Infinity?null:z,s===Infinity?null:s+br,s===Infinity?'No pickup':v>cap?'CT burden':z<=t?'50':'51']
  })
- return result({'Review':status(load<Math.min(ins,i)&&rows.every(q=>q[6]!=null&&q[3]<=cap)),'51 primary A':i,'50 primary A':ins===Infinity?'Off':ins,'Load / 51 %':100*load/i},['Fault A','CT A','51 ×','CT V','51 s','50 s','Clear s','Governs'],rows,['Each row starts with a fully reset relay. Prior trips, thermal memory and delayed reset can shorten actual operating times. Check CT performance before using clearing times.'])
-})
+ return result({'Review':status(load<Math.min(ins,i)&&rows.every(q=>q[6]!=null&&q[3]<=cap)),'51 primary A':i,'50 primary A':ins===Infinity?'Off':ins,'Load / 51 %':100*load/i},['Fault A','CT A','51 ×','CT V','51 s','50 s','Clear s','Governs'],rows,['Each row starts with a fully reset relay. Prior trips, thermal memory and delayed reset can shorten actual operating times. Check CT performance before using clearing times.',...lawNotes(x.law)])
+},{},(k,x)=>k!=='sepamIn'||sepam(x.law))
 
 
 const metals=['Cu','Al'], sizes=C.reference().amps.map(a=>a[0]).filter(s=>s!=='16')
@@ -293,6 +460,7 @@ function arc(x,p){
  check(['Manual','Curve'].includes(x.timing),'Select the clearing time basis.')
  const tt=x.timing==='Curve',saved=x.tcCase&&tt?p.powerStudies?.coord?.cases?.find(c=>c.name===x.tcCase):null
  if(x.tcCase&&tt)check(saved,'Select a current coordination case.')
+ check([undefined,'','Manual envelopes'].includes(saved?.inputs?.coordMode),'Use verified total clearing curves for arc flash. Relay and breaker screens cannot supply clearing times.')
  const a=tt?curve(saved?saved.inputs.down:x.tc,'maximum total clearing'):null
  const ratio=tt?num(x.portion,'clearing-device A per bus A'):1
  const currents=[nominal,nominal*reduced]
@@ -397,23 +565,108 @@ add('stages','Load pickup & transfers','Follow running demand and short starting
  const starts=rows.map(a=>a[5]).filter(s=>s!==null)
  return result({'Peak kVA':Math.max(...rows.map(a=>a[3])),'Peak kW':Math.max(...rows.map(a=>a[1])),'Peak A':Math.max(...rows.map(a=>a[4])),'Peak start kVA':starts.length?Math.max(...starts):'Not evaluated','Flagged':rows.filter(a=>a[6]!=='Within inputs').length},['Stage','kW','kvar','kVA','A','Start kVA','Review'],rows,['Transient checks use total starting kVA, including preload, only on rows with inrush. Path currents are steady-state. Check transfer withstand and closing ratings, synchronization, frequency and recovery records.'])
 })
-add('battery','UPS & battery duty','Check DC discharge demand, UPS loading and recharge headroom over a duty cycle.',
- [['kw','UPS usable kW'],['kva','UPS usable kVA'],['eff','Inverter efficiency %'],['dc','Minimum bus V'],['age','Aging multiplier'],['temp','Temperature multiplier'],['reserve','Design reserve %'],['charge','Charger A'],['standing','Ongoing DC A'],['hours','Recharge hours'],['returnFactor','Charge return multiplier'],['capacity','Available battery Ah at duty'],list('dutyCycle','Minutes · UPS kW · PF · additional DC A')],
- {kw:160,kva:200,eff:94,dc:220,age:1.25,temp:1.1,reserve:10,charge:45,standing:10,hours:10,returnFactor:1.15,capacity:240,dutyCycle:'5 120 .9 5\n10 85 .85 2'},
- 'Use minimum DC voltage and separately verified battery capacity at the actual rate and end voltage. DC A includes all direct loads during each discharge interval. Recharge uses unadjusted discharged Ah and the return multiplier. Confirm actual cell curves, float and equalize voltages, aging, cable losses, bypass and redundancy.',
+// Manufacturer constant-power discharge data at 25 °C. Rows are final V/cell, ascending.
+// Leoch p. 1 uses W/cell and C10 = 100 Ah, max charge 0.25C. CSB RA260131 p. 2
+// uses W per 12 V battery. Keep source units until conversion at the lookup.
+const leoch=(name,watts)=>({
+ url:'https://www.leoch.com/pdf/reserve-power/agm-vrla/LHR/12V/'+name+'.pdf#page=1',
+ minutes:[5,10,15,20,30,45,60,90,120,180,240,300,480,600],ends:[1.60,1.67,1.70,1.75,1.80,1.85],
+ perCell:true,chargeA:25,upperV:14.4,watts
+})
+const batteries={
+ 'Leoch LHR12400W':leoch('LHR12400W',[
+  [689.7,510.5,408.3,332.3,236,168.5,131.5,94.6,74.7,55,44.6,37.6,25.6,21.2],
+  [680,502.8,400,327.3,232.6,165,129.8,92.8,73.4,54.5,44.1,37,25.4,20.9],
+  [655.9,495.2,393.9,322.4,227.1,161.9,127.6,90.6,72.1,53.1,43.3,36.6,25.1,20.8],
+  [617.2,489.1,389.1,318.4,219.2,157.7,124.8,88.4,70.3,51.8,42.4,36,24.9,20.6],
+  [572.6,468.7,372.8,305.1,209.9,151.8,120.1,85.5,68.1,50.1,41,35,24.5,20.5],
+  [506.7,420.6,334.5,273.8,198.9,143.8,113.4,81.1,64.9,48,39.5,33.7,24,20]
+ ]),
+ 'Leoch LHR12360W':leoch('LHR12360W',[
+  [620.8,459.4,365.5,299,219,159.7,128.2,91.7,73.9,55,44.6,37.4,25.6,21.2],
+  [612,452.5,360,292.3,214,157.1,125.7,90.1,73.4,54.5,44.2,37,25.5,20.9],
+  [590.3,445.7,354.5,280.4,206.6,153.3,122.3,87.7,71.5,53.1,43.3,36.4,25.2,20.8],
+  [555.5,440.2,350.2,264.9,198.6,145.5,117.6,84.4,69.3,51.6,42.5,36,24.9,20.6],
+  [515.4,421.8,335.6,243.9,184.9,137.6,111.3,79.9,66.5,49.9,41,34.9,24.5,20.5],
+  [456,378.5,301.1,227.4,172.5,130.1,105.6,76,63.3,48,39.3,33.7,23.9,20]
+ ]),
+ 'CSB HRL1234W':{
+  url:'https://csb-battery.com/wp-content/uploads/2026/03/CSB-Datasheet-HRL1234W-01312026.pdf#page=2',
+  minutes:[2,4,5,6,8,10,15,20,30,45,60,90],ends:[1.67,1.75,1.80],
+  perCell:false,chargeA:3.4,upperV:15,watts:[
+   [699,514,452,404,334,287,213,170,124,89.2,70.7,51],
+   [639,477,424,383,321,278,209,167,122,88.3,70.2,50.7],
+   [582,441,397,359,306,266,203,163,120,86.8,69.1,50.1]
+  ]
+ }
+}
+const budget='Ah budget',useBatteryTable=x=>filled(x.batteryModel)&&x.batteryModel!==budget
+add('battery','UPS & battery duty','Check UPS loading, battery discharge and recharge. Choose a battery model for a runtime and string count check.',
+ [['kw','UPS usable kW'],['kva','UPS usable kVA'],['eff','Minimum inverter efficiency %'],['dc','Minimum bus V at UPS'],
+ sel('batteryModel','Battery data',[budget,...Object.keys(batteries)]),['capacity','Available battery Ah at duty'],
+ ['blocks','12 V blocks in series per string'],['strings','Available parallel strings'],['dropV','Maximum DC circuit drop V'],
+ ['age','Aging multiplier'],['temp','Temperature multiplier'],['reserve','Design reserve %'],['charge','Charger current limit A'],['standing','Persistent DC A during recharge'],['hours','Recharge hours'],['returnFactor','Charge return multiplier'],list('dutyCycle','Minutes · UPS kW · PF · additional DC A')],
+ {kw:160,kva:200,eff:94,dc:220,blocks:22,strings:4,dropV:1,age:1.25,temp:1.1,reserve:10,charge:45,standing:10,hours:10,returnFactor:1.15,capacity:240,dutyCycle:'5 120 .9 5\n10 85 .85 2'},
+ 'Enter sequential intervals. Include all direct DC loads during discharge in the last column. Ah budget requires verified capacity at this duty and cutoff. A selected model uses published 25 °C constant-power points, with peak demand held over the entire duty. Enter the worst battery-to-UPS circuit drop at load and count only available, equally loaded strings. Use validated aging, temperature and reserve factors. Recharge uses raw Ah and the charge return factor.',
  x=>{
  const v=num(x.dc,'minimum DC'),eta=num(x.eff,'efficiency',1,100)/100,p=num(x.kw,'kW'),s=num(x.kva,'kVA')
  check(p<=s,'Usable UPS kW cannot exceed usable UPS kVA.')
- let ah=0
- const rows=lines(x.dutyCycle,4,'duty').map(([t,w,f,a])=>{
+ const duty=lines(x.dutyCycle,4,'duty')
+ let ah=0,minutes=0
+ const rows=duty.map(([t,w,f,a])=>{
   const kva=w/num(f,'PF',.001,1),i=w*1000/(eta*v)+a
-  ah+=i*num(t,'minutes')/60
+  minutes+=num(t,'minutes')
+  ah+=i*t/60
   return [t,w,kva,i,ah,status(w<=p&&kva<=s)]
  })
- const required=ah*num(x.age,'age',1)*num(x.temp,'temperature',1)*(1+num(x.reserve,'reserve',0)/100)
- const charger=num(x.standing,'steady DC A',0)+ah*num(x.returnFactor,'charge return',1)/num(x.hours,'recharge hours')
- return result({'Review':status(charger<=num(x.charge,'charger')&&required<=num(x.capacity,'capacity')&&rows.every(r=>r[5]!=='HOLD')),'Raw Ah':ah,'Adjusted Ah':required,'Minimum charger A':charger,'Max DC A':Math.max(...rows.map(r=>r[3]))},['min','kW','kVA','DC A','Ah cumulative','Review'],rows,['Energy budget only. Confirm against the manufacturer discharge tables.'])
-})
+ const factor=num(x.age,'age',1)*num(x.temp,'temperature',1)*(1+num(x.reserve,'reserve',0)/100)
+ const standing=num(x.standing,'steady DC A',0),limit=num(x.charge,'charger')
+ const charger=standing+ah*num(x.returnFactor,'charge return',1)/num(x.hours,'recharge hours')
+ const supplyOK=charger<=limit&&rows.every(r=>r[5]!=='HOLD')
+ const metrics={'Raw Ah':ah,'Adjusted Ah':ah*factor,'Minimum charger A':charger,'Max DC A':Math.max(...rows.map(r=>r[3]))}
+ const columns=['min','kW','kVA','DC A','Ah cumulative','UPS review']
+ if(!useBatteryTable(x)){
+  const capacity=num(x.capacity,'capacity')
+  return result({Review:status(supplyOK&&ah*factor<=capacity),...metrics},columns,rows,['Energy budget only. Confirm against the manufacturer discharge tables.'])
+ }
+ check(typeof x.batteryModel==='string'&&Object.hasOwn(batteries,x.batteryModel),'Choose a supported battery model.')
+ const b=batteries[x.batteryModel],blocks=exact(x.blocks,'series block count',1,1000),strings=exact(x.strings,'available parallel strings',1,1000)
+ const drop=num(x.dropV,'maximum circuit drop V',0),cutoff=(v+drop)/(6*blocks)
+ // Ceiling at each axis. Tolerate only arithmetic noise from summing intervals.
+ const le=(a,b)=>a<=b*(1+1e-13)
+ function index(axis,value,label){
+  const j=axis.findIndex(n=>le(value,n))
+  check(j>=0&&le(axis[0],value),x.batteryModel+' requires '+label+' within '+axis[0]+'–'+axis.at(-1)+'. No extrapolation.')
+  return j
+ }
+ const r=index(b.ends,cutoff,'(minimum bus V + drop V) / (6 × series blocks) in V/cell')
+ const c=index(b.minutes,minutes,'total duty in minutes')
+ // The inverter draws maximum current at minimum bus voltage. Bound direct
+ // DC loads independently at maximum published charge voltage per block.
+ const peak=Math.max(...duty.map(([,kw,,dcA])=>kw*1000/eta*(1+drop/v)+dcA*b.upperV*blocks))
+ check(peak>0,'Enter at least one nonzero discharge load.')
+ const design=peak*factor,perBlock=b.watts[r].map(w=>w*(b.perCell?6:1))
+ const need=design/(perBlock[c]*blocks)
+ check(need<=Number.MAX_SAFE_INTEGER,'Required string count exceeds numerical range.')
+ const count=le(need,Math.floor(need))?Math.floor(need):Math.ceil(need)
+ const bankW=perBlock.map(w=>w*blocks*strings)
+ const last=b.minutes.filter((_,j)=>le(design,bankW[j])).at(-1)
+ const discharge=count<=strings,maxCharge=b.chargeA*strings
+ const chargeOK=le(limit-standing,maxCharge)
+ return result({Review:status(supplyOK&&discharge&&chargeOK),'Battery model':x.batteryModel,
+  'Discharge review':status(discharge),'Min strings for discharge':count,'Longest supported table min':last??'None',
+  'Duty min':minutes,'Table min':b.minutes[c],'Required V/cell':cutoff,'Table V/cell':b.ends[r],
+  'Table W/block':perBlock[c],'Bank kW at table point':bankW[c]/1000,'Peak battery kW':peak/1000,
+  'Adjusted peak kW':design/1000,'Max battery charge A':maxCharge,...metrics},columns,rows,[
+  !discharge?'The available strings cannot support the adjusted peak for the full duty at the selected table point.':'',
+  !chargeOK?'Charger limit less persistent DC load exceeds the battery charge limit. Verify current limiting.':'',
+  charger>limit?'Insufficient charger current for the requested recharge interval.':'',
+  x.batteryModel+' · 25 °C · '+b.watts[r][c]+(b.perCell?' W/cell × 6':' W per battery')+' · '+b.url,
+  'Screening only. Duration and cutoff round up to published points. Supported minutes assume adjusted peak power throughout, fully charged identical strings and equal sharing. Actual runtime may differ.',
+  duty.some(row=>row[3]>0)?'Direct DC loads are bounded at '+b.upperV+' V/block. Verify the actual battery voltage stays within that limit.':'',
+  'Verify UPS voltage range, string limits, protection, battery condition, temperature and recharge taper separately. The charger check assumes continuous standing load and '+b.chargeA+' A maximum per string at 25 °C.'
+ ])
+},{batteryModel:'Discharge basis',charge:'Recharge'},(k,x)=>k==='capacity'?!useBatteryTable(x):!['blocks','strings','dropV'].includes(k)||useBatteryTable(x))
 
 
 add('window','Protection operating window','Check a breaker, relay or fuse against an inrush or starting envelope and a damage limit on one current base.',
@@ -470,7 +723,7 @@ add('supports','Tray support & raceway fill','Check compartment widths, support 
  },{},(k,x)=>k==='idmm'?x.application==='Conduit':!['width','barrier','span','maxspan','limit','dead','point'].includes(k)||x.application==='Tray')
 // Balanced constant-PQ nodal study. Each voltage source has a finite positive-sequence impedance.
 add('mesh','Parallel sources & loops','Link the connected network or enter one common voltage base manually.',
- [['volts','Nominal line V'],['low','Low alert %',95],['high','High alert %',105],list('sources','Sources · bus, V %, angle °, R mΩ, X mΩ, rating A'),list('branches','Lines · from bus, to bus, R mΩ, X mΩ, rating A'),list('demands','Loads · bus, kW, kvar')],
+ [sel('driveCase','Drive state',['Motoring','Linked braking']),['volts','Nominal line V'],['low','Low alert %',95],['high','High alert %',105],list('sources','Sources · bus, V %, angle °, R mΩ, X mΩ, rating A'),list('branches','Lines · from bus, to bus, R mΩ, X mΩ, rating A'),list('demands','Loads · bus, kW, kvar')],
  {volts:480,low:95,high:105,sources:'1 100 0 3 14 1200\n2 100 0 5 16 1200',branches:'1 3 2 3 700\n2 3 3 4 700\n1 2 2 2 900',demands:'3 480 230\n2 120 45'},
  'Project import refers impedances to the lowest voltage at nominal ratios. Manual rows use one voltage level. Number buses consecutively from 1. Use signed kvar or a lagging or leading displacement power factor for consuming loads. Use kvar for export. Blank current ratings skip only the utilization check. The editable 95% and 105% alerts are study assumptions. Enter 0 for both source R and X only for a fixed ideal voltage bus. Leave unknown values blank. Enter positive-sequence impedance per phase and lump source impedance behind each fixed internal voltage. Enter a zero load for an unloaded case. Omit the branch list for parallel sources on one bus. No AVR, droop, transient stability or synchronism check. Verify phasing and switching feasibility separately.',
  x=>{
@@ -540,16 +793,36 @@ add('mesh','Parallel sources & loops','Link the connected network or enter one c
  }
  const err=Math.max(...Y.map((r,i)=>mag(sum(dot(r,u),injection(i),-1))))
  check(iterations<100&&err<.0001,'No converged solution. Check loading, sources and impedances.')
+ const brake=x.driveCase==='Linked braking'?x.regen:null
+ check(x.driveCase!=='Linked braking'||brake&&x.networkBase?.[brake.index]?.input,'Relink the project network for braking.')
+ const regenNotes=brake?[brake.note,'Fundamental power flow. Check reverse power and export restrictions separately.']:[]
  const rows=u.map(([a,b],j)=>{
   const v=Math.hypot(a,b)*100/V
   const meta=x.networkBase?.[j]
   return ['Bus '+(j+1)+(meta?' · '+meta.label+(meta.input?' input':'')+' · '+meta.v+' V':''),v,Math.atan2(b,a)*180/pi,null,null,null,status(v>=low&&v<=high)]
  })
+ const recovered={}
+ if(brake){
+  const rms=brake.amps*100/rows[brake.index][1]
+  recovered['Returned kW']=-brake.kw
+  recovered['Return RMS A']=rms
+  if(brake.flags.length||rms>brake.nominal+1e-8)rows[brake.index][6]='HOLD'
+  if(rms>brake.nominal+1e-8)regenNotes.push('Above nominal I1 at solved voltage.')
+ }
  let loss=0
  for(const {a,b,e,y,cap,r} of lineset){
   const cur=mag(mul(sum(e||u[a],e?u[a]:u[b],-1),y)),kw=3*cur*cur*r/1e6
   loss+=kw
   const amps=x.networkBase?cur*x.volts/x.networkBase[a].v:cur
+  if(brake&&e){
+   const [ir,ii]=mul(sum(e,u[a],-1),y)
+   const pw=3*(u[a][0]*ir+u[a][1]*ii)/1000
+   recovered['Source '+(a+1)+' kW']=pw
+   if(pw< -1e-7){
+    regenNotes.push(x.networkBase[a].label+' · '+(x.networkBase[a].generator?'HOLD · generator reverse power.':'Verify grid export.'))
+    rows[a][6]='HOLD'
+   }
+  }
   rows.push([e?'Source → '+(a+1):(a+1)+' → '+(b+1),null,null,amps,cap==null?null:100*amps/cap,kw,cap==null?'Rating missing':status(amps<=cap)])
  }
  for(const {a,row,rhs:infeed,load,cap} of ideal.values()){
@@ -558,7 +831,7 @@ add('mesh','Parallel sources & loops','Link the connected network or enter one c
   rows.push(['Ideal source → '+(a+1),null,null,amps,cap==null?null:100*amps/cap,0,cap==null?'Rating missing':status(amps<=cap)])
  }
  const missing=lineset.filter(l=>l.cap==null).length+[...ideal.values()].filter(d=>d.cap==null).length
- return result({...(missing?{'Ratings unchecked':missing}:{}),'Flags':rows.filter(r=>r.at(-1)==='HOLD').length,'Loss kW incl. sources':loss,'Residual A':err,'Iterations':iterations+1},['Item','V %','Angle °','A','Utilization %','Loss kW','Review'],rows,[ideal.size?'Fixed ideal voltage at bus '+[...ideal.keys()].map(a=>a+1).join(', ')+'. Source impedance and internal losses excluded there.':'',missing?'Voltage and current only where ratings are blank. Add amp ratings to check utilization.':'',x.networkBase?'Nominal ratios, local phase references, sending-side amps. Fixed internal voltages at 100%. Normal converter input demand only. No bypass, harmonics or converter output solution.':'Independent network. Project switch cases and fault duty remain separate.'])
+ return result({...recovered,...(missing?{'Ratings unchecked':missing}:{}),'Flags':rows.filter(r=>r.at(-1)==='HOLD').length,'Loss kW incl. sources':loss,'Residual A':err,'Iterations':iterations+1},['Item','V %','Angle °','A','Utilization %','Loss kW','Review'],rows,[...regenNotes,ideal.size?'Fixed ideal voltage at bus '+[...ideal.keys()].map(a=>a+1).join(', ')+'. Source impedance and internal losses excluded there.':'',missing?'Voltage and current only where ratings are blank. Add amp ratings to check utilization.':'',x.networkBase?'Nominal ratios, local phase references, sending-side amps. Fixed internal voltages at 100%. Converters represented at their AC inputs. No bypass, harmonics or converter output solution.':'Independent network. Project switch cases and fault duty remain separate.'])
 })
 
 return {forms,math,show,sections,arcCurrent}

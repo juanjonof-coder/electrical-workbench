@@ -21,7 +21,8 @@ function cable(p,id){
  requireValue(!issue&&!z.error,issue||z.error)
  return {row,z,v}
 }
-function mesh(p,season){
+function mesh(p,season,mode){
+ const drives=D.brakingCase(p,mode)
  requireValue(!p.pending?.length,'Finish pending load edits.')
  requireValue(Object.hasOwn(D.cases,season),'Select an existing load case.')
  const ports=D.ports(p),edges=D.edges(p,ports).filter(e=>e.closed)
@@ -63,7 +64,7 @@ function mesh(p,season){
   }
  }
  for(const b of ports.filter(b=>D.electronic(b.n))){
-  const c=D.converterDemand(p,b.n,p.loads.filter(l=>l.bus===b.n.tag),season)
+  const c=drives.read(b.n,p.loads.filter(l=>l.bus===b.n.tag),season)
   demands.push([idx(b),c.kw,c.kvar])
  }
  for(const l of p.loads){
@@ -74,6 +75,7 @@ function mesh(p,season){
   requireValue(Number.isFinite(z.kw)&&Number.isFinite(z.kvar),'Check '+l.tag)
   demands.push([idx(b),z.kw,z.kvar])
  }
+ drives.finish()
  requireValue(src.length&&demands.length,'The active network needs a source and assigned loads.')
  const rows=r=>r.map(a=>a.join(' ')).join('\n')
  return {volts:V,sources:rows(src),branches:rows(branches),demands:rows(demands)}
@@ -86,6 +88,7 @@ const cross={
  motor:{drive:{shaft:'shaft',eff:'eff',pf:'pf',volts:'volts'}},
  supports:{raceway:{reserve:'reserve',barrier:'barrier',limit:'mass'}},
  raceway:{supports:{reserve:'reserve',bundle:'groups',barrier:'barrier',mass:'limit'}},
+ coord:{relay:{}},
  window:{coord:{slow:'down'}},
  segments:{cable:{volts:'volts',amps:'amps',pf:'pf',sets:'sets',start:'start',spf:'startpf',smax:'max',limit:'vd',ka:'ka',duration:'time',k:'k'}},
  cable:{segments:{volts:'volts',amps:'amps',pf:'pf',sets:'sets',start:'start',startpf:'spf',max:'smax',vd:'limit',ka:'ka',time:'duration',k:'k'}},
@@ -135,11 +138,29 @@ function deviceBasis(r){
 function caseCurve(p,ref){
  const cases=p.powerStudies?.coord?.cases?.filter(c=>c.name===ref.curveCase)
  const src=cases?.length===1&&cases[0].inputs
+ requireValue([undefined,'','Manual envelopes'].includes(src?.coordMode),'Select a manual device envelope. The saved case now uses a different method.')
  const name=ref.side+'Name'
  const origin=src?.references?.find(b=>b.type==='circuit'&&b.side===ref.side&&b.fields.includes(name))
  requireValue(origin&&origin.key===ref.key&&origin.settings===ref.settings&&present(src[ref.side]),
   'Review the original device, settings and saved curve.')
  return src[ref.side]
+}
+// Linked settings form one unit. Check the live source, then the full
+// comparison range, even when the relay case was tested at fewer points.
+function relaySettings(p,id,ref,x,A,a){
+ const side=ref.side
+ requireValue(id==='coord'&&['up','down'].includes(side)&&ref.key&&x.coordMode==='Relay pair','Select Relay pair to compare saved relay cases, or unlink the relay.')
+ const out=A.relay(p,a)
+ requireValue(out.metrics.Review==='Within inputs','Review the linked relay, load and CT checks first.')
+ requireValue(+a.delay===0&&+a.floor===0,'A 51 adder or minimum time requires manual envelopes.')
+ const high=x.hi*(side==='down'?1:x.scale)
+ requireValue(Number.isFinite(high)&&high>0,'Enter maximum through current and the upstream ratio before linking.')
+ requireValue(!present(a.instant)||high<a.ctr*a.instant,'The 50 element can operate within the comparison range. Use manual envelopes.')
+ requireValue(high*a.burden/a.ctr<=a.limitV,'The linked CT burden exceeds its excitation limit in this range.')
+ const values={[side+'Name']:ref.key,[side+'Law']:a.law,[side+'Pickup']:a.ctr*a.pickup,[side+'Dial']:a.dial}
+ if(a.law.startsWith('Sepam 20 '))values[side+'In']=a.sepamIn
+ if(side==='down')values.downOpen=a.open
+ return values
 }
 function source(p,id,ref,x,A,path){
  const {type,key,study}=ref
@@ -147,7 +168,7 @@ function source(p,id,ref,x,A,path){
   requireValue(['demand','transformer'].includes(id),'Invalid project reference.')
   return {growth:p.growth??0,spare:p.spare??0,limit:id==='transformer'?p.limit:null}
  }
- if(type==='mesh'&&id==='mesh')return mesh(p,ref.season)
+ if(type==='mesh'&&id==='mesh')return mesh(p,ref.season,x.driveCase)
  if(type==='ratedOutput'){
   const r=rating(p,id,key)
   requireValue(ref.basis===r.basis,'Nameplate changed. Review usable capacity and link the ratings again.')
@@ -192,11 +213,13 @@ function source(p,id,ref,x,A,path){
   const rec=p.powerStudies?.[study],cases=key?rec?.cases?.filter(c=>c.name===key):null
   const origin=key?(cases?.length===1&&cases[0].inputs):rec?.inputs
   requireValue(origin,'Linked study unavailable. Reselect the case.')
+  if(study==='coord')requireValue([undefined,'','Manual envelopes'].includes(origin.coordMode),'Use a verified total clearing envelope. Relay and breaker screens cannot supply clearing times.')
   requireValue(!path.includes(study),'Circular study link. Remove one reference.')
   const a=resolve(study,p,origin,A,[...path,study])
   const live=A.links(study,p,a)
   for(const k of a.bound||[])requireValue(Object.hasOwn(live,k),'Linked nameplate data changed. Review '+study+'.')
   Object.assign(a,live)
+  if(study==='relay')return relaySettings(p,id,ref,x,A,a)
   if(study==='ground')requireValue(a.mode===(id==='earth'?'Grid':'Resistance'),'Check the grounding method in the source study.')
   if(study==='earth'&&x.mode!=='Grid'||study==='hrg'&&x.mode!=='Resistance')return {}
   if(paired(id,study)){
@@ -230,6 +253,7 @@ function source(p,id,ref,x,A,path){
 function resolve(id,p,x,A,path=[id]){
  const y={...x}
  delete y.networkBase
+ delete y.regen
  const cap=x.references?.find(b=>b.type==='ratedOutput')
  if(cap){
   const pair=id==='battery'?['kw','kva']:['rated','engine']
@@ -244,10 +268,18 @@ function resolve(id,p,x,A,path=[id]){
   requireValue(Array.isArray(b.fields),'Check linked fields.')
   if(id==='coord'&&b.curveCase)requireValue(b.fields.includes(b.side+'Name')&&b.fields.includes(b.side),'Unlink the old curve before changing the device.')
   const data=source(p,id,b,x,A,path)
+  if(id==='coord'&&b.study==='relay'){
+   requireValue(Object.keys(data).every(k=>b.fields.includes(k)),'Relay inputs changed. Relink the complete relay settings.')
+   requireValue(x.references.every(q=>q===b||q.study!=='relay'||q.side!==b.side&&q.key!==b.key),'Use distinct relay cases for the two devices.')
+  }
   if(b.type==='mesh'){
    requireValue(Object.keys(data).every(k=>b.fields.includes(k)),'Relink the complete network.')
    const ports=D.ports(p)
-   if(ports.some(q=>+q.n.volts!==data.volts||D.electronic(q.n)||D.kind(q.n)==='generator'))y.networkBase=ports.map(q=>({label:q.label,v:+q.n.volts,input:D.electronic(q.n)}))
+   if(x.driveCase==='Linked braking'){
+    const dx=p.powerStudies.drive.inputs
+    y.regen={...D.braking(p,dx),index:ports.findIndex(q=>q.n.id===dx.asset)}
+   }
+   if(ports.some(q=>+q.n.volts!==data.volts||D.electronic(q.n)||D.kind(q.n)==='generator'))y.networkBase=ports.map(q=>({label:q.label,v:+q.n.volts,input:D.electronic(q.n),generator:D.kind(q.n)==='generator'}))
   }
   for(const k of b.fields){
    requireValue(Object.hasOwn(data,k)&&(present(data[k])||k==='branches'&&b.type==='mesh'),'Missing linked '+k+' from '+b.label+'. Review the source or unlink it.')
@@ -266,6 +298,11 @@ function choices(p,id){
  if(follow.has(id))for(const study of Object.keys(cross[id]||{})){
   const r=p.powerStudies?.[study]
   const add=(key,label,inputs)=>{
+   if(study==='coord'&&![undefined,'','Manual envelopes'].includes(inputs?.coordMode))return
+   if(study==='relay'){
+    if(key)for(const side of ['down','up'])put('study',key,(side==='down'?'Downstream':'Upstream')+' relay · '+label,{study,side})
+    return
+   }
    const runId=paired(id,study)&&inputs?.cable
    const run=runId&&p.cables?.find(c=>c.id===runId)
    put('study',key,study+' · '+label+(run?' · '+run.tag:''),runId?{study,runId,runBasis:run&&runBasis(run)}:{study})
@@ -287,7 +324,7 @@ function choices(p,id){
     put('circuit',r.key,title,{side,settings})
     if(present(r.dev.model)&&present(r.dev.curve))for(const c of p.powerStudies?.coord?.cases||[]){
      const src=c.inputs
-     if(present(src?.[side])&&src.references?.some(b=>b.type==='circuit'&&b.key===r.key&&b.side===side&&b.settings===settings&&b.fields.includes(side+'Name')))
+     if([undefined,'','Manual envelopes'].includes(src?.coordMode)&&present(src?.[side])&&src.references?.some(b=>b.type==='circuit'&&b.key===r.key&&b.side===side&&b.settings===settings&&b.fields.includes(side+'Name')))
       put('circuit',r.key,'Saved curve · '+c.name+' · '+title,{side,settings,curveCase:c.name})
     }
    }

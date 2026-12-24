@@ -20,7 +20,10 @@ const forms={
  ['rated','Studied unit kVA'],['ph','Phases',3,['3','1']],['hv','Primary V'],['lv','Secondary V'],['feed','Actual supply V'],['tap','Primary tap %',0],['z','Impedance %'],['xr','X/R'],['core','Core loss kW'],['cu','Rated copper kW']],
  {kva:860,pf:.9,growth:10,spare:15,limit:80,cool:100,ratings:'750 1000 1250 1500 2000',rated:1500,hv:13800,lv:480,feed:13800,tap:0,z:5.75,xr:8,core:2,cu:10.696},
  'Use electrical input kW ÷ PF or RMS amps × load voltage × phase multiplier ÷ 1,000. Enter line-to-line V for three phases. Required kVA = planning kVA ÷ (loading fraction × availability). Linked studies use seasonal peak PF. Regulation uses a first-order lagging load approximation and the primary turns tap. Loss = fixed + rated copper × load fraction². Infinite bus assumes nominal voltage and no upstream impedance. Confirm cooling, vector group, harmonics, inrush and protection.'],
- generator:['Generator sizing','Compare steady demand and the largest new starting step with one unit unavailable.',[
+ generator:['Generator sizing','Check bank capacity or compare a single unit with a published starting or load-step test.',[
+ ['genTest','Manufacturer test','Manual',['Manual','Generac SD300','Generac SD350','Cummins 125DGDK']],
+ ['testEvent','Prototype event','Motor start',['Motor start','Full load on','Full load off']],
+ ['dipCap','Motor start dip ceiling %'],['testDip','Optional voltage excursion limit %'],['testHz','Optional frequency excursion limit Hz'],['testSec','Optional recovery limit s'],
  bus,season,['exclude','New load to remove from preload','','exclude'],['pre','Existing kW'],['prepf','Existing PF'],['step','Added running kW'],['pf','Added load PF'],['start','Step starting kVA'],['startpf','Starting PF'],['units','Units online'],['rating','Unit kVA'],['engine','Unit kW'],['der','Site rating %'],['limit','Running target %'],['maxStep','Step limit kW/unit'],['maxStart','Start limit kVA/unit'],['hz','Rated Hz'],['vband','Recovery ±V %'],['fband','Recovery ±Hz'],['trace','Optional test or vendor trace · seconds from step, voltage %, frequency Hz','','lines']],
  {pre:580,prepf:.87,step:160,pf:.91,start:980,startpf:.3,units:3,rating:625,engine:500,der:92,limit:85,maxStep:180,maxStart:420,hz:60,vband:5,fband:1,trace:'0 100 60\n0.12 81 58\n0.6 94 57.8\n1 98 59.3\n2 100 59.9\n3 100 60'},
  'Identical units with equal load sharing. Steady count uses the larger of the kW and kVA ratios, rounded up. Starting count assumes identical additive step ratings at the studied preload. Starting kVA uses vector addition. Enter manufacturer step limits for the actual site, preload and permitted dip. No dynamic engine, AVR or synchronization model.'],
@@ -29,10 +32,15 @@ const forms={
  ['curve','One point per line · speed % of rated rpm, full-voltage motor torque %, load torque % of rated torque','','lines']],
  {shaft:110,required:96,der:95,ratings:'75 90 110 132 160',stallTime:15,volts:460,pf:.87,eff:95,hz:60,poles:4,rpm:1780,j:9,lra:920,method:'Direct',startV:80,curve:'0 145 15\n30 125 25\n60 160 45\n85 220 70\n98 125 92'},
  'Three-phase induction motor. T = P / ω. Time integrates J dω / (motor torque − load torque) with linear net torque between points. Starting torque scales with voltage² or one-third in star. Locked-rotor current is an input. Confirm torque curves, hot stall time and starter transitions.'],
- drive:['VFD selection','Check a drive against the motor, cyclic overload window and installed lead length.',[
+ drive:['VFD selection','Check motor duty and leads, or calculate AC power returned during braking.',[
+ ['driveMode','Operation','Motoring',['Motoring','Regeneration']],['regenModel','ABB ACS880-11 · 480 V','',['',...Object.keys(D.regenProfiles)]],
+ ['brakeDuty','Current rating','Heavy',['Heavy','Light']],['brakeDer','Available motor current %',100],
+ ['brakeBasis','Power measured at','AC return',['AC return','Shaft']],['brakeKW','Braking power kW · positive'],
+ ['genEff','Generating motor efficiency %'],['backEff','Reverse drive efficiency %'],
+ ['brakeA','Motor-side braking RMS A'],['brakeSec','Braking duration s'],['returnPF','AC return true PF · magnitude'],['brakeQ','Reactive kvar · + absorbs',0],['sinkKW','Confirmed AC absorption kW'],
  ...shaft,['fla','Motor nameplate A'],['supply','Drive supply V'],['maxV','Max output V'],['deff','Drive efficiency %'],['truepf','Input true PF'],['input','Drive input A'],['output','Continuous output A'],['der','Output available %'],['overload','Peak output %'],['seconds','Max overload s'],['period','Window s'],['length','Motor lead m'],['allowed','Approved limit m'],['reactor','Reactor selection','','text'],['filter','Filter selection','','text'],['choke','Optional line reactor %'],['hz','Line Hz for reactor'],['spectrum','Optional input spectrum · order, % of fundamental current','','lines'],['cycle','Repeating cycle · seconds, current % of motor nameplate A','','lines']],
  {shaft:110,volts:460,pf:.87,eff:95,fla:168,supply:480,maxV:460,deff:97,truepf:.96,input:180,output:200,der:95,overload:150,seconds:60,period:600,length:80,allowed:100,filter:'dV/dt',reactor:'3%',choke:3,hz:60,spectrum:'5 21\n7 13\n11 5\n13 4',cycle:'30 145\n300 95\n240 60\n30 130'},
- 'Balanced input kW uses shaft rating and both efficiencies. RMS duty = √(Σ I²t / Σ t). Peak and duration use the derated drive output. The sliding window repeats across the cycle boundary. Minimum output considers motor current, RMS, peak and duration at the entered overload ratio and derating. THDi uses the entered harmonic orders with sinusoidal voltage. Reactor impedance uses rated input amps. Use the actual manufacturer envelope, cable and filter combination.'],
+ 'Regeneration uses the ABB ACS880-11 480 V UL table. Enter either measured AC return power or shaft power × generating motor efficiency × reverse drive efficiency. Verify current derating and the supply’s ability to absorb that return. For motoring, balanced input kW uses shaft rating and both efficiencies. RMS duty = √(Σ I²t / Σ t). Peak and duration use the derated drive output. The sliding window repeats across the cycle boundary. Minimum output considers motor current, RMS, peak and duration at the entered overload ratio and derating. THDi uses the entered harmonic orders with sinusoidal voltage. Reactor impedance uses rated input amps. Use the actual manufacturer envelope, cable and filter combination.'],
  cable:['Cable thermal duty','Recheck a project cable or compare sizes against running, starting and fault duty.',[
  ['cable','Project run','','cable'],volts,['amps','Run A'],pf,['mult','Required A factor'],['feet','Total length ft'],['family','Cable','TC · All',['TC · Std','TC · All','1C Cu','1C Al']],['route','Path','Tray',['Tray','Tray spaced','Raceway','PVC','Steel','Al']],['traySize','1C trial AWG / kcmil','Auto',['Auto',...CableSheet.airRows.map(r=>r[0])]],['trayR','Trial R Ω/kft'],['trayX','Trial X Ω/kft'],['sets','Parallel sets',1],['air','Ambient °C'],['base','Insulation °C',90,['90','75']],['fromT','Source °C',75,['75','60']],['toT','Load °C',75,['75','60']],['cover','Tray cover','Open',['Open','Vented','Solid']],['solid','Solid cover ft',0],['vd','Run VD limit %'],['der','Additional factor %',100],['start','Start A · 0 to omit'],['startpf','Starting PF'],['max','Start VD limit %'],['energy','Duty basis','Fault current',['Fault current','Let-through I²t']],['i2t','Let-through A²s'],['ka','Fault kA per conductor'],['time','Clearing time s'],['k','k · A√s/mm²'],['peEnergy','Optional PE I²t A²s'],['peK','PE k · A√s/mm²'],['peArea','Installed PE mm²']],
  {volts:480,amps:126,pf:.88,mult:1.25,feet:310,air:40,vd:3,start:760,startpf:.35,max:10,ka:18,time:.25,k:143,i2t:81000000,peEnergy:9600000,peK:143,peArea:35},
@@ -46,7 +54,7 @@ const forms={
  {volts:4160,hz:60,cap:1.6,target:5,ratio:1,time:10,resistors:'400 480 600 800',rsum:.15,xsum:.72,rho:110,area:2000,depth:.6,length:900,grid:1200},
  'I charging = 3ωC Vphase. Primary R = Vphase / I. Secondary R = primary R / turns ratio². Use 1 for direct grounding. Grid uses the Sverak uniform-soil estimate. GPR = grid current × estimated grid resistance. No personnel safety conclusion.'],
  flow:['Load flow','Solve the active radial network and check voltage, losses and loading.',[
- season,['slack','Source voltage %',100],['low','Low alert %',95],['high','High alert %',105],['sources','Optional source overrides · one exact bus label, voltage % per line','','lines']],{},
+ season,['driveCase','Drive state','Motoring',['Motoring','Linked braking']],['slack','Source voltage %',100],['low','Low alert %',95],['high','High alert %',105],['sources','Optional source overrides · one exact bus label, voltage % per line','','lines']],{},
  'Backward/forward sweep on a 1 MVA base. Regulated sources, balanced constant-PQ loads, series impedances and ideal ratios. Primary turns multiplier = 1 + tap %. No shunts, meshed operation, phase shifts, PV buses, phase imbalance or controls. Angles are relative to each root. Alert limits are editable study assumptions.'],
  sequence:['Sequence faults','Compare phase and ground faults at one point using sequence equivalents.',[
  ['bus','Project Z₁','','bus'],['sourceCase','Utility strength','Normal',['Normal','Minimum utility']],season,volts,['r1','R₁ Ω'],['x1','X₁ Ω'],['sccr','Equipment SCCR kA'],['r2','R₂ Ω'],['x2','X₂ Ω'],['r0','R₀ excluding neutral Ω'],['x0','X₀ excluding neutral Ω'],['rn','Neutral R Ω'],['xn','Neutral X Ω'],['rf','Fault R Ω'],['xf','Fault X Ω'],['pre','Prefault voltage %',100],['hz','Frequency Hz'],['cycles','Elapsed cycles']],
@@ -55,6 +63,18 @@ const forms={
 }
 
 Object.assign(forms,A.extra?.forms)
+const vendorExamples={
+ coord:{...forms.coord[3],coordMode:'Relay pair',downLaw:'SEL U3',upLaw:'SEL U3',downPickup:100,downDial:1,downOpen:.066,upPickup:200,upDial:4,lo:250,hi:15000,margin:.2,scale:1,downTol:5,upTol:5,downName:'Feeder',upName:'Main'},
+ generator:{genTest:'Generac SD300',testEvent:'Motor start',dipCap:25,pre:0,startpf:.3,units:1,der:100,hz:60,start:900,step:110,pf:.9,limit:80,rating:375,engine:300},
+ battery:{...forms.battery[3],batteryModel:'Leoch LHR12400W'},
+ drive:{driveMode:'Regeneration',regenModel:'124A-5',brakeDuty:'Heavy',brakeBasis:'Shaft',brakeKW:60,brakeA:85,genEff:95,backEff:97,brakeSec:30,returnPF:.98,brakeQ:0,sinkKW:60,brakeDer:100}
+}
+const vendorSources={
+ coord:[['Schneider · MicroLogic','https://productinfo.se.com/micrologic_literature/48049-137-05-micrologic-5.0p-and-6.0p-electronic-trip-units-instruction-bulletin/English/48049-137-05-Eng%20%28bookmap%29_0000407232.xml/%24/Long-TimeProtection-BA615E23'],['Eaton · selectivity','https://www.eaton.com/content/dam/eaton/products/electrical-circuit-protection/molded-case-circuit-breakers/selective-coordination-application-paper-ia01200002e.pdf#page=5'],['Eaton · LGS340032GC','https://www.eaton.com/us/en-us/skuPage.LGS340032GC.html'],['Eaton · QBHW2035','https://www.eaton.com/us/en-us/skuPage.QBHW2035.html'],['SEL · tables 1–2','https://cdn.selinc.com/assets/Literature/Miscellaneous/RTAC%20Library%20Extension%20Manuals/PowerSystemProtection.pdf?v=20181019-202244#page=9'],['Sepam 20 · tripping curves','https://download.se.com/files?p_Doc_Ref=PCRED301005EN&p_File_Name=PCRED301005EN_14.pdf&p_enDocType=User+guide#page=78']],
+ generator:[['Generac SD300','https://legacy.genconnect.generac.com/Media/vwDoc.axd?d=77fb0efd-d292-44b9-91b7-0988470d0b8e'],['Generac SD350','https://legacy.genconnect.generac.com/Media/vwDoc.axd?d=2bbfa6e6-0455-4c30-80a9-13a485cdc9e3'],['Cummins 125DGDK','https://incal.cummins.com/www/Commercial/Datasheets/Prototype/pts-149.pdf']],
+ battery:[['Leoch LHR12400W','https://www.leoch.com/pdf/reserve-power/agm-vrla/LHR/12V/LHR12400W.pdf'],['Leoch LHR12360W','https://www.leoch.com/pdf/reserve-power/agm-vrla/LHR/12V/LHR12360W.pdf'],['CSB HRL1234W','https://csb-battery.com/wp-content/uploads/2026/03/CSB-Datasheet-HRL1234W-01312026.pdf#page=2']],
+ drive:[['ABB ACS880-11 · 480 V','https://library.e.abb.com/public/426332acfaff4cb98425edeecedd0831/EN_ACS880-11_HW_H.pdf#page=165']]
+}
 const keys=Object.keys(forms)
 for(const k of ['transformer','generator','motor','drive','ground'])forms[k][2].unshift(['asset','Equipment nameplate','','asset'])
 for(const k of ['security','demand','transformer','generator','flow','sequence'])forms[k][2].unshift(['op','Switch case','','op'])
@@ -78,6 +98,18 @@ function example(){
  return p
 }
 function visible(id,k,x){
+ if(id==='generator'&&['testEvent','dipCap','testDip','testHz','testSec'].includes(k)){
+  if(!x.genTest||x.genTest==='Manual')return false
+  const motor=x.testEvent==='Motor start',cum=x.genTest==='Cummins 125DGDK'
+  return k==='testEvent'||(motor?k==='dipCap'&&!cum:k!=='dipCap'&&(k!=='testHz'||cum))
+ }
+ if(id==='drive'){
+  const reverse=['regenModel','brakeDuty','brakeDer','brakeBasis','brakeKW','genEff','backEff','brakeA','brakeSec','returnPF','brakeQ','sinkKW']
+  if(['genEff','backEff'].includes(k)&&x.brakeBasis!=='Shaft')return false
+  if(x.driveMode==='Regeneration')return reverse.includes(k)||['asset','load','driveMode','evidence'].includes(k)
+  if(reverse.includes(k))return false
+ }
+ if(id==='mesh'&&k==='driveCase')return x.driveCase==='Linked braking'||!!x.references?.some(r=>r.type==='mesh')
  if(A.extra?.show[id])return A.extra.show[id](k,x)
  if(id==='transformer'){
   if(k==='loadBasis')return !x.bus
@@ -129,7 +161,7 @@ function table(host,headers,rows){
  }
  box.append(t);host.append(box)
 }
-function plot(host,[a,b,lo,hi,w]){
+function plot(host,[a,b,lo,hi,w,downLabel='Downstream max',upLabel='Upstream min']){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
  svg.setAttribute('viewBox','0 0 480 276')
  svg.setAttribute('class','pwPlot')
@@ -151,7 +183,7 @@ function plot(host,[a,b,lo,hi,w]){
   add('text',{x:x,y:236,'text-anchor':'middle'},Number((10**(x0+(x1-x0)*j/4)).toPrecision(2)))
   add('text',{x:65,y:y+4,'text-anchor':'end'},Number((10**(y0+(y1-y0)*j/4)).toPrecision(2)))
  }
- for(const [c,color,label,x] of [[a,'#007363','Downstream max',74],[b,'#39549d','Upstream min',275]]){
+ for(const [c,color,label,x] of [[a,'#007363',downLabel,74],[b,'#39549d',upLabel,275]]){
   add('path',{d:c.map(([i,t],j)=>(j?'L':'M')+X(i)+' '+Y(t)).join(' '),stroke:color})
   add('path',{d:'M'+x+' 21h20',stroke:color})
   add('text',{x:x+25,y:25},label)
@@ -183,7 +215,9 @@ function paint(box,id,p,x){
  }catch(e){box.append(el('p',e.message,'pwWarning'))}
 }
 function optionsFor(id,k,mode,p,x){
- if(mode==='tcCase')return [['','Enter device curve'],...(p.powerStudies?.coord?.cases||[]).map(c=>[c.name,c.name])]
+ if(k==='regenModel')return mode.map(v=>[v,v?v+' · '+D.regenProfiles[v].frame:'Choose type code'])
+ if(k==='testEvent'&&x.genTest!=='Cummins 125DGDK')return mode.slice(0,2).map(v=>[v,v])
+ if(mode==='tcCase')return [['','Enter device curve'],...(p.powerStudies?.coord?.cases||[]).filter(c=>[undefined,'','Manual envelopes'].includes(c.inputs?.coordMode)).map(c=>[c.name,c.name])]
  if(mode==='op')return [['','Active switch positions'],['normal','Normal topology'],...(p.operatingCases||[]).map(c=>['case:'+c.name,c.name])]
  if(mode==='asset')return [['','Enter ratings'],...p.nodes.filter(n=>id==='ground'||D.kind(n)===id).map(n=>[n.id,n.tag])]
  if(mode==='bus')return [['',id==='demand'?'All live buses':'Manual inputs'],...D.ports(p).map(b=>[b.id,b.label])]
@@ -413,6 +447,9 @@ function mount(host,projectData){
   if(modes&&new URLSearchParams(location.search).get('mode')==='quick')mode='Quick'
  }
  const benchmark=typeof location==='undefined'||typeof URLSearchParams==='undefined'?null:new URLSearchParams(location.search).get('feeder')
+ if(!projectData&&vendorExamples[id]&&typeof location!=='undefined'&&typeof URLSearchParams!=='undefined'&&new URLSearchParams(location.search).get('vendor')==='1'){
+  sample=true;exp=example();mode='Advanced';custom={...vendorExamples[id]}
+ }
  if(!projectData&&id==='mesh'&&typeof Feeder33!=='undefined'&&/^[0123]$/.test(benchmark)){
   sample=true;exp=example();custom=Feeder33.inputs(+benchmark)
  }
@@ -460,7 +497,7 @@ function mount(host,projectData){
    try{
     values=StudyLinks.resolve(id,base,values,A)
     Object.assign(values,A.links(id,base,values))
-    if(projectData)values=A.focus(id,base,values)
+    if(projectData||id==='drive'&&values.driveMode==='Regeneration')values=A.focus(id,base,values)
    }catch(e){values={};card.append(el('p','Project values unavailable · '+e.message,'pwWarning'))}
    const draft=quickValues[id]??={}
    Modes.quick(card,id,{...values,...draft},(key,v)=>{
@@ -483,6 +520,19 @@ function mount(host,projectData){
   if(copy&&!projectMode&&!sample)bar.append(action('Close copy',()=>{copy=null;display()}))
   host.append(bar,card)
   card.append(badge,el('h2',title),el('p',caption))
+  const documents=id==='relay'?vendorSources.coord.slice(-2):vendorSources[id]
+  if(documents){
+   const ref=el('details',null,'pwExtra')
+   ref.append(el('summary','Manufacturer documents'+(vendorExamples[id]?' & example':'')))
+   if(vendorExamples[id])ref.append(action('Try manufacturer example',()=>{sample=true;exp=example();custom={...vendorExamples[id]};display()}))
+   ref.append(el('p','Examples combine published data with illustrative settings and loads. Verify the installed model and revision.'))
+   for(const [label,href] of documents){
+    const a=el('a',label+' ↗','pwOpen');a.href=href;a.target='_blank';a.rel='noopener noreferrer'
+    const line=el('div');line.append(a);ref.append(line)
+   }
+   card.append(ref)
+   if(sample)card.append(el('p','Example loads and settings are illustrative. Manufacturer values apply only at the listed conditions.'))
+  }
   if(sample&&['security','demand','assets','flow'].includes(id))card.append(el('p','Example network · 13.8 kV grid → 1,500 kVA transformer → 480 V MCC with two 225 kW motors. A 130 kW heater is on the transformer bus. A 900 kVA generator can feed the MCC through a normally open tie.'))
   if(!sample&&!attached&&['assets','security','demand','flow'].includes(id)){
    const open=el('a','Open projects →');open.href='#projects';open.className='pwOpen'
@@ -550,11 +600,17 @@ function mount(host,projectData){
       if(capacity&&x.references?.some(r=>r.type==='record'&&r.key!==ref.key))throw Error('Unlink the previous equipment before confirming capacity.')
       if(ref.type==='record'&&x.references?.some(r=>r.type==='ratedOutput'&&r.key!==ref.key))throw Error('Unlink the previous ratings before changing equipment.')
       const values=StudyLinks.source(model,id,ref,x,A,[id])
-      const fields=Object.keys(values).filter(k=>labels.has(k)&&visible(id,k,x)&&!Object.hasOwn(linked,k)&&(values[k]!=null&&values[k]!==''||ref.type==='mesh'))
+      const fields=Object.keys(values).filter(k=>labels.has(k)&&(ref.study==='relay'||visible(id,k,x))&&!Object.hasOwn(linked,k)&&(values[k]!=null&&values[k]!==''||ref.type==='mesh'))
       if(!fields.length)throw Error('No compatible values for this selection. Check the method and source fields.')
       if(capacity)preview.append(el('p','Confirm both ratings are usable at site for this case. If derating applies, enter usable capacity instead.'))
       if(ref.runId)preview.append(el('p','Verify the same starting duty, conductor, fault location and clearing case. Checked values will follow the source study.'))
+      if(id==='coord'&&ref.study==='relay'){
+       if(x.references?.some(b=>b.side===ref.side&&b.type==='circuit'))throw Error('Unlink the circuit before linking relay settings for the same side.')
+       if(x.references?.some(b=>b.study==='relay'&&b.side!==ref.side&&b.key===ref.key))throw Error('Choose a different case for the second relay.')
+       preview.append(el('p','Links the complete 51 settings. Check the through-current range and add your time allowances separately.'))
+      }
       if(id==='coord'&&ref.settings){
+       if(x.references?.some(b=>b.side===ref.side&&b.study==='relay'))throw Error('Unlink the relay before linking a circuit for this side.')
        const d=Object.fromEntries(JSON.parse(ref.settings)[1])
        preview.append(el('p',[d.model||'Model missing',d.curve||'Curve reference missing',d.unit,...['trip','ir','tr','isd','tsd','ii','ig','tg'].filter(k=>d[k]!=null).map(k=>k+' '+d[k])].filter(Boolean).join(' · ')))
        if(ref.curveCase)preview.append(el('p','Use these points only for the same operating conditions. Check the published device curve and tolerances.'))
@@ -566,7 +622,7 @@ function mount(host,projectData){
       if(ref.study==='supports'&&id==='raceway'||ref.study==='raceway'&&id==='supports')preview.append(el('p','Confirm the same divider and allowable load at the actual span. Review the spacing for each group separately.'))
       const pick=[]
       for(const k of fields){
-       const c=el('input');c.type='checkbox';c.checked=true;c.disabled=ref.type==='mesh'||capacity||!!ref.curveCase
+       const c=el('input');c.type='checkbox';c.checked=true;c.disabled=ref.type==='mesh'||capacity||!!ref.curveCase||ref.study==='relay'
        const previous=shown[k]
        const replaced=previous!=null&&previous!==''&&String(previous)!==String(values[k])
        if(['barrier','mass','limit'].includes(k)&&['supports','raceway'].includes(id)&&replaced&&+previous!==0)c.checked=false
@@ -581,7 +637,7 @@ function mount(host,projectData){
        if(!fields.length)return
        if(ref.curveCase&&fields.length!==2)return
        if(capacity&&fields.length!==2)return
-       const old=(x.references||[]).map(r=>({...r,fields:r.fields.filter(k=>!fields.includes(k))})).filter(r=>r.fields.length)
+       const old=(x.references||[]).filter(r=>ref.study!=='relay'||r.study!=='relay'||ref.side!==r.side).map(r=>({...r,fields:r.fields.filter(k=>!fields.includes(k))})).filter(r=>r.fields.length)
        x.references=[...old,{...ref,fields}]
        if(x.inheritPlanning)x.inheritPlanning=x.inheritPlanning.filter(k=>!fields.includes(k))
        for(const k of fields)delete x[k]
@@ -639,6 +695,12 @@ function mount(host,projectData){
     if(k==='bus'&&!v)x.op=''
     if(x.timing==='Manual'){persist();display();return}
    }
+   if(id==='generator'&&k==='genTest'&&v!=='Cummins 125DGDK'&&x.testEvent==='Full load off')x.testEvent='Motor start'
+   if(id==='drive'&&(k==='asset'||k==='driveMode')&&x.driveMode==='Regeneration'&&x.asset){
+    const n=model.nodes.find(n=>n.id===x.asset)
+    const motors=model.loads.filter(l=>l.bus===n?.tag&&+l.split===100)
+    if(motors.length===1)x.load=motors[0].id
+   }
    if(k==='bus'&&id==='generator')x.exclude=''
    if(k==='bus'&&id==='transformer')x.autoBus=false
    if(k==='bus'&&!v&&id==='transformer')x.serviceCase=''
@@ -660,13 +722,14 @@ function mount(host,projectData){
     if(x.cover!=='Solid')x.solid=0
    }
    persist()
+   if(['mlCurve','mlDelay','driveMode','brakeBasis','batteryModel','genTest','testEvent','driveCase','coordMode','downLaw','upLaw','law'].includes(k)){display();return}
    if(['timing','series','tcCase','config','service','basis','application','traySize','loadBasis','energy','asset','method','bus','load','cable','family','route','cover','kind','mode'].includes(k))display()
    else solve()
   }
   const groups={
    transformer:{rated:'Operating checks · optional'},
-   generator:{step:'Incoming step',units:'Generator bank',hz:'Transient record · optional'},
-   drive:{supply:'Drive ratings',length:'Motor cable and filters',choke:'Power quality · optional',cycle:'Duty cycle'},
+   generator:{genTest:'Prototype data',step:'Incoming step',units:'Generator bank',hz:'Transient record · optional'},
+   drive:{regenModel:'Regenerative rating',brakeBasis:'Braking event',supply:'Drive ratings',length:'Motor cable and filters',choke:'Power quality · optional',cycle:'Duty cycle'},
    motor:{required:'Mechanical sizing · optional',hz:'Speed and starting',j:'Acceleration and starting data'},
    cable:{family:'Installation',der:'Thermal and starting checks',energy:'Short-time withstand',peEnergy:'Protective earth · optional'},
    sequence:{r2:'Sequence paths',rf:'Fault and time inputs'}
