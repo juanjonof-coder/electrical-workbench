@@ -33,7 +33,7 @@ body :is(a,button,summary):focus-visible,body :is(textarea,input,select):focus{o
 #nav a .glyph,#criteria .glyph{color:#99aec5;width:18px;height:18px}
 #nav a:hover,#criteria:hover{color:white;background:#1d344b}
 #nav a.active{background:#154349;color:#83eddb;font-weight:600;box-shadow:none}
-#nav a.active .glyph{color:#60deca}
+#nav a.active .glyph{color:#60deca}#nav a svg,#criteria svg{color:inherit}
 #rail :focus-visible{outline:2px solid #85e3d7;outline-offset:-2px}
 #rail .etched{flex:1 0 12px;min-height:12px;opacity:.65;background:url('buswork.svg') no-repeat center bottom / 100% auto;mask-image:linear-gradient(transparent,#000 44%);margin:0 -14px}
 .railFoot{padding:14px 0 19px;border-top:1px solid #ffffff18}
@@ -111,7 +111,7 @@ footer{font-size:11.5px}
 .bars{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:end}
 .pairBars{height:100%;display:flex;position:relative;align-items:flex-end;justify-content:center;gap:4px;border-radius:6px}
 .pairBars:hover,.pairBars:focus-visible{background:#708cb00d}
-.pairBars i{width:24%;max-width:29px;border-radius:4px 4px 0 0}
+.keys button.kw{min-width:0}.pairBars i{min-width:0;width:24%;max-width:29px;border-radius:4px 4px 0 0}
 .axisLabel{position:absolute;top:calc(100% + 11px);font-size:11.5px;line-height:1.18;text-align:center;color:var(--muted);width:100%}
 .tip{position:absolute;left:50%;top:14%;transform:translateX(-50%);font-size:11px;background:var(--rail);box-shadow:0 4px 14px #1022361a;z-index:3;pointer-events:none;opacity:0;transition:opacity .15s;display:grid;padding:10px 12px;border-radius:7px;white-space:nowrap;color:white}
 .tip strong{margin-bottom:3px;color:#92efda}
