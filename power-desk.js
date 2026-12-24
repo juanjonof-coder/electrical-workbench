@@ -494,6 +494,124 @@ function sheet(id,k,x,onEdit){
  return wrap
 }
 
+// Keep learning separate from solvers and study records. New form fields are
+// excluded unless deliberately enrolled. No settings, evidence or time curves.
+const learningKeys={
+ security:'outages', demand:'growth spare factorC factorI factorS factorWR',
+ transformer:'runningKw runningA runningV kva pf growth spare limit cool rated hv lv',
+ generator:'pre prepf step pf units rating engine der limit hz',
+ motor:'shaft volts pf eff required der hz poles rpm',
+ drive:'shaft volts pf eff supply deff truepf hz length brakeKW brakeSec genEff backEff dcMF',
+ cable:'volts amps pf feet sets air vd', raceway:'reserve depth gap between barrier',
+ ground:'volts hz area depth length', flow:'slack low high', sequence:'volts hz',
+ coord:'margin fuVolts', relay:'loadA selLoad selHz', segments:'volts amps pf sets limit',
+ bond:'metal phaseMetal runs', earth:'layer spacing nx ny h dia rods rod', hrg:'volts hz vmin vmax',
+ flash:'volts hz', duty:'volts hz', branch:'required system', spectrum:'kw pf target volts',
+ stages:'line', battery:'upsMinutes eff dc blocks strings reserve hours upsNomHz',
+ window:'margin', supports:'idmm width barrier span reserve', mesh:'volts low high'
+}
+const quickKeys={
+ assets:'kva rated', security:'units rating kva', demand:'kw pf', transformer:'kva limit',
+ generator:'step pf', motor:'shaft volts pf eff', drive:'inputKW supply truepf', raceway:'count od',
+ flow:'nominal', sequence:'volts', coord:'margin', segments:'volts amps pf', hrg:'volts',
+ flash:'volts', branch:'required', spectrum:'kw pf target', stages:'line kva', battery:'watts eff dc',
+ supports:'massPerM span', mesh:'powerKW powerPF volts'
+}
+const methods={
+ transformer:'loadBasis ph',generator:'genMode',motor:'method',drive:'driveMode brakeBasis',
+ cable:'family route',raceway:'kind',ground:'mode',flow:'driveCase',coord:'coordMode',
+ relay:'relayMode selSignal',segments:'metal',bond:'basis',hrg:'service',flash:'config',
+ branch:'application',battery:'upsCheck batteryModel',supports:'application',mesh:'driveCase'
+}
+function learnContext(id,x,quick,blocked,linked={}){
+ const context={study:id,mode:quick?'quick':'advanced'}
+ const method=quick?(id==='drive'?'driveMode':''):methods[id]
+ for(const key of (method||'').split(' ').filter(Boolean)){
+  if(blocked?.has(key)&&!Object.hasOwn(linked,key))return null
+  const [,,fallback,options]=forms[id][2].find(d=>d[0]===key)
+  const choice=linked[key]??x[key]??fallback
+  if(!options.some(v=>String(v)===String(choice)))return null
+  context[key==='mode'?'grounding':key]=String(choice)
+ }
+ return context
+}
+function blockedKeys(x,linked){
+ return new Set([...Object.keys(linked),...(x.bound||[]),...(x.inheritPlanning||[]),...(x.references||[]).flatMap(b=>b.fields)])
+}
+function learnValid(id,k,v,quick){
+ if(!['string','number'].includes(typeof v)||!String(v).trim())return false
+ const options=!quick&&forms[id][2].find(d=>d[0]===k)?.[3]
+ if(Array.isArray(options))return options.some(o=>String(o)===String(v))
+ const n=Number(v)
+ if(!Number.isFinite(n)||Math.abs(n)>1e12||!/^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(String(v)))return false
+ if(['pf','powerPF','truepf','prepf','target'].includes(k))return n>0&&n<=1
+ if(['limit','cool','eff','deff','der','genEff','backEff','vd'].includes(k))return n>0&&n<=100
+ if(k.startsWith('factor'))return n>=0&&n<=100
+ if(['growth','spare'].includes(k))return n>=0&&n<=1000
+ if(k==='reserve')return n>=0&&n<=99
+ if(k==='air')return n>=-40&&n<=90
+ if(k==='poles')return Number.isInteger(n)&&n>=2&&n%2===0
+ if(k==='nx'||k==='ny')return Number.isInteger(n)&&n>=2&&n<=100
+ if(k==='spacing')return n>=2.5&&n<=22.5
+ if(k==='slack')return n>=50&&n<=150
+ if(k==='low'||k==='vmin')return n>=(id==='mesh'?10:1)&&n<=100
+ if(k==='high'||k==='vmax')return n>=100&&n<=150
+ if(['rods','units','count','sets','blocks','strings','runs'].includes(k))return Number.isInteger(n)&&n>=(k==='rods'?0:1)
+ if(!quick&&['margin','pre','barrier','gap','between'].includes(k))return n>=0
+ if(k==='volts'&&id==='flash')return n>=208&&n<=15000
+ if(k==='volts'&&id==='cable')return n<=600&&n>0
+ return n>0
+}
+function learnStudy(host,id,base,x,blocked,fields,quick=false,linked={}){
+ if(!globalThis.BFLearn||base.id==='illustration')return
+ const context=()=>learnContext(id,x,quick,blocked,linked)
+ const allowed=((quick?quickKeys:learningKeys)[id]||'').split(' ')
+ const eligible=fields.filter(f=>allowed.includes(f.key)&&!blocked.has(f.key))
+ const panel=globalThis.BFLearn.mount(host,{domain:'study',title:forms[id][0],context,
+  projectId:base===scratch?'':base.id,
+  fields:()=>eligible.filter(f=>!f.control.disabled&&!f.control.readOnly).map(({key,label,control})=>({
+   key,label,control,valid:v=>learnValid(id,key,v,quick),
+   apply(value){
+    if(control.disabled||control.readOnly||!control.isConnected||!learnValid(id,key,value,quick))return
+    control.value=String(value)
+    if(quick||control.type==='number')control.dispatchEvent(new Event('input',{bubbles:true}))
+    // Advanced inputs solve on input and commit on change. Use the same
+    // invalidation path as typing, including rechecking arc and UPS data.
+    if(!quick)control.dispatchEvent(new Event('change',{bubbles:true}))
+   }
+  }))})
+ // Some method selectors (e.g. transformer phase count) recalculate in
+ // place. Refresh an open panel rather than offering a stale case.
+ if(!quick)for(const {key,control} of fields)if(methods[id]?.split(' ').includes(key))
+  control.addEventListener('change',()=>{if(panel?.open&&panel.isConnected)panel.bfRefresh()})
+}
+if(typeof window!=='undefined')window.BFStudyHistory=(p,emit)=>{
+ if(!p?.powerStudies||p.pending?.length||['illustration','standalone'].includes(p.id))return
+ for(const [id,raw] of Object.entries(learningKeys)){
+  const record=p.powerStudies[id]
+  if(!record)continue
+  const defs=forms[id][2],manual=raw.split(' '),fast=(quickKeys[id]||'').split(' ')
+  const initial=Object.fromEntries(defs.map(([k,,d])=>[k,d??'']))
+  for(const source of [record,...(Array.isArray(record.cases)?record.cases:[])]){
+   if(!source?.inputs)continue
+   try{
+    const x={...initial,...source.inputs}
+    const linked=A.links(id,p,x),blocked=blockedKeys(x,linked),context=learnContext(id,x,false,blocked,linked)
+    if(!context)continue
+    const values={},quick={}
+    for(const k of manual){
+     if(blocked.has(k)||!Object.hasOwn(source.inputs,k)||String(x[k])===String(initial[k]))continue
+     if(!visible(id,k,x)||!learnValid(id,k,x[k],false))continue
+     values[k]=x[k]
+     // Only identical quantities and units can cross into a quick estimate.
+     if(fast.includes(k)&&learnValid(id,k,x[k],true))quick[k]=x[k]
+    }
+    if(Object.keys(values).length)emit({domain:'study',context,values})
+    if(Object.keys(quick).length)emit({domain:'study',context:learnContext(id,x,true),values:quick})
+   }catch{/* A malformed or obsolete saved case cannot seed new studies. */}
+  }
+ }
+}
 const scratch={id:'standalone',nodes:[],loads:[],powerStudies:{}}
 function mount(host,projectData){
  const memory='bifilar.study.'+(projectData||scratch).id
@@ -564,12 +682,20 @@ function mount(host,projectData){
   if(mode==='Quick'){
    host.append(bar,card)
    card.append(el('h2',title),el('p',sample?'Example · Isolated values':'Quick · Estimate only','pwBadge'))
-   let values={...(base.powerStudies?.[id]?.inputs||{})}
+   const raw=base.powerStudies?.[id]?.inputs||{}
+   let values={...raw},blocked
    try{
     values=StudyLinks.resolve(id,base,values,A)
-    Object.assign(values,A.links(id,base,values))
+    const linked=A.links(id,base,values)
+    blocked=blockedKeys(raw,linked)
+    Object.assign(values,linked)
     if(projectData||id==='drive'&&values.driveMode==='Regeneration')values=A.focus(id,base,values)
-   }catch(e){values={};card.append(el('p','Project values unavailable · '+e.message,'pwWarning'))}
+    // Project quick checks can calculate their own inputs from other fields.
+    // Even a coincidentally identical typed value remains project-owned.
+    for(const k of Object.keys(values))if(!Object.hasOwn(raw,k)||raw[k]!==values[k])blocked.add(k)
+    if(raw.bus||raw.load||raw.cable||raw.asset||raw.driveMode==='Regeneration')
+     for(const k of Object.keys(values))if(values[k]!==''&&values[k]!=null)blocked.add(k)
+   }catch(e){blocked=null;values={};card.append(el('p','Project values unavailable · '+e.message,'pwWarning'))}
    const draft=quickValues[id]??={}
    Modes.quick(card,id,{...values,...draft},(key,v)=>{
     draft[key]=v
@@ -578,7 +704,7 @@ function mount(host,projectData){
      r.inputs={...r.inputs,[key]:v}
      if(id==='flash'){r.inputs.t1=r.inputs.t2=r.inputs.mtzRecord='';r.inputs.mtzPath=r.inputs.stageCheck=r.inputs.selPath='Unconfirmed';r.inputs.selRecord=''}
     }
-   },sample)
+   },sample,fields=>{if(blocked)learnStudy(card,id,base,values,blocked,fields,true)})
    return
   }
   if(copy&&!projectMode)badge.textContent='Advanced · Isolated copy of '+copy.name+' · Changes stay in this view'
@@ -871,7 +997,7 @@ function mount(host,projectData){
   const fold=[...(extras[id]||[]),['Source and revision','evidence']].map(([name,fields])=>({name,fields:fields.split(' ')}))
   if(id==='transformer'&&x.loadBasis!=='A + V')fold[0].fields.push('ph')
   if(id==='transformer'&&x.loadBasis!=='kW + PF')fold[0].fields.push('pf')
-  const ordered=defs.filter(([k])=>visible(id,k,shown))
+  const ordered=defs.filter(([k])=>visible(id,k,shown)),learnable=[]
   for(const [k,label,def,mode] of ordered){
    if(k==='brakeCases'){
     const box=el('section',null,'pwFull pwBrake')
@@ -968,6 +1094,7 @@ function mount(host,projectData){
     l.append(el('small','Linked'))
    }
    ctrl.dataset.parameter=k
+   if(!ctrl.disabled)learnable.push({key:k,label,control:ctrl})
    l.append(ctrl);target.append(l)
   }
   for(const g of fold){
@@ -990,6 +1117,7 @@ function mount(host,projectData){
   })
   go.className='pwJump'
   result.tabIndex=-1
+  if(!sample)learnStudy(card,id,base,x,blockedKeys(x,linked),learnable,false,linked)
   card.append(editor,go)
   if(id==='battery'&&x.upsFrom)card.append(el('p','The project supplies output kW and PF. Leave minutes blank to use the equipment runtime. Select Enter a duty table for multiple intervals.'))
   if(x.asset||Object.keys(linked).length)card.append(el('p','Nameplate fields update with the equipment. Enter any missing values and check the operating assumptions.'))

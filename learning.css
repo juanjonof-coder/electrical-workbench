@@ -1,0 +1,46 @@
+/* Compact inline learning controls share the workspace typography. */
+body .blMemory,body .blCenter{
+ --bl-accent:#05695f;--bl-line:#d9e4e6;--bl-ink:#152f3a;--bl-gray:#526875;
+ min-width:0;max-width:100%;grid-column:1/-1;flex-basis:100%;
+ color:var(--bl-ink);font:400 14px/1.48 BifilarText,system-ui,sans-serif;
+ text-align:left;white-space:normal;overflow-wrap:anywhere;letter-spacing:normal;
+}
+body details.blMemory{width:100%;margin:10px 0;padding:0;border:none;background:none;box-shadow:none}
+body .blMemory>summary,body .blExtra>summary{cursor:pointer;color:var(--bl-accent);padding:9px 0;font-size:14px;line-height:1.4;font-weight:600;list-style:revert;display:list-item}
+body .blMemory:not([data-notes])>summary::after{content:' · Past projects & corrections';color:var(--bl-gray);font-size:12px;font-weight:400}
+body .blMemory[open]>summary::after{content:none}
+body .blMemory>summary:hover,body .blExtra>summary:hover{text-decoration:underline}
+body .blInside,body .blSection{background:#fff;border:1px solid var(--bl-line);padding:clamp(12px,2vw,22px);border-radius:10px;min-width:0}
+body .blCenter{max-width:850px}
+body .blSection{margin:16px 0}
+body .blSection h2{font-size:18px;line-height:1.35;margin:0 0 6px;letter-spacing:-.02em}
+body .blHead,body .blLearnRow,body .blActions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 14px;min-width:0}
+body .blInfo{flex:1 1 210px;min-width:0}
+body .blActions{justify-content:flex-start;gap:8px;margin:8px 0 0}
+body .blItem,body .blSection>.blHead,body .blLearnRow{border-top:1px solid var(--bl-line);padding:11px 0;margin:0}
+body .blLearnRow>span{flex:1 1 110px}
+body .blHead strong,body .blLearnRow strong,body .blValue{font-size:14px;font-weight:600;color:var(--bl-ink);font-variant-numeric:tabular-nums}
+body .blValue{color:var(--bl-accent)}
+body .blInside small,body .blCenter small,body .blInside .blHelp,body .blCenter .blHelp{display:block;color:var(--bl-gray);font-size:13px;line-height:1.5;font-weight:400;margin:4px 0 10px}
+body .blInside .blNote,body .blCenter .blNote{background:#f0f6f7;padding:8px 12px;margin:6px 0;color:#183a49;white-space:pre-line;line-height:1.5;font-size:14px}
+body .blInside .blStatus:not(:empty),body .blCenter .blStatus:not(:empty){background:#e4f4f1;color:#155052;padding:8px 12px;margin:0 0 10px}
+body .blInside details.blExtra,body .blCenter details.blExtra{margin:0;padding:0;border:0;background:none}
+body .blInside a{color:var(--bl-accent);font-weight:600;font-size:13px}
+body :is(#sheet,.blMemory) .blInside button,body .blCenter button{
+ font:600 13px/1.35 BifilarText,system-ui,sans-serif;letter-spacing:normal;text-transform:none;
+ display:inline-flex;width:auto;min-width:0;max-width:100%;height:auto;min-height:36px;
+ border:1px solid #c5d4d8;border-radius:6px;background:#fff;color:#214653;
+ padding:7px 12px;align-items:center;justify-content:center;white-space:normal;cursor:pointer;margin:0;
+}
+body :is(#sheet,.blMemory) .blInside button.blUse,body .blCenter button.blUse{background:var(--bl-accent);color:white;border-color:var(--bl-accent)}
+body :is(#sheet,.blMemory) .blInside button:hover,body .blCenter button:hover{box-shadow:0 0 0 1px var(--bl-accent)}
+body .blExtra textarea{width:100%;display:block;max-width:100%;min-height:74px;color:#163543;background:#fff;border:1px solid #bbcacf;border-radius:6px;padding:10px;font:inherit;margin:4px 0 10px}
+#reminderToggle{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:400}
+#reminderToggle input{width:18px;height:18px;min-height:18px}
+#reminderToggle[hidden]{display:none}
+body [data-asset-memory]{grid-column:1/-1;min-width:0;max-width:100%;width:100%}
+@media(max-width:760px){
+ body :is(#sheet,.blMemory) .blInside button,body .blCenter button{min-height:42px}
+ body .blExtra textarea{font-size:16px}
+}
+@media print{.blMemory,.blCenter,[data-asset-memory]{display:none!important}}

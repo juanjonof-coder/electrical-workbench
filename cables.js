@@ -164,6 +164,98 @@ function evaluate(db,row,rows){
  const result=error?{error}:calc(d.v)
  return {...d,result}
 }
+// A cable memory belongs to one construction, routing method and load unit.
+// Never carry over tags, endpoint IDs, linked demand, selected sizes or trial impedance.
+const memoryLabels={
+ feet:'One-way length (ft)',ambient:'Ambient (°C)',dropLimit:'Max. voltage drop (%)',
+ multiplier:'Load multiplier (×)',requiredA:'Required ampacity (A)',sets:'Parallel sets',
+ insulation:'Insulation basis (°C)',sourceTemp:'Source terminal (°C)',loadTemp:'Load terminal (°C)',
+ cover:'Tray cover',solidFeet:'Longest solid cover (ft)',drop:'Final connection',
+ voltage:'Line voltage (V)',load:'Running load',pf:'Power factor',efficiency:'Motor efficiency (fraction)'
+}
+const cableContext=r=>({family:r.family,route:r.route,units:r.units})
+function eligible(r,k){
+ if((r.from||r.to)&&['voltage','load','pf','efficiency'].includes(k))return false
+ if(k==='efficiency')return r.units==='HP out'
+ if(k==='multiplier')return r.basis?r.basis==='factor':blank(r.requiredA)
+ if(k==='requiredA')return r.basis?r.basis==='direct':blank(r.multiplier)
+ if(k==='cover')return r.route==='Tray'
+ if(k==='solidFeet')return r.route==='Tray'&&r.cover==='Solid'
+ if(k==='drop')return trayPath(r.route)
+ return true
+}
+function memoryValid(r,k,v){
+ if(blank(v)||!['number','string'].includes(typeof v))return false
+ const choices=optsList[keys.indexOf(k)]
+ if(choices)return choices.includes(String(v))&&v!=='Changed'&&!(k==='cover'&&isSingleTray(r.family,r.route)&&v==='Vented')
+ const n=Number(v)
+ if(!Number.isFinite(n)||!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(String(v).trim()))return false
+ if(k==='ambient')return Number.isInteger(n)&&n>=0&&n<=85
+ if(n<=0)return false
+ if(k==='sets')return Number.isSafeInteger(n)
+ if(k==='pf'||k==='efficiency')return n<=1
+ if(k==='efficiencyPct')return n<=100
+ if(k==='voltage')return n<=600
+ if(k==='multiplier')return n>=1
+ if(k==='dropLimit')return n<100
+ if(k==='solidFeet')return n<=+(r.feet??r.distance)*(r.lengthUnit==='m'?1/.3048:1)+1e-8
+ return true
+}
+function mountLearning(host,{single=false,current,controlFor,projectId}){
+ if(typeof window==='undefined'||!window.BFLearn)return
+ const descriptor={
+  domain:'cable',title:single?'Cable sizing':'Cable worksheet · selected row',
+  context:()=>cableContext(current()),projectId,
+  fields(){
+   const r=current(),fields=[]
+   for(const [k,text] of Object.entries(memoryLabels)){
+    const control=controlFor(single&&k==='feet'?'distance':k)
+    if(!control||control.disabled||!eligible(r,k))continue
+    // Use distinct keys where the two UIs display different units.
+    let key=k,label=k==='load'?text+' ('+r.units+')':text
+    if(single&&k==='feet'&&r.lengthUnit==='m'){key='distanceM';label='One-way length (m)'}
+    if(single&&k==='efficiency'){key='efficiencyPct';label='Motor efficiency (%)'}
+    fields.push({key,label,control,valid:v=>memoryValid(r,key,v),apply(v){
+     if(current()!==r||control.disabled||!control.isConnected||!eligible(r,k)||!memoryValid(r,key,v))return
+     control.value=String(v)
+     // The single-run form listens for input on menus; worksheet menus use change.
+     control.dispatchEvent(new Event(!single&&control.tagName==='SELECT'?'change':'input',{bubbles:true}))
+    }})
+   }
+   return fields
+  }
+ }
+ if(single&&!descriptor.fields().length)return
+ return window.BFLearn.mount(host,descriptor)
+}
+function cableHistory(p,emit){
+ if(!Array.isArray(p?.cables)||!p.cables.length||!Array.isArray(p.loads)||!Array.isArray(p.nodes))return
+ const db=registry(p),defaults=fresh(),tags=new Map(),ids=new Map()
+ const tagOf=r=>String(r?.tag??'').trim().toUpperCase()
+ for(const r of p.cables){
+  const t=tagOf(r)
+  tags.set(t,(tags.get(t)||0)+1);ids.set(r?.id,(ids.get(r?.id)||0)+1)
+ }
+ for(const r of p.cables){
+  if(!r?.id||ids.get(r.id)!==1||!tagOf(r)||tags.get(tagOf(r))!==1)continue
+  if((r.from||r.to)&&db.items.size!==p.nodes.length+p.loads.length)continue
+  // Validate once per run, with cached endpoint calculations and a prebuilt tag index.
+  const {result,locks}=evaluate(db,r,[r])
+  if(!result.okA||!result.okV)continue
+  const values={}
+  for(const k of Object.keys(memoryLabels)){
+   const j=keys.indexOf(k),v=r[k]
+   if(locks.has(j)||!eligible(r,k)||!memoryValid(r,k,v))continue
+   // Unchanged worksheet defaults are assumptions, not evidence of a preference.
+   if(!blank(defaults[j])&&(optsList[j]?String(v)===String(defaults[j]):+v===+defaults[j]))continue
+   values[k]=v
+  }
+  if(values.feet!=null)values.distanceM=Number((values.feet*.3048).toPrecision(13))
+  if(values.efficiency!=null)values.efficiencyPct=Number((values.efficiency*100).toPrecision(13))
+  if(Object.keys(values).length)emit({domain:'cable',context:cableContext(r),values})
+ }
+}
+if(typeof window!=='undefined')window.BFCableHistory=cableHistory
 function outputs(z){
  return z.error?[...Array(11).fill('—'),z.error]:[fmt(z.I),fmt(z.need),z.raw,z.corr,fmt(z.correct,3),Number.isFinite(z.ceiling)?fmt(z.ceiling,3):'—',z.term,z.auto,z.size,fmt(z.cap,3),z.pct.toFixed(2),z.reason]
 }
@@ -264,7 +356,9 @@ function render(p,adapter){
   label.append(input);impedance.append(label)
  }
  impedance.append($el('span',' Fixed trial only · enter both values per conductor for this layout, or clear both for an estimate.'))
- box.replaceChildren(bar,info,message,impedance)
+ const memoryHost=$el('div')
+ let memory
+ box.replaceChildren(bar,info,message,impedance,memoryHost)
  function status(){
   const {result:z,note}=views.get(active)
   impedance.hidden=!(isSingleTray(active.family,active.route)&&active.trial!=='Auto')
@@ -275,9 +369,11 @@ function render(p,adapter){
   message.textContent=ok?['Per set',z.raw+' A × '+z.corr+(z.singleTray?' × '+z.trayFactor+' tray':'')+' = '+fmt(z.correct,3)+' A',z.lowest+'°C terminals '+z.term+' A',Number.isFinite(z.ceiling)?'Path limit '+fmt(z.ceiling,3)+' A':'',z.singleTray?trayNote:'',z.proxy?'Estimated VD only · PVC R/X proxy. Enter actual tray R/X on a fixed trial.':'',z.drop!=='None'?'Dedicated drop included':'',z.sets>1?'Verify sharing':'','R '+z.R+' / X '+z.X+' Ω/kft'].filter(Boolean).join('   ·   '):(adapter?'':'Choose both ends or leave both blank. ')+'Enter Req A or Factor and the total length in feet.'
  }
  function select(r){
+  const changed=r!==active
   active=r;ids.set(p.id,r.id)
   for(const [a,b] of cells)for(const tr of b.trs)tr.classList.toggle('isActive',a===active)
   status()
+  if(changed&&memory?.open)memory.bfRefresh()
  }
  function endpoint(e,j,value,full,row){
   e.replaceChildren(new Option('—',''))
@@ -374,6 +470,7 @@ function render(p,adapter){
   if(menu)td.className='choice'
   let editing=false
   e.addEventListener('focus',()=>{editing=false;select(r)})
+  e.addEventListener('blur',()=>{editing=false})
   e.onpaste=ev=>paste(ev,r,j)
   e.onkeydown=ev=>{
    if(ev.key!=='Enter'&&ev.key!=='Tab')return
@@ -394,6 +491,7 @@ function render(p,adapter){
    if(j===0)for(const a of rows)paint(a)
    else paint(r)
    save()
+   if(memory?.open&&[1,2,5,7,8,11,12,18].includes(j))memory.bfRefresh()
   }
   if(menu)e.onchange=commit
   else e.oninput=commit
@@ -429,6 +527,7 @@ function render(p,adapter){
  for(const el of panes)el.onscroll=()=>{for(const pane of panes)if(pane.scrollTop!==el.scrollTop)pane.scrollTop=el.scrollTop}
  for(const r of rows)paint(r)
  select(active)
+ memory=mountLearning(memoryHost,{current:()=>active,controlFor:k=>cells.get(active).fields.get(keys.indexOf(k)),projectId:adapter?'':p.id})
  const top=rows.indexOf(active)
  if(top>2)for(const pane of panes)pane.scrollTop=(top-2)*33
  const basis=$el('details')
@@ -445,6 +544,6 @@ const notes=[trayNote,
  'Drop assumes one continuous tray cable through a dedicated final raceway under equivalent thermal conditions. Include its length in total feet. Choose Changed when conditions differ to withhold results. Verify fill and bonding. Parallel sets use equal sharing with a separate raceway per set and a 1/0 lower size limit. Confirm actual installation.',
  'Tab moves between inputs, Enter moves down. Paste tab-separated input cells in display order. Each sheet repeats the cable ID. Blue cells are editable, shaded cells follow the project. Amber indicates review. Red indicates an incomplete or failed check. CSV includes pending entries.'
 ]
-return {trayNote,airRows,trayPath,isSingleTray,routesFor,render,open,calc,perKft,thermalArea,registry,evaluate,make,outputs,matrix,reference:()=>({amps,imp,ambient,tc,airRows})}
+return {trayNote,airRows,trayPath,isSingleTray,routesFor,render,open,calc,perKft,thermalArea,registry,evaluate,make,outputs,matrix,mountLearning,cableHistory,reference:()=>({amps,imp,ambient,tc,airRows})}
 })()
 if(typeof module!=='undefined')module.exports=CableSheet

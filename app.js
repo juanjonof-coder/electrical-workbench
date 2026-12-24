@@ -78,7 +78,7 @@ function contextView(next){
  box.append(Modes.picker('Project source',[['','Select project…'],...items.map(o=>[o.id,o.name])],projectId,v=>{
   projectId=v;try{sessionStorage.setItem('bifilar.calculator.project',v)}catch{}motorId='';contextView('Project')
  }))
- const home=Modes.element('a','Projects →');home.href='hub.html?v=42#projects';box.append(home)
+ const home=Modes.element('a','Projects →');home.href='hub.html?v=50#projects';box.append(home)
  $('status').textContent='Choose a project and a motor to load saved inputs.'
  if(!p||p.pending?.length){
   motorId=''
@@ -103,7 +103,29 @@ function contextView(next){
  $('status').textContent=p.name+' · '+l.tag+' · Verify drive input voltage and true PF.'
  update()
 }
+// Only compare drive-fed motor data at the same nameplate hp. The mechanical
+// motor PF must never supply a drive's true input PF.
+window.BFPumpHistory=(p,emit)=>{
+ for(const l of p.loads){
+  const d=p.nodes.find(n=>n.tag===l.bus)
+  if(!d||Design.kind(d)!=='drive'||+d.phases!==3||+l.phase!==3||l.unit!=='HP'||!(l.kw>0)||+l.split!==100)continue
+  const values={v:d.inlet,load:l.km}
+  if(l.effEntered||+l.eff!==95)values.motor=l.eff
+  emit({domain:'pump',context:{hp:+l.kw},values})
+ }
+}
 contextView('Advanced')
+const memory=document.createElement('div')
+$('inputs').after(memory)
+const section=window.BFLearn?.mount(memory,{domain:'pump',title:'Pump feeder',projectId:()=>context==='Project'?projectId:'',
+ context:()=>+val().hp>0?{hp:val().hp}:null,
+ fields:()=>['v','load','motor','drive','pf'].map(key=>({key,label:fields[key][0],control:$(key)}))})
+if(section){
+ $('hp').addEventListener('input',()=>section.bfRefresh())
+ for(const id of ['reset','apply','cases'])$(id).addEventListener('click',()=>section.bfRefresh())
+ $('pumpModes').addEventListener('click',()=>section.bfRefresh())
+ new MutationObserver(()=>section.bfRefresh()).observe($('pumpModes'),{childList:true})
+}
 window.addEventListener('pageshow',e=>{if(e.persisted&&context==='Project')contextView('Project')})
 window.addEventListener('storage',e=>{if(context==='Project'&&(!e.key||e.key==='eew.projects.1'))contextView('Project')})
 list();update()

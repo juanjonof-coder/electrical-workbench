@@ -1,0 +1,51 @@
+// Run with node learning-tests.cjs. Synthetic stress cases for learning only.
+const ok=require('node:assert/strict'),L=require('./learning')
+const tx={phases:3,kind:'transformer'}
+const query={domain:'equipment',context:tx,projectId:'current',fields:[{key:'volts',numeric:true,test:x=>x>0&&x<=1e5}]}
+const reader=(p,emit)=>p.nodes.forEach(n=>emit({domain:'equipment',context:n.context||tx,values:n}))
+const project=(id,volts,n=1)=>({id,name:id,loads:[],nodes:Array.from({length:n},()=>({volts}))})
+const run=(rows,m=L.defaults(),q=query)=>L.match(rows,[reader],q,m)[0]
+const rule=(value,kind='prefer')=>({value,kind,context:tx,domain:'equipment',key:'volts',label:'Output V',title:'Transformer'})
+const a=project('A',208,2000),b=project('B',480),c=project('C',480)
+ok.equal(run([a,b]).chosen,null)
+ok.equal(run([a,b,c]).chosen.value,'480')
+const split=project('E',208,4)
+split.nodes[0].volts=480
+ok.equal(run([split]).chosen.value,'208')
+ok.equal(run([split,b]).chosen.value,'480')
+ok.equal(run([split,b]).total,2)
+ok.equal(run([a,b,b]).total,2)
+ok.equal(run([a,b,b]).chosen,null)
+const dirty=[project('current',600),{...b,example:true},{...a,pending:[{}]},null,project('illustration',400),project('69c30c64-9772-4bb5-a1ba-4bd753a81da6',208),{...c,demoVersion:24}]
+ok.equal(run(dirty).chosen,null)
+for(const x of [null,' ',true,false,{},'NaN','Infinity',-1,0,1e10,'0x1ff','<svg>',[],[123]])ok.equal(run([project('bad',x)]).chosen,null)
+const m=L.defaults()
+m.excluded.push('A')
+ok.equal(run([a,b],m).chosen.value,'480')
+L.feedback(m,rule(575))
+ok.equal(run([a,b],m).chosen.value,'575')
+ok.equal(run([],{...m,paused:true}),undefined)
+ok.equal(run([],m,{...query,context:{kind:'transformer',phases:'3'}}).chosen.value,'575')
+ok.equal(run([],m,{...query,context:{kind:'transformer',phases:1}}).chosen,null)
+for(let i=1;i<=20;i++){
+ L.feedback(m,rule(i*5))
+ ok.equal(m.rules.length,1)
+ const chosen=run([a,b,c],JSON.parse(JSON.stringify(m))).chosen
+ ok.equal(chosen.value,String(i*5));ok.equal(chosen.personal,true)
+}
+L.feedback(m,rule(100,'hide'))
+ok.equal(run([],m).chosen,null)
+L.feedback(m,rule(480,'hide'))
+ok.equal(run([b],m).chosen,null)
+L.feedback(m,rule(480))
+ok.equal(run([b],m).chosen.value,'480')
+ok.equal(run([b],m,{...query,fields:[{...query.fields[0],test:v=>v<300}]}).chosen,null)
+ok.throws(()=>L.validate({...m,version:0}))
+ok.throws(()=>L.validate({...m,rules:[null]}))
+ok.throws(()=>L.validate({...m,notes:[{text:'wrong'}]}))
+ok.throws(()=>L.feedback(m,rule({})))
+const first=project('Changed',480);ok.equal(run([first]).chosen.value,'480')
+first.nodes[0].volts=208;ok.equal(run([first]).chosen.value,'208')
+ok.equal(run([]).chosen,null)
+ok.deepEqual(a,project('A',208,2000))
+console.log('PASS project weighting, conflicts, corrections, rejections, isolation, validation, edits, exclusions, deletion and 2,000-row source')

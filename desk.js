@@ -64,16 +64,39 @@ function input(name,f,value,cb){
  }
  return x
 }
-function fields(box,n,defs,values,apply){
+function fields(box,n,defs,values,apply,collect){
+
  const grid=el('div',null,'edFields')
  for(const f of defs){
   const l=el('label',f[1])
-  l.append(input(n.tag,f,values[f[0]],v=>save(()=>apply(f[0],v))))
+  const control=input(n.tag,f,values[f[0]],v=>save(()=>apply(f[0],v)))
+  l.append(control)
+  if(collect&&typeof f[2]==='number'){
+   const key=f[0]==='rating'?(f[1]==='Trip A'?'trip':'limit'):f[0]
+   collect.push({key,label:f[1],control,valid:v=>!D.validate(f,v),apply(v){
+    control.value=v;control.dispatchEvent(new Event('change',{bubbles:true}))
+   }})
+  }
   grid.append(l)
  }
  box.append(grid)
 }
+// Nameplate comparison only. Keep network faults, relay settings, operation
+// states, generic text fields and vendor verification entirely outside recall.
+const comparable=new Set(['ways','neutralV','kwRated','inputA','outputA','hp','minutes','rpm','sf','neutral','buckets'])
+function specContext(n){
+ const kind=D.kind(n)
+ if(kind==='other'||![1,3].includes(+n.phases)||!n.volts)return null
+ return {kind,phases:+n.phases,volts:+n.volts,kva:+n.capacity||'',frequency:+n.frequency||''}
+}
+if(typeof window!=='undefined')window.BFSpecHistory=(p,emit)=>{
+ for(const n of p.nodes){
+  const context=specContext(n)
+  if(context&&n.spec)emit({domain:'spec',context,values:n.spec})
+ }
+}
 function equipment(p,n,box){
+ const commonFields=[],specFields=[]
  const a=D.profile(p,n),isLoad=a.isLoad
  const {area,bar}=panel(box,n.tag+'   /   '+((isLoad?n.type:n.kind)||'Equipment'))
  if(!isLoad){
@@ -90,7 +113,9 @@ function equipment(p,n,box){
   fields(area,n,common,{...n,frequency:D.frequency(p,n),phases:n.phases||3},(k,v)=>{
    n[k]=v
    if(k==='busAmps'&&n.buses?.length===1)n.buses[0].rating=v||null
-  })
+  },commonFields)
+  const context=globalThis.BFEquipmentContext?.(n)
+  if(context)globalThis.BFLearn?.mount(area,{domain:'equipment',title:'Equipment ratings',projectId:p.id,context,fields:()=>commonFields})
  }else{
   const parent=p.nodes.find(item=>item.tag===n.bus)
   bar.append(btn('Edit load',()=>edit('load',p.loads.indexOf(n))))
@@ -99,7 +124,9 @@ function equipment(p,n,box){
  }
  fields(area,n,[['maker','Manufacturer'],['model','Model'],...a.fields,...(typeof BifilarStudies==='undefined'?[]:BifilarStudies.fields(a.type))],D.specOf(p,n),(k,v)=>{
   const obj=isLoad?((p.loadSpecs??={})[n.id]??={}):(n.spec??={});obj[k]=v
- })
+ },specFields)
+ const specific=specFields.filter(f=>comparable.has(f.key))
+ if(!isLoad&&specific.length&&specContext(n))globalThis.BFLearn?.mount(area,{domain:'spec',title:'Nameplate data',summary:'Nameplate history',projectId:p.id,context:specContext(n),fields:()=>specific})
  if(a.secondary!=null)note(area,(a.type==='transformer'?'Primary '+num(a.primary)+' A   ·   Secondary ':'Rated output ')+num(a.secondary)+' A at nameplate kVA')
  if(a.problems.length)note(area,a.problems.join(' · '),true)
  if(!isLoad&&['motor','drive'].includes(a.type))note(area,'Nameplate data does not add demand. Link the electrical load once in the load list.')

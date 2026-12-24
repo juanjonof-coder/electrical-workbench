@@ -30,6 +30,12 @@ function syncStudyModes(){
   let modes=$('workspaceModes')
   if(!modes){modes=$el('div');modes.id='workspaceModes';$('warning').after(modes)}
   modes.replaceChildren()
+  // Shared reminders are available even on read-only reports. No topology,
+  // fault or protection values can be filled from these surfaces.
+  if(!['cables','studies'].includes(page)&&globalThis.BFLearn){
+   const topic={loads:'load',equipment:'equipment',home:'project'}[page]||page
+   globalThis.BFLearn.mount(modes,{domain:topic,title:sections[page],summary:'Review reminders',context:{},projectId:p.id,fields:()=>[]})
+  }
   const targets={overview:'demand',protection:'branch',faults:'sequence',calculations:'transformer',cables:'cable',equipment:'assets',distribution:'flow'}
   if(Object.hasOwn(targets,page)){
    modes.append(Modes.strip('Project',mode=>{

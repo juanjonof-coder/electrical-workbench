@@ -2,6 +2,7 @@
 const Studio=(()=>{
 'use strict'
 const paths={
+ learn:'M3 4h6c2 0 3 1 3 3v14c0-2-1-3-3-3H3z M21 4h-6c-2 0-3 1-3 3v14c0-2 1-3 3-3h6z',
  home:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  overview:'M3 4v16h18M8 15V9m5 6V5m5 10v-4',
  loads:'M3 4h18v16H3zM3 9h18M3 14h18M9 9v11',
@@ -68,10 +69,10 @@ function init(sections){
    nav.append(a)
   }
  }
- for(const [to,title,k] of [['calculators','Calculators','calculations'],['library','Reference library','layers'],['design','AI review','pulse']]){
+ for(const [to,title,k] of [['calculators','Calculators','calculations'],['library','Reference library','layers'],['design','AI review','pulse'],['learning','Learning','learn']]){
   const a=el('a')
   if(to==='calculators')a.dataset.group='Workspace tools'
-  a.href='hub.html?v=38&from=project#'+to
+  a.href='hub.html?v=50&from=project#'+to
   a.setAttribute('aria-label',title);a.title=title
   a.append(icon(k),el('span','navText',title+' ↗'))
   nav.append(a)

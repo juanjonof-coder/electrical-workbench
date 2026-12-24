@@ -31,7 +31,7 @@ function lastProject(){
  }catch{return ''}
 }
 function link(p,section='studies',study=''){
- return 'app.html?v=42&project='+encodeURIComponent(p.id)+(study?'&study='+encodeURIComponent(study):'')+'#'+section
+ return 'app.html?v=50&project='+encodeURIComponent(p.id)+(study?'&study='+encodeURIComponent(study):'')+'#'+section
 }
 function choose(host,fn){
  const items=repository(),box=element('div','','bfSource')
@@ -41,7 +41,7 @@ function choose(host,fn){
   if(p)fn(p)
  }))
  const a=element('a',items.length?'Manage projects →':'Create or open a project →')
- a.href='hub.html?v=42#projects'
+ a.href='hub.html?v=50#projects'
  box.append(a)
  host.append(box)
 }
@@ -92,7 +92,7 @@ function calculate(id,values){
  if(!Object.values(out).every(Number.isFinite))throw Error('Result outside numeric range.')
  return out
 }
-function quick(host,id,x,edit,sample){
+function quick(host,id,x,edit,sample,learn){
  const back=id==='drive'&&x.driveMode==='Regeneration'&&!sample
  const [caption,spec,example]=scoped[id],controls=[],box=element('div','','pwInputs'),result=element('div','','pwResult')
  result.setAttribute('aria-live','polite')
@@ -112,7 +112,9 @@ function quick(host,id,x,edit,sample){
   c.value=sample?example[i]:x[k]??(k==='config'?'VCB':'');c.dataset.quick=k
   c.oninput=()=>{if(!sample)edit(k,c.value);paint()};controls.push(c);label.append(c);box.append(label)
  })
- host.append(element('p',back?'AC return · balanced three-phase':caption),box,result,element('p','Estimate only. Use Advanced for the full calculation or Project for saved equipment.','pwNotice'));paint()
+ host.append(element('p',back?'AC return · balanced three-phase':caption))
+ if(!sample&&learn)learn(controls.map(c=>({key:c.dataset.quick,label:c.parentElement.firstChild.textContent,control:c})))
+ host.append(box,result,element('p','Estimate only. Use Advanced for the full calculation or Project for saved equipment.','pwNotice'));paint()
 }
 return {lastProject,strip,picker,element,button,link,repository,choose,scoped,calculate,quick}
 })()

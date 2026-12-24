@@ -17,6 +17,7 @@ const destinations=[
  ['projects','Projects','Manage load lists, equipment and single-line diagrams.'],
  ['calculators','Calculators','Size cables and run electrical calculations.'],
  ['library','Reference library','Check calculation data and local tables.'],
+ ['learning','Learning','Review previous projects, remembered corrections and reminders.'],
  ['design','AI review','Draft a review brief and identify missing inputs.']
 ]
 for(const [index,[id,name]] of destinations.entries()){
@@ -58,7 +59,7 @@ function loadStore(){
  if(!Array.isArray(db.items)||db.items.some(p=>!p?.name||!p.id||!Array.isArray(p.loads)))throw Error('format')
  return db
 }
-const openURL=p=>'app.html?v=42&project='+encodeURIComponent(p.id)+'#home'
+const openURL=p=>'app.html?v=50&project='+encodeURIComponent(p.id)+'#home'
 const storageError='Project storage could not be read. Check browser storage before opening or creating projects.'
 function projects(){
  const box=$('projectRows')
@@ -299,7 +300,7 @@ function renderSizing(incoming){
  }
  const inner=group('bfCable')
  box.append(inner)
- SingleCable.mount(inner,addToWorksheet,values||incoming||cableDraft,{mode,values,remember:x=>{if(!values)cableDraft=x;else linkedSizing=x}})
+ SingleCable.mount(inner,addToWorksheet,values||incoming||cableDraft,{mode,values,projectId:values?selected.sizing.project:'',remember:x=>{if(!values)cableDraft=x;else linkedSizing=x}})
 }
 function sheetMode(){
  const box=$('worksheetModes')
@@ -319,6 +320,37 @@ function refreshSources(){
 window.addEventListener('storage',e=>{if(!e.key||e.key===key)refreshSources()})
 window.addEventListener('pageshow',e=>{if(e.persisted)refreshSources()})
 
+// Match input quantities, never saved calculation outputs or source identifiers.
+function powerSignature(m,x){
+ const context={mode:m,phase:x.ph,wave:x.wave}
+ if(['hp','motor'].includes(m))context.shaft=Number(m==='hp'?x.hp:x.shaft)||''
+ if(m==='transformer')context.kva=Number(x.kva)||''
+ return context
+}
+window.BFPowerHistory=(p,emit)=>{
+ const offer=(mode,phase,values)=>{
+  if(![1,3].includes(+phase))return
+  const x={...values,ph:+phase===3?'Three-phase':'Single-phase',wave:'Lagging'}
+  emit({domain:'power',context:powerSignature(mode,x),values})
+ }
+ for(const n of p.nodes){
+  if(Design.kind(n)==='transformer'&&n.capacity>0&&n.inlet>0&&n.volts>0)
+   offer('transformer',n.phases,{kva:n.capacity,v:n.volts,hv:n.inlet})
+ }
+ for(const l of p.loads){
+  if(!(l.voltage>0&&l.kw>0)||l.workbookEfficiency||l.type==='VFD')continue
+  if(+l.split===100&&l.type==='MOTOR'&&['HP','kW'].includes(l.unit)){
+   const hp=l.unit==='HP',v={v:l.voltage,[hp?'hp':'shaft']:l.kw}
+   if(l.effEntered||+l.eff!==95)v.eff=l.eff
+   if(l.mpfEntered||+l.mpf!==.9)v.pf=l.mpf
+   offer(hp?'hp':'motor',l.phase,v)
+  }else if(l.split!=null&&+l.split===0&&['kW','kVA','A'].includes(l.unit)){
+   const unit={kW:'kw',kVA:'kva',A:'a'}[l.unit],v={v:l.voltage,[unit]:l.kw}
+   if(l.pfEntered||+l.pf!==1)v.pf=l.pf
+   offer(unit==='a'?'amps':unit,l.phase,v)
+  }
+ }
+}
 function quick(box,key,mini=false,bound=null){
  const state=bound||powerState
  const result=group('wattsGrid'),line=group('fields'),details=$el('details'),mode=$el('select',null,'switcher')
@@ -407,6 +439,13 @@ function quick(box,key,mini=false,bound=null){
   if(u)wrap.append($el('span',u))
   line.append(field(label,wrap))
  }
+ if(!bound)window.BFLearn?.mount(panel,{domain:'power',title:'Power calculator',context:()=>powerSignature(m,state),
+  fields:()=>Array.from(line.querySelectorAll('input[data-power]'),control=>{
+   const k=control.dataset.power
+   return {key:k,label:control.getAttribute('aria-label'),control,valid:v=>
+    +v>=0&&+v<=1e12&&(+v>0||k==='kw'||k==='q'||k==='pf'&&optionPF)&&
+    (k!=='pf'||+v<=1&&!(m==='qf'&&+v===1))&&(k!=='eff'||+v<=100)}
+  })})
  update()
 }
 const calcPages=[
@@ -416,7 +455,7 @@ const calcPages=[
  ['powerStudies','Power studies','Size equipment or model a network. Check protection, grounding and arc flash.']
 ]
 const pumpTool=['pump','Pump feeder','Explore a motor and drive example and prepare a technical report']
-const toolURL=id=>id==='pump'?'pump.html?v=42':'#'+id
+const toolURL=id=>id==='pump'?'pump.html?v=50':'#'+id
 for(const [id,title,detail] of [...calcPages,pumpTool])$('calcIndex').append(row(toolURL(id),title,detail))
 
 
@@ -592,9 +631,16 @@ function brief(){
   lines.push('')
  }
  lines.push($('request').value.trim()||'Confirm the scope, operating scenarios, supply information and applicable standards.','','List known inputs and prioritize outstanding questions. Keep assumptions separate. Do not invent ratings, cite unverified clauses or approve a design.')
+ const notes=window.BFLearn?.reminders()||[]
+ $('reminderToggle').hidden=!notes.length
+ if(notes.length&&$('useReminders').checked)lines.push('','Personal reminders for review only',...notes)
  $('response').textContent=lines.join('\n')
  $('responseTitle').textContent='Review brief'
 }
+$('useReminders').onchange=brief
+window.addEventListener('storage',event=>{
+ if(current==='design'&&(!event.key||event.key==='bifilar.learning.1')){ $('useReminders').checked=false;brief() }
+})
 $('request').oninput=$('context').onchange=$('task').onchange=brief
 async function checkAI(){
  const info=$('modelState')
@@ -711,7 +757,9 @@ function route(){
   sendToCable=null
  }
  if(page==='worksheet'){sizeCable();sheetMode()}
- if(page==='design'){designContext();checkAI()}
+
+ if(page==='design'){$('useReminders').checked=false;designContext();checkAI()}
+ window.BFLearn?.refresh()
  if(table){$('filterDoc').value='';collectionList('base');collection(Number(key.slice(6)))}
  $('main').focus({preventScroll:true});window.scrollTo(0,0)
 }

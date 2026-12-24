@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Workspace · Bifilar</title>
+<link rel="stylesheet" href="learning.css?v=50"><title>Workspace · Bifilar</title>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#07171f">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
@@ -18,7 +18,7 @@
  <div class="wrap bar">
   <a class="brand" href="./?v=38" title="Back to Bifilar website"><img src="bifilar.svg" width="36" height="36" alt="">Bifilar</a>
   <nav id="links" aria-label="Workspace">
-   <a href="#hub">Workspace</a><a href="#projects">Projects</a><a href="#calculators">Calculators</a><a href="#library">Library</a><a href="#design">AI review</a>
+   <a href="#hub">Workspace</a><a href="#projects">Projects</a><a href="#calculators">Calculators</a><a href="#library">Library</a><a href="#design">AI review</a><a href="#learning">Learning</a>
   </nav>
     <div class="finder">
      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
@@ -81,6 +81,10 @@
   <div class="line"><input id="filterDoc" type="search" aria-label="Find collection" placeholder="Filter collections"><select id="doc" aria-label="Collection"></select></div>
   <div class="panel pad" id="tableView"></div>
  </section>
+ <section class="wrap inner" id="learning" hidden>
+  <div class="intro"><div><h1>Learning</h1><p>Review patterns from past projects and teach Bifilar what to remember.</p></div></div>
+  <div id="learningContent" class="blCenter"></div>
+ </section>
  <section id="design" class="wrap inner" hidden>
   <div class="intro"><div><h1>AI review</h1><p>Choose a project and a question to investigate. The brief updates as you work.</p></div></div>
   <div class="duo">
@@ -88,6 +92,7 @@
     <label>Project<select id="context"><option value="">Notes only</option></select></label>
     <label>Focus<select id="task"><option>Identify missing inputs</option><option>Prepare a design review agenda</option><option>Draft questions for the equipment vendor</option></select></label>
     <label>Design notes<textarea id="request" maxlength="2200" rows="5" placeholder="Add scope, design assumptions or unresolved questions."></textarea></label>
+    <label id="reminderToggle" hidden><input type="checkbox" id="useReminders"> Include saved review reminders</label>
     <p class="note" id="modelState" role="status"></p>
     <button hidden id="generate" class="primary">Draft questions on this device</button>
    </div>
@@ -100,11 +105,11 @@
  </section>
 </main>
 <footer class="wrap"><a href="./?v=38"><img src="bifilar.svg" width="21" height="21" alt="">Bifilar</a><a href="./?v=38#about">Design workflow ↗</a></footer>
-<script src="engine.js?v=127"></script>
+<script src="learning.js?v=50"></script><script src="learn-assets.js?v=50"></script><script src="engine.js?v=127"></script>
 <script src="nec.js?v=127"></script>
-<script src="cables.js?v=45"></script>
-<script src="single-cable.js?v=45"></script>
+<script src="cables.js?v=50"></script>
+<script src="single-cable.js?v=50"></script>
 <script src="journey.js?v=42"></script>
-<script src="engineering.js?v=47"></script><script src="reuse.js?v=48"></script><script src="modes.js?v=46"></script><script src="sel48.js?v=48"></script><script src="device48.js?v=48"></script><script src="protection48.js?v=48"></script><script src="advanced.js?v=48"></script><script src="power-tools.js?v=47"></script><script src="feeder33.js?v=45"></script><script src="power-desk.js?v=48"></script><script src="hub.js?v=43"></script>
+<script src="engineering.js?v=47"></script><script src="reuse.js?v=48"></script><script src="modes.js?v=50"></script><script src="sel48.js?v=48"></script><script src="device48.js?v=48"></script><script src="protection48.js?v=48"></script><script src="advanced.js?v=48"></script><script src="power-tools.js?v=47"></script><script src="feeder33.js?v=45"></script><script src="power-desk.js?v=50"></script><script src="hub.js?v=50"></script>
 </body>
 </html>

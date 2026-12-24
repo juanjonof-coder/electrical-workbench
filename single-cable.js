@@ -49,6 +49,7 @@ const SingleCable=(()=>{
  }
  function mount(box,add,incoming,context={}){
   const controls={},rows={},x={...base}
+  let memory
   const heading=group('sectionTitle',$el('h1','Cable sizing'),link('#worksheet','Worksheet ↗','more'))
   const example=btn('Use example',()=>{apply({...base,load:'100',distance:'200',multiplier:'1.25'});announce.textContent='Example loaded. Change any value to recalculate.'},'text')
   const clear=btn('Reset',()=>{apply(base);controls.load.focus();announce.textContent='Reset to starting assumptions.'},'text')
@@ -81,6 +82,7 @@ const SingleCable=(()=>{
     }
     if(key==='units'&&prev!==x.units)x.load=controls.load.value=''
     announce.textContent='';update()
+    if(memory?.open&&['family','route','units','lengthUnit','basis','cover'].includes(key))memory.bfRefresh()
    }
    return c
   }
@@ -136,7 +138,8 @@ const SingleCable=(()=>{
    save.disabled=true
   },'secondary')
   const out=group('runOutput',screen,breakdown,limits,save,announce)
-  box.replaceChildren(heading,$el('p','Enter the load and one-way length. Check the assumptions, then add a run to the worksheet to compare options.','runHint'),controlsBar,group('runGrid',group('runInputs',main,advanced),out))
+  const memoryHost=group('cableMemory')
+  box.replaceChildren(heading,$el('p','Enter the load and one-way length. Check the assumptions, then add a run to the worksheet to compare options.','runHint'),controlsBar,group('runGrid',group('runInputs',main,advanced,memoryHost),out))
   function apply(values){
    Object.assign(x,values)
    options(controls.route,routes(x.family.startsWith('TC')))
@@ -148,6 +151,7 @@ const SingleCable=(()=>{
    }
    advanced.open=breakdown.open=false
    update()
+   if(memory?.open)memory.bfRefresh()
   }
   function update(){
    context.remember?.({...x})
@@ -203,6 +207,7 @@ const SingleCable=(()=>{
    save.textContent='Copy to standalone worksheet'
    announce.textContent='Shaded values follow the project. A worksheet copy is independent.'
   }else if(incoming&&!context.remember)announce.textContent='Power calculator current, voltage and PF applied. Enter length and verify all other assumptions.'
+  memory=CableSheet.mountLearning(memoryHost,{single:true,current:()=>x,controlFor:k=>controls[k],projectId:context.projectId||''})
  }
  return {mount,evaluate,base}
 })()
