@@ -21,7 +21,7 @@ async function show(key){
   if(key==='welcome'||current()==='welcome'||hubs.includes(key)!==hubs.includes(current())){
    await new Promise(resolve=>{
     frame.addEventListener('load',resolve,{once:true})
-    frame.src=key==='welcome'?'./':(hubs.includes(key)?'hub':'app')+'.html#'+key
+    frame.src=key==='welcome'?'./':(hubs.includes(key)?'hub':'app')+'.html?v=33.1#'+key
    })
   }else{
    await new Promise(resolve=>{
