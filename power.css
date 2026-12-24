@@ -121,3 +121,7 @@
 @media(max-width:760px){.bfSource select,.bfReuse select{font-size:16px;width:100%}.bfModes button,.pw .bfModes button{min-height:44px}}
 #workspaceConflict{position:sticky;top:0;z-index:10000;background:#fff2cf;color:#6a4004;margin:0;border-bottom:1px solid #b17a29}
 .pw .pwFull{min-width:0;max-width:100%}
+.pw .pwInputs .pwBrake{grid-column:1/-1;min-width:0;font-size:14px;color:#18364a}
+.pw .pwInputs .pwBrake label{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:8px;padding-block:8px;min-height:44px;border-top:1px solid #dde6eb;overflow-wrap:anywhere;cursor:pointer}
+.pw .pwInputs .pwBrake input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:#086f68;margin:0}
+.pw .pwInputs .pwBrake small{font-size:12px;font-weight:500;color:#075e5e;max-width:112px;text-align:right}

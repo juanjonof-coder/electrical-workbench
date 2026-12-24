@@ -21,8 +21,9 @@ function cable(p,id){
  requireValue(!issue&&!z.error,issue||z.error)
  return {row,z,v}
 }
-function mesh(p,season,mode){
- const drives=D.brakingCase(p,mode)
+const brakingData=Symbol('solved braking inputs')
+function mesh(p,season,mode,options){
+ const drives=D.brakingCase(p,mode,options)
  requireValue(!p.pending?.length,'Finish pending load edits.')
  requireValue(Object.hasOwn(D.cases,season),'Select an existing load case.')
  const ports=D.ports(p),edges=D.edges(p,ports).filter(e=>e.closed)
@@ -75,10 +76,21 @@ function mesh(p,season,mode){
   requireValue(Number.isFinite(z.kw)&&Number.isFinite(z.kvar),'Check '+l.tag)
   demands.push([idx(b),z.kw,z.kvar])
  }
- drives.finish()
+ const group=drives.finish()
  requireValue(src.length&&demands.length,'The active network needs a source and assigned loads.')
  const rows=r=>r.map(a=>a.join(' ')).join('\n')
- return {volts:V,sources:rows(src),branches:rows(branches),demands:rows(demands)}
+ const network={volts:V,sources:rows(src),branches:rows(branches),demands:rows(demands)}
+ if(group){
+  const island=ports.map((_,i)=>i)
+  for(const [a,b] of branches){
+   const left=island[a-1],right=island[b-1]
+   for(let j=0;j<island.length;j++)if(island[j]===right)island[j]=left
+  }
+  for(const b of group.items)b.index=ports.findIndex(q=>q.n.id===b.asset)
+  D.reviewBraking(group,b=>island[b.index])
+  Object.defineProperty(network,brakingData,{value:group})
+ }
+ return network
 }
 const cross={
  hrg:{ground:{volts:'volts',hz:'hz',ratio:'ratio',states:'cap'}},
@@ -168,7 +180,7 @@ function source(p,id,ref,x,A,path){
   requireValue(['demand','transformer'].includes(id),'Invalid project reference.')
   return {growth:p.growth??0,spare:p.spare??0,limit:id==='transformer'?p.limit:null}
  }
- if(type==='mesh'&&id==='mesh')return mesh(p,ref.season,x.driveCase)
+ if(type==='mesh'&&id==='mesh')return mesh(p,ref.season,x.driveCase,x)
  if(type==='ratedOutput'){
   const r=rating(p,id,key)
   requireValue(ref.basis===r.basis,'Nameplate changed. Review usable capacity and link the ratings again.')
@@ -275,10 +287,7 @@ function resolve(id,p,x,A,path=[id]){
   if(b.type==='mesh'){
    requireValue(Object.keys(data).every(k=>b.fields.includes(k)),'Relink the complete network.')
    const ports=D.ports(p)
-   if(x.driveCase==='Linked braking'){
-    const dx=p.powerStudies.drive.inputs
-    y.regen={...D.braking(p,dx),index:ports.findIndex(q=>q.n.id===dx.asset)}
-   }
+   if(data[brakingData])y.regen=data[brakingData]
    if(ports.some(q=>+q.n.volts!==data.volts||D.electronic(q.n)||D.kind(q.n)==='generator'))y.networkBase=ports.map(q=>({label:q.label,v:+q.n.volts,input:D.electronic(q.n),generator:D.kind(q.n)==='generator'}))
   }
   for(const k of b.fields){

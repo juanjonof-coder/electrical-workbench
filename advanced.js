@@ -416,12 +416,85 @@ function arcCurrent(volts,bf,gap,ec){
  const r=arcFit(v,num(bf,'bolted kA',lv?.5:.2,lv?106:65),num(gap,'gap mm',lv?6.35:19.05,lv?76.2:254),ec)
  return {'Arc kA':r.nominal,'Reduced arc kA':r.nominal*r.reduced}
 }
+// Schneider DOCA0102EN-12 pp.114–115 (Ii) and 0614CT1701 (ANSI MTZ2 H1).
+// This is an instantaneous-region screen only. Never extend the plateau below the screen floor.
+const mtzSizes=['800','1600','2000','3200','4000']
+const mtzFields=[
+ sel('mtzUnit','MicroLogic',['Choose unit','3.0 X','5.0 X','6.0 X']),
+ sel('mtzSensor','Frame = sensor In (A)',['Choose rating',...mtzSizes]),
+ ['mtzIi','Instantaneous Ii × In'],
+ sel('mtzSpeed','Active Ii mode',['Choose mode','Standard','Fast']),
+ sel('mtzPath','ANSI 3P · Ii on · full sustained utility current through main · fault on load side',['Unconfirmed','Confirmed'])
+]
+function mtzSignature(p,x,b,f,dev){
+ return JSON.stringify([x.bus,x.op||'',x.mtzSpeed,b.label,b.n.volts,b.n.phases,D.frequency(p,b.n),f.total,f.xr,dev,
+  D.edges(p).filter(e=>e.closed).map(e=>[e.id,e.from?.id,e.to?.id]),
+  p.nodes.filter(n=>D.electronic(n)).map(n=>[n.id,n.spec?.reverse,n.spec?.reverseRef])])
+}
+function mtzKey(p,x){
+ if(!x.bus)return ''
+ try{
+  if(x.op)p={...p,switches:x.op==='normal'?{}:p.operatingCases?.find(c=>'case:'+c.name===x.op)?.switches}
+  const b=D.ports(p).find(q=>q.id===x.bus)
+  const f=D.faults(p).get(x.bus)
+  const dev=D.circuits(p,b.n).find(r=>r.key==='local'+x.bus)?.dev
+  return mtzSignature(p,x,b,f,dev)
+ }catch{return ''}
+}
+function mtzBound(p,x,volts,B,currents,net,f){
+ const info={}
+ const hold=msg=>({info,msg})
+ if(volts>600||B>65)return hold('Outside this ANSI MTZ2 H1 screen. Use at most 600 Vac and 65 kA symmetrical bolted duty. Check actual breaker duty and X/R separately.')
+ // LV unfused power breaker duty only (Schneider 0100DB0501, Eaton DG081001EN p.49).
+ // Unknown X/R is bounded by the infinite-X/R limit. Never scale the IEEE arc current.
+ const xr=f?.xr,known=Number.isFinite(xr)&&xr>=0
+ const factor=known&&xr<=6.6?1:Math.max(1,Math.SQRT2*(1+(known?Math.exp(-Math.PI/xr):1))/2.29)
+ Object.assign(info,{'Bus X/R':known?xr:'Unknown · upper bound','Duty factor':factor,'Adjusted duty kA':B*factor})
+ if(B*factor>65)return hold('Adjusted breaker duty exceeds 65 kA. '+(known?'Verify actual line-side X/R and interrupting capability.':'Without a linked X/R, the peak factor uses its upper limit. Link the bus or supply verified clearing times.'))
+ let unit=x.mtzUnit,sensor=String(x.mtzSensor),mult=x.mtzIi
+ let signature
+ if(x.bus){
+  let q=net.items.get(x.bus)
+  const dev=D.circuits(p,q.n).find(r=>r.key==='local'+x.bus)?.dev
+  signature=mtzSignature(p,x,q,f,dev)
+  if(f.motor>0)return hold('Additional motor contribution. Establish actual device currents and clearing times separately.')
+  const seen=new Set()
+  while(q){
+   const line=q.incoming[0]
+   if(seen.has(q.id)||q.incoming.length!==1||line.tie||['ups','drive','generator'].includes(D.kind(q.n)))return hold('Use a single radial utility path without ties, converters or generators.')
+   seen.add(q.id)
+   if(!line.from)break
+   q=net.items.get(line.from.id)
+  }
+  if(!q||D.kind(q.n)!=='utility')return hold('Link an explicit utility source to verify the path.')
+  const model=String(dev?.model||'').toUpperCase().replace(/[ .-]/g,'')
+  if(dev?.type!=='Breaker'||!/^(?:SCHNEIDER(?:ELECTRIC)?)?(?:MASTERPACT)?MTZ2H1$/.test(model)||+dev.poles!==3||+dev.interrupt!==65||!(+dev.volts>=volts&&+dev.volts<=635))
+   return hold('Set the bus main in Protection to Breaker, model MTZ2 H1, 3 poles, 65 kA IR and applicable rated voltage. Verify the ANSI nameplate.')
+  sensor=String(+dev.frame)
+  if(+dev.trip!==+dev.frame)return hold('This screen requires equal frame, rated and sensor amperes. Review the bus main.')
+  unit=({LI:'3.0 X',LSI:'5.0 X',LSIG:'6.0 X'})[dev.unit]
+  mult=+dev.ii/+dev.trip
+ }
+ if(!['3.0 X','5.0 X','6.0 X'].includes(unit)||!mtzSizes.includes(sensor))
+  return hold('Use a MicroLogic 3.0 X (LI), 5.0 X (LSI) or 6.0 X (LSIG) with a matching 800, 1600, 2000, 3200 or 4000 A frame and sensor.')
+ const [lo,hi]=unit==='3.0 X'?[1.5,12]:[2,15]
+ if(!['number','string'].includes(typeof mult)||!Number.isInteger(mult*2)||mult<lo||mult>hi)
+  return hold('Set Ii to '+lo+'–'+hi+' × In in 0.5 increments.'+(x.bus?' Enter primary amperes in Protection.':''))
+ const ii=+sensor*mult,floor=ii*22/10
+ Object.assign(info,{'MicroLogic':unit,'Sensor A':+sensor,'Ii A':ii,'Upper pickup A':floor/2,'Screen floor A':floor})
+ if(currents.some(i=>i*1000<floor||i>65))return hold('Both arcing currents must reach '+floor+' A and stay within 65 kA. Obtain verified total clearing times for both cases. No instantaneous assumption applied.')
+ if(!['Standard','Fast'].includes(x.mtzSpeed))return hold('Verify and select the active instantaneous tripping mode.')
+ if(x.mtzPath!=='Confirmed')return hold('Verify ANSI MTZ2 H1, matching sensor and frame, active MicroLogic X settings and Ii enabled. Confirm a sustained single utility source through this main at the fault voltage, with no bypass, backfeed or additional sources.')
+ if(x.bus&&(!x.mtzRecord||x.mtzRecord!==signature))return hold('The main breaker, mode or fault basis has changed. Review the linked settings and reconfirm the path.')
+ return {info,ms:x.mtzSpeed==='Fast'?30:50}
+}
 function arc(x,p){
- let volts=x.volts,bf=x.bf,boundary=''
+ let volts=x.volts,bf=x.bf,boundary='',net,f
  if(x.bus){
   const b=D.ports(p).find(q=>q.id===x.bus)
   check(b&&+b.n.phases===3,'Choose a three-phase bus.')
-  const f=D.faults(p).get(x.bus)
+  net=D.route(p)
+  f=D.faults(p,net).get(x.bus)
   check(f?.total&&!f.error,f?.error||'Resolve three-phase fault duty first.')
   check(D.frequency(p,b.n)===+x.hz,'Check bus frequency.')
   volts=b.n.volts;bf=f.total
@@ -432,7 +505,7 @@ function arc(x,p){
    const coord=key?p.powerStudies?.coord?.cases?.find(c=>c.name===key)?.inputs:ref?p.powerStudies?.coord?.inputs:null
    const device=coord?.references?.find(r=>r.side==='down'&&r.type==='circuit')
    if(device&&device.key!=='local'+x.bus){
-    const path=D.route(p).all.find(q=>q.id===x.bus)?.incoming?.[0]
+    const path=net.items.get(x.bus)?.incoming?.[0]
     check(path?.from&&!path.tie&&D.circuit(path.from.n,b.n)===device.key&&+path.from.n.volts===+b.n.volts,'Confirm the device protecting this bus. Select the bus main or incoming feeder curve, or supply verified total clearing times.')
    }
   }
@@ -457,7 +530,7 @@ function arc(x,p){
   check(cf>0,'Enclosure correction outside model.')
  }
  const {nominal,reduced,blend,bands,ref}=arcFit(v,B,G,ec)
- check(['Manual','Curve'].includes(x.timing),'Select the clearing time basis.')
+ check(['Manual','Curve','MTZ2 H1'].includes(x.timing),'Select the clearing time basis.')
  const tt=x.timing==='Curve',saved=x.tcCase&&tt?p.powerStudies?.coord?.cases?.find(c=>c.name===x.tcCase):null
  if(x.tcCase&&tt)check(saved,'Select a current coordination case.')
  check([undefined,'','Manual envelopes'].includes(saved?.inputs?.coordMode),'Use verified total clearing curves for arc flash. Relay and breaker screens cannot supply clearing times.')
@@ -465,10 +538,16 @@ function arc(x,p){
  const ratio=tt?num(x.portion,'clearing-device A per bus A'):1
  const currents=[nominal,nominal*reduced]
  const prelim={'3φ bolted kA':B,'Arc kA':nominal,'Reduced arc kA':currents[1],'Enclosure':box,'CF':cf}
- if(!tt&&x.bus&&(![x.basisKA,x.basisV].every(t=>['string','number'].includes(typeof t)&&Number.isFinite(+t)&&+t>0)||Math.abs(+x.basisKA-B)>Math.max(.000005,B*1e-7)||+x.basisV!==+volts))return result({...prelim,'Line V':volts,Review:'HOLD'},[],[],['Confirm the displayed fault kA and voltage in the timing inputs. Recheck both times for this operating case.'])
- if(!tt&&(!filled(x.t1)||!filled(x.t2)))return result({...prelim,Review:'HOLD'},[],[],['Enter both total clearing times for the displayed arcing currents.'])
+ const mtz=x.timing==='MTZ2 H1'?mtzBound(p,x,+volts,B,currents,net,f):null
+ if(mtz){
+  Object.assign(prelim,mtz.info,{Review:mtz.msg?'HOLD':'Screen only'})
+  if(mtz.msg)return result(prelim,[],[],[mtz.msg])
+  prelim['Maximum break ms']=mtz.ms
+ }
+ if(!mtz&&!tt&&x.bus&&(![x.basisKA,x.basisV].every(t=>['string','number'].includes(typeof t)&&Number.isFinite(+t)&&+t>0)||Math.abs(+x.basisKA-B)>Math.max(.000005,B*1e-7)||+x.basisV!==+volts))return result({...prelim,'Line V':volts,Review:'HOLD'},[],[],['Confirm the displayed fault kA and voltage in the timing inputs. Recheck both times for this operating case.'])
+ if(!mtz&&!tt&&(!filled(x.t1)||!filled(x.t2)))return result({...prelim,Review:'HOLD'},[],[],['Enter both total clearing times for the displayed arcing currents.'])
  const rows=currents.map((current,j)=>{
-  const time=tt?at(a,current*1000*ratio)*1000:num(j?x.t2:x.t1,'arc duration ms')
+  const time=mtz?mtz.ms:tt?at(a,current*1000*ratio)*1000:num(j?x.t2:x.t1,'arc duration ms')
   const c=bands.map((z,i)=>{
    const [,,,coeff,scale,g,k,b,r,exp]=z
    const m=ref[i]*(lv||!j?1:reduced)
@@ -477,18 +556,19 @@ function arc(x,p){
   })
   const e=blend(c.map(q=>q[0])),boundary=blend(c.map(q=>q[1]))
   check(e>0&&boundary>0,'Review inputs outside empirical fit.')
-  return [j?'Reduced':'Normal',current,tt?current*ratio:null,time,e,e/4.184,boundary]
+  return [j?'Reduced':'Normal',current,tt||mtz?current*ratio:null,time,e,e/4.184,boundary]
  })
  const worst=rows[0][4]>=rows[1][4]?rows[0]:rows[1]
  return result({'Max cal/cm²':worst[5],'Boundary mm':Math.max(...rows.map(r=>r[6])),'Governing energy':worst[0],...prelim},
  ['Case','Arc kA','Device kA','Total ms','J/cm²','cal/cm²','Boundary mm'],rows,
- [sizeNote,x.bus?'Linked initial fault current. Review every source contribution and operating state.'+boundary:'',tt?'Uses the downstream maximum clearing envelope. Confirm current division remains constant.':'Times entered independently. Recheck both times after any input change.', 'No time cap. Single-stage AC model only. Verify field geometry, work location, upstream device and arc duration. Do not issue labels or choose PPE from this screen.'])
+ [sizeNote,x.bus?'Linked initial fault current. Review every source contribution and operating state.'+boundary:'',mtz?'Schneider MasterPacT MTZ2 H1 ANSI · MicroLogic '+mtz.info.MicroLogic+' · '+x.mtzSpeed+'. DOCA0102EN-12 pp. 114–115 lists maximum break time at 2 × threshold and ±10% pickup. Bifilar restricts the instantaneous plateau to at least twice the upper pickup in both cases. Assume full sustained current through the main. Verify X/R, temperature, active settings and actual line-side interrupting duty. See catalog 0614CT1701. Duty check only per Schneider 0100DB0501 and Eaton DG081001EN p. 49. Unknown X/R uses the upper limit of the peak correction.':tt?'Uses the downstream maximum clearing envelope. Confirm current division remains constant.':'Times entered independently. Recheck both times after any input change.', 'No time cap. Single-stage AC model only. Verify field geometry, work location, upstream device and arc duration. Do not issue labels or choose PPE from this screen.'])
 }
 add('flash','Arc flash','Evaluate normal and reduced arcing current, clearing time, incident energy and boundary.',
- [['op','Switch case','','op'],['bus','Faulted bus','','bus'],['volts','Line V'],['bf','3φ bolted kA'],sel('hz','Frequency Hz',['60','50']),sel('config','Electrodes',['VCB','VCBB','HCB','VOA','HOA']),['gap','Conductor gap mm'],['distance','Working distance mm'],['width','Box width mm'],['height','Box height mm'],['depth','Box depth mm'],sel('timing','Timing',['Manual','Curve']),['basisKA','Timing basis · bolted kA'],['basisV','Timing basis · V'],['t1','Normal total ms'],['t2','Reduced total ms'],['tcCase','Saved coordination inputs','','tcCase'],['portion','Device A per bus A'],list('tc','Device A and total clearing seconds')],
+ [['op','Switch case','','op'],['bus','Faulted bus','','bus'],['volts','Line V'],['bf','3φ bolted kA'],sel('hz','Frequency Hz',['60','50']),sel('config','Electrodes',['VCB','VCBB','HCB','VOA','HOA']),['gap','Conductor gap mm'],['distance','Working distance mm'],['width','Box width mm'],['height','Box height mm'],['depth','Box depth mm'],sel('timing','Timing',['Manual','Curve','MTZ2 H1']),...mtzFields,['basisKA','Timing basis · bolted kA'],['basisV','Timing basis · V'],['t1','Normal total ms'],['t2','Reduced total ms'],['tcCase','Saved coordination inputs','','tcCase'],['portion','Device A per bus A'],list('tc','Device A and total clearing seconds')],
  {volts:480,bf:45,gap:32,distance:609.6,width:610,height:610,depth:254,t1:61.3,t2:319,portion:1,tc:'5000 .65\n26000 .315\n28500 .063\n45000 .04'},
- 'IEEE 1584-2018 empirical screen, three-phase AC only. VCB vertical, VCBB vertical terminating at a barrier and HCB horizontal inside a box. VOA vertical and HOA horizontal in open air. Enter the actual gap and distance to the worker. In curve mode use one primary A and maximum total seconds pair per row or a saved downstream envelope. Include breaker interruption. Repeat for all credible fault levels and topologies. Never assume a two-second cutoff.',
+ 'IEEE 1584-2018 empirical screen, three-phase AC only. VCB vertical, VCBB vertical terminating at a barrier and HCB horizontal inside a box. VOA vertical and HOA horizontal in open air. Enter the actual gap and distance to the worker. In curve mode use one primary A and maximum total seconds pair per row or a saved downstream envelope. Include breaker interruption. MTZ2 H1 uses the linked bus main or the entered ANSI 3-pole unit. Match frame to sensor In. Verify the active trip unit and instantaneous mode, site conditions and installed ratings. Only for steady utility faults downstream of the breaker with no other contribution. Both currents must reach 2.2 × Ii. Duty correction uses linked bus X/R, or a bounding factor of 2√2 / 2.29 when unavailable. Repeat for all credible fault levels and topologies. Never assume a two-second cutoff.',
  arc,{timing:'Clearing device'},(k,x)=>{
+ if(mtzFields.some(([name])=>name===k))return x.timing==='MTZ2 H1'&&(!x.bus||['mtzSpeed','mtzPath'].includes(k))
  if(['width','height','depth'].includes(k))return !['VOA','HOA'].includes(x.config)
  if(['volts','bf'].includes(k))return !x.bus
  if(k==='op')return !!x.bus
@@ -600,15 +680,188 @@ const batteries={
   ]
  }
 }
+// Two different Leoch LHR12400W sheets have shared the same URL.
+// Store both tables. A saved case must positively identify its revision.
+// These data are per 12 V block in A at 25 °C, on the same V/cell and time
+// axes as the corresponding constant-power ratings above.
+const model400='Leoch LHR12400W',old400='2025-03-26 · V3.0',new400='2026-06-11 · V1.0'
+const currentRates={
+ [old400]:[
+  [383.6,281.4,228.6,179.1,125,86.5,67.7,47.7,37.8,27.6,22.1,18.6,12.6,10.4],
+  [375,277.3,220.4,173.7,121.7,84.8,66.3,46.8,37.1,26.9,21.6,18.2,12.5,10.3],
+  [361.9,273.1,217.9,166.8,117.7,82.7,64.7,45.8,36.3,26.4,21.3,18,12.4,10.2],
+  [343.4,269.8,215.2,165.7,112.7,80.1,62.9,44.4,35.2,25.8,20.8,17.6,12.2,10.1],
+  [315.9,258.7,206.4,159.6,107.2,76.8,60.3,42.8,34,24.9,20.2,17.1,12.1,10],
+  [280.5,232.4,185.5,141.2,101,72.4,56.7,40.5,32.3,23.8,19.4,16.5,11.8,9.7]
+ ],
+ [new400]:[
+  [330.1,260.8,229,173.2,118.7,84.7,63.6,47.9,38.8,27.8,22.1,18.6,12.1,10.3],
+  [318.8,252.2,222.1,168.8,115.8,82.6,62.5,46.3,38.1,27.1,21.6,18.2,12,10.2],
+  [308.1,244.5,210.4,164.4,113.1,80.8,61.8,45.2,37.2,26.5,21.4,18,11.9,10.1],
+  [288.5,229.5,198.3,155.2,106.8,76.5,59.2,43.3,36.3,26,20.9,17.6,11.7,10],
+  [265.3,211.4,183,143.6,99.2,72.1,56.9,41.6,35,25.4,20.2,17.1,11.6,10],
+  [233.3,186.3,161.5,127,88,67.9,55,40.4,33.1,24.6,19.5,16.5,11.4,9.73]
+ ],
+ 'Leoch LHR12360W':[
+  [338.1,250.6,199.3,162.3,116,83.2,66,46.3,37.7,27.8,22.4,18.7,12.7,10.5],
+  [333,246.8,196.4,156.3,112,80.9,64.2,45.2,37.1,27.3,22.1,18.4,12.6,10.3],
+  [328,243.1,193.4,148.2,107.2,78.4,62,43.7,36,26.5,21.6,18.1,12.4,10.2],
+  [323.9,240.1,191,138.6,102.2,74,59.3,41.8,34.7,25.7,21.1,17.8,12.2,10.1],
+  [310.4,230.1,183,126.3,94.4,69.6,55.9,39.5,33.2,24.8,20.3,17.2,12,10],
+  [278.5,206.5,164.2,116.7,87.6,65.5,52.8,37.3,31.5,23.8,19.4,16.6,11.7,9.76]
+ ],
+ 'CSB HRL1234W':[
+  [69.6,48,41.7,36.9,30.2,25.6,18.6,14.7,10.6,7.56,5.95,4.25],
+  [60,43.6,38.5,34.6,28.7,24.6,18.2,14.4,10.4,7.48,5.9,4.22],
+  [53.2,39.8,35.5,32.3,27,23.4,17.5,14,10.19,7.32,5.79,4.16]
+ ]
+}
+// LB-LHR12400W-PD-EN-V1.0-20260611 p. 1, W/cell at 25 °C.
+const updated400=[
+  [569.8,453.2,405.6,312.4,217.5,157.4,119.7,90.4,73.8,53.2,42.6,36,23.8,20.4],
+  [563.5,446.9,400,308.1,214.5,154.8,118.4,88.1,72.8,52.2,41.8,35.4,23.7,20.3],
+  [555.8,439.8,383.8,303.2,211.1,152.3,117.8,86.3,71.4,51.3,41.4,35.1,23.5,20],
+  [536.9,418.8,365.4,288.7,201,145.2,113.4,83.2,70,50.4,40.6,34.4,23.1,19.9],
+  [487.4,392,342,270.2,188.1,137.7,109.4,80.3,67.7,49.5,39.4,33.6,23,19.8],
+  [435.7,350.4,305.8,241.6,168.2,130.6,106.5,78.3,64.3,48.1,38.2,32.4,22.6,19.3]
+ ]
+const bypass='Galaxy VS bypass · 480 V',upsBattery='Battery duty'
+const steady='Peak throughout',changing='Variable load'
+// Schneider Electric 990-91140F-001, Galaxy VS UL for external batteries,
+// pp. 37–38. This is an independent AC envelope, never a transfer command.
+// https://www.productinfo.schneider-electric.com/galaxyvs_ul/990-91140_master-galaxy-vs-technical-specifications-ul/English/990-91140F_EN.pdf#page=37
+const bypassA={20:25,30:37,40:50,50:62,60:74,80:99,100:123,120:148,150:185}
+const neutralA={20:42,30:62,40:83,50:104,60:125,80:166,100:208,120:208,150:208}
+const wye3='3-wire WYE',wye4='4-wire WYE',linkKW='Linked or select'
+const byFields=[
+ sel('galaxyKW','Galaxy VS nameplate kW',[linkKW,...Object.keys(bypassA)]),
+ sel('bypassSystem','Bypass connection',['Confirm connection',wye3,wye4]),
+ ['bypassNeutralA','Peak neutral A RMS'],
+ ['bypassV','Bypass L–L V'],sel('upsNomHz','Nominal frequency Hz',['60','50']),
+ sel('upsBand','Configured tolerance ±Hz',['Select band','1','3','10']),
+ ['bypassHz','Bypass frequency Hz'],['bypassKA','Available bypass fault kA RMS'],
+ sel('bypassSync','Synchronization',['Unconfirmed','In sync','Out of sync'])
+]
+// Direct, balanced output loads only. Upstream conversion losses and
+// charger demand do not belong on the AC output of the UPS.
+function upsSnapshot(p,x){
+ const matches=p.nodes.filter(n=>n.id===x.upsFrom)
+ const n=matches[0]
+ check(matches.length===1&&D.kind(n)==='ups'&&n.tag&&p.nodes.filter(t=>t.tag===n.tag).length===1,'Reselect a unique project UPS.')
+ check((x.references||[]).every(r=>!['record','ratedOutput'].includes(r.type)||r.key===n.id),'Unlink the other UPS before selecting these loads.')
+ check(+n.phases===3&&n.volts>0&&!p.nodes.some(t=>t.parent===n.tag)&&!(n.buses?.length>1),'Select a single three-phase UPS with direct loads only. Enter a duty table for a downstream distribution system.')
+ const ports=D.ports(p).filter(port=>port.n===n)
+ check(ports.length===1&&!D.edges(p).some(e=>e.tie&&(e.to?.n===n||e.from?.n===n)),'Use the duty table for UPS bus ties or multiple sections.')
+ const loads=p.loads.filter(l=>l.bus===n.tag)
+ check(loads.length&&new Set(loads.map(l=>l.id)).size===loads.length,'Check assigned UPS loads.')
+ const season=x.upsSeason||'installed'
+ check(Object.hasOwn(D.cases,season),'Choose a UPS demand case.')
+ let kw=0,q=0
+ for(const l of loads){
+  check(+l.phase===3&&+l.voltage===+n.volts&&l.kw>=0&&l.split>=0&&l.split<=100,'Check balanced three-phase loads and output voltage at '+n.tag+'.')
+  check((+l.split===100||l.pf>0&&l.pf<=1)&&(+l.split===0||l.mpf>0&&l.mpf<=1&&l.eff>0&&l.eff<=100),'Check power factor and efficiency for '+l.tag+'.')
+  const z=D.watts(p,l,season)
+  kw+=num(z.kw,'AC kW for '+l.tag,0);q+=num(z.kvar,'AC kvar for '+l.tag,0)
+ }
+ check(kw>0,'No active demand in this UPS load case.')
+ const spec=D.specOf(p,n),fromSheet=!filled(x.upsMinutes)
+ const minutes=num(fromSheet?spec.minutes:x.upsMinutes,'duration in minutes or equipment runtime')
+ const amps=x.upsCheck===bypass?0:num(x.upsDirect,'additional DC A including zero',0)
+ const pf=kw/Math.hypot(kw,q)
+ return {n,spec,minutes,season,kw,q,pf,dutyCycle:[minutes,kw,pf,amps].join(' '),fromSheet}
+}
+function syncKey(p,x){
+ try{
+  const {n,spec,minutes,season,kw,q}=upsSnapshot(p,x)
+  return JSON.stringify([n.id,n.tag,n.volts,n.capacity,D.frequency(p,n),spec,minutes,season,kw,q,x.bypassSystem,x.bypassV,x.bypassKA,x.bypassHz,x.upsNomHz,x.upsBand])
+ }catch{return ''}
+}
+function byScreen(x,project,duty){
+ let k=String(x.galaxyKW||linkKW)
+ const linked=k===linkKW
+ for(const link of x.references||[]){
+  if(!['record','ratedOutput'].includes(link.type))continue
+  const n=project.nodes.find(n=>n.id===link.key),spec=n&&D.specOf(project,n)
+  check(n&&D.kind(n)==='ups'&&+n.volts===480&&+n.phases===3,'Use a 480 V three-phase UPS for this bypass study.')
+  check(/^Schneider\b/i.test(String(spec.maker).trim())&&/\bGalaxy[ -]?VS\b/i.test(spec.model),'Check linked Schneider Galaxy VS manufacturer and model, or unlink the UPS.')
+  if(k===linkKW)k=String(+spec.kwRated)
+  check(+spec.kwRated===+k&&+n.capacity===+k,'Linked UPS nameplate conflicts with the selected Galaxy VS rating.')
+  const hz=D.frequency(project,n)
+  check(hz==null||hz===+x.upsNomHz,'Check linked UPS frequency.')
+  check(!/^(?:no|none|absent|unavailable|disabled|not installed|no bypass)$/i.test(String(spec.bypass).trim()),'Linked equipment has no available bypass.')
+ }
+ check(Object.hasOwn(bypassA,k),'Link a Galaxy VS or select its nameplate rating.')
+ const nameplate=+k
+ check([wye3,wye4].includes(x.bypassSystem),'Confirm a supported three-wire or four-wire WYE connection.')
+ const neutral=x.bypassSystem===wye4?num(x.bypassNeutralA,'maximum neutral A RMS',0):null
+ const volts=num(x.bypassV,'bypass voltage'),hz=num(x.bypassHz,'bypass frequency'),ka=num(x.bypassKA,'available fault kA')
+ const nom=num(x.upsNomHz,'nominal Hz'),band=num(x.upsBand,'configured frequency band')
+ check([50,60].includes(nom)&&[1,3,10].includes(band),'Check nominal frequency and the configured bypass band.')
+ const maxA=bypassA[k]*1.25
+ const flags=[volts<432||volts>528?'Bypass voltage outside 432–528 V.':'',
+  Math.abs(hz-nom)>band?'Outside configured frequency band.':'',ka>65?'Above the 65 kA RMS bypass rating.':'',
+  neutral!==null&&neutral>neutralA[k]?'Above nominal neutral current.':'',
+  neutral!==null&&nameplate>100&&(neutral>0||duty.some(row=>row[1]>0&&row[2]!==1))?'Above 100 kW the published neutral basis is resistive loads only. Verify neutral duty with Schneider.':'',
+  x.bypassSync!=='In sync'?'Synchronized transfer unconfirmed.':''].filter(Boolean)
+ const rows=duty.map(([t,kw,f,dc],j)=>{
+  const kva=kw/num(f,'PF',.001,1),amps=kva*1000/(rt*volts)
+  const limits=[kva>nameplate*1.25+1e-9?'kVA':'',amps>maxA+1e-9?'Bypass A':'',f<.7?'PF below 0.7':''].filter(Boolean)
+  return [j+1,num(t,'minutes'),kw,kva,amps,limits.length?'HOLD · '+limits.join(', '):'Within load limits']
+ })
+ check(rows.some(r=>r[2]>0),'Enter a nonzero AC bypass duty.')
+ if(rows.some(r=>r[5].startsWith('HOLD')))flags.push('Check flagged AC loads.')
+ return result({'Bypass review':flags.length?'HOLD':'Screen only','Nameplate kW':nameplate,'Nominal bypass A':bypassA[k],
+  ...(neutral!==null?{'Nominal neutral A':neutralA[k],'Neutral margin A':neutralA[k]-neutral}:{}),
+  'Peak demand A':Math.max(...rows.map(r=>r[4])),'125% bypass A':maxA,'Bypass fault margin kA':65-ka,'Frequency margin Hz':band-Math.abs(hz-nom)},
+  ['Interval','min','AC kW','kVA','Line A','Load checks'],rows,[...flags,
+  linked?'Rating taken from linked UPS nameplate. Confirm the external battery configuration.':'',
+  neutral!==null?'Neutral checked at nominal rating only. Include harmonics in the entered RMS current. Confirm the published load assumptions with the manufacturer.':'',
+  'Schneider Galaxy VS for external batteries · 990-91140F-001 pp. 37–38. Balanced 480 V wye only. Constant AC power at entered bypass voltage. Uses 125% continuous bypass current and a 125% nameplate kVA ceiling. No short pulse allowance.',
+  'Check source wiring, crest factor, neutral loading, upstream protection, actual phase tracking, transfer permissives and load ride-through separately. This screen cannot establish transfer time.',
+  duty.some(q=>q[3]>0)?'The separate DC amperes in the duty table are excluded from AC bypass. Check DC service independently.':''])
+}
+// Section method for a fixed candidate block, based on EPRI Stationary Battery
+// Guide §6.2.5. The reciprocal of the rated current gives strings per A.
+// https://www.esamtac-training.org/wp-content/uploads/2021/10/EPRI_Stnry_Batt_Guide.pdf
+// Positive increments round duration UP, negative increments round DOWN.
+// Subtracting a credit evaluated over a longer period can undersize a bank.
+function dutySections(rows,axis,rating,factor,strings,le){
+ let worst=0,limiting=0,rounded=false
+ const extended=rows.map((row,i)=>{
+  check(le(axis[0],row[0]),'Variable load requires each interval to be at least '+axis[0]+' min. No extrapolation.')
+  let duration=0,need=0
+  for(let j=i;j>=0;j--){
+   duration+=rows[j][0]
+   const delta=rows[j][3]-(j?rows[j-1][3]:0)
+   if(!delta)continue
+   const col=delta>0?axis.findIndex(t=>le(duration,t)):axis.findLastIndex(t=>le(t,duration))
+   check(col>=0&&le(duration,axis.at(-1)),'Section duration outside the published table.')
+   if(!le(duration,axis[col])||!le(axis[col],duration))rounded=true
+   need+=delta/rating[col]
+  }
+  need*=factor
+  check(Number.isFinite(need)&&need<=Number.MAX_SAFE_INTEGER&&need>=-1e-10,'Check battery duty values.')
+  if(need>worst){worst=need;limiting=i+1}
+  return [...row,need,status(le(need,strings))]
+ })
+ const whole=le(worst,Math.floor(worst))?Math.floor(worst):Math.ceil(worst)
+ return {extended,limiting,whole,rounded,worst}
+}
+
 const budget='Ah budget',useBatteryTable=x=>filled(x.batteryModel)&&x.batteryModel!==budget
-add('battery','UPS & battery duty','Check UPS loading, battery discharge and recharge. Choose a battery model for a runtime and string count check.',
- [['kw','UPS usable kW'],['kva','UPS usable kVA'],['eff','Minimum inverter efficiency %'],['dc','Minimum bus V at UPS'],
- sel('batteryModel','Battery data',[budget,...Object.keys(batteries)]),['capacity','Available battery Ah at duty'],
+add('battery','UPS & battery duty','Check battery duty and recharge, or screen a Galaxy VS bypass supply against the connected loads.',
+ [sel('upsCheck','Study',[upsBattery,bypass]),['upsFrom','Output loads','','upsFrom'],
+ ['upsSeason','Load case','installed','season'],['upsMinutes','Minutes · blank uses equipment runtime'],['upsDirect','Additional DC A · enter 0 if none'],...byFields,['kw','UPS usable kW'],['kva','UPS usable kVA'],['eff','Minimum inverter efficiency %'],['dc','Minimum bus V at UPS'],
+ sel('batteryModel','Battery data',[budget,...Object.keys(batteries)]),
+ sel('lhrSheet','Leoch sheet',['Confirm revision',old400,new400]),sel('dischargeMode','Discharge method',[steady,changing]),
+ ['capacity','Available battery Ah at duty'],
  ['blocks','12 V blocks in series per string'],['strings','Available parallel strings'],['dropV','Maximum DC circuit drop V'],
  ['age','Aging multiplier'],['temp','Temperature multiplier'],['reserve','Design reserve %'],['charge','Charger current limit A'],['standing','Persistent DC A during recharge'],['hours','Recharge hours'],['returnFactor','Charge return multiplier'],list('dutyCycle','Minutes · UPS kW · PF · additional DC A')],
- {kw:160,kva:200,eff:94,dc:220,blocks:22,strings:4,dropV:1,age:1.25,temp:1.1,reserve:10,charge:45,standing:10,hours:10,returnFactor:1.15,capacity:240,dutyCycle:'5 120 .9 5\n10 85 .85 2'},
- 'Enter sequential intervals. Include all direct DC loads during discharge in the last column. Ah budget requires verified capacity at this duty and cutoff. A selected model uses published 25 °C constant-power points, with peak demand held over the entire duty. Enter the worst battery-to-UPS circuit drop at load and count only available, equally loaded strings. Use validated aging, temperature and reserve factors. Recharge uses raw Ah and the charge return factor.',
- x=>{
+ {galaxyKW:'150',bypassSystem:wye3,bypassV:480,upsNomHz:'60',upsBand:'3',bypassHz:60,bypassKA:35,bypassSync:'In sync',kw:160,kva:200,eff:94,dc:220,blocks:22,strings:4,dropV:1,age:1.25,temp:1.1,reserve:10,charge:45,standing:10,hours:10,returnFactor:1.15,capacity:240,dutyCycle:'5 120 .9 5\n10 85 .85 2'},
+ 'Enter sequential intervals. Include all direct DC loads during discharge in the last column. Ah budget requires verified capacity at this duty and cutoff. Peak throughout holds maximum power across the duty. Variable load uses current steps at 25 °C with a minimum duration of 5 min per step for Leoch and 2 min for CSB. Galaxy VS bypass uses only AC loads. Confirm the bypass is 480 V wye, the unit uses external batteries and all source settings match the site. Enter the worst battery-to-UPS circuit drop at load and count only available, equally loaded strings. Use validated aging, temperature and reserve factors. Recharge uses raw Ah and the charge return factor.',
+ (x,project)=>{
+ check(!filled(x.upsCheck)||x.upsCheck===upsBattery||x.upsCheck===bypass,'Choose battery duty or Galaxy VS bypass.')
+ if(x.upsCheck===bypass)return byScreen(x,project,lines(x.dutyCycle,4,'duty'))
  const v=num(x.dc,'minimum DC'),eta=num(x.eff,'efficiency',1,100)/100,p=num(x.kw,'kW'),s=num(x.kva,'kVA')
  check(p<=s,'Usable UPS kW cannot exceed usable UPS kVA.')
  const duty=lines(x.dutyCycle,4,'duty')
@@ -630,7 +883,11 @@ add('battery','UPS & battery duty','Check UPS loading, battery discharge and rec
   return result({Review:status(supplyOK&&ah*factor<=capacity),...metrics},columns,rows,['Energy budget only. Confirm against the manufacturer discharge tables.'])
  }
  check(typeof x.batteryModel==='string'&&Object.hasOwn(batteries,x.batteryModel),'Choose a supported battery model.')
- const b=batteries[x.batteryModel],blocks=exact(x.blocks,'series block count',1,1000),strings=exact(x.strings,'available parallel strings',1,1000)
+ check(!filled(x.dischargeMode)||[steady,changing].includes(x.dischargeMode),'Select a supported discharge method.')
+ if(x.batteryModel===model400)check([old400,new400].includes(x.lhrSheet),'Confirm the Leoch LHR12400W sheet revision before calculating. Older cases did not record this field.')
+ const sheet=x.batteryModel===model400?x.lhrSheet:x.batteryModel
+ const b=sheet===new400?{...batteries[model400],watts:updated400}:batteries[x.batteryModel]
+ const blocks=exact(x.blocks,'series block count',1,1000),strings=exact(x.strings,'available parallel strings',1,1000)
  const drop=num(x.dropV,'maximum circuit drop V',0),cutoff=(v+drop)/(6*blocks)
  // Ceiling at each axis. Tolerate only arithmetic noise from summing intervals.
  const le=(a,b)=>a<=b*(1+1e-13)
@@ -653,21 +910,72 @@ add('battery','UPS & battery duty','Check UPS loading, battery discharge and rec
  const last=b.minutes.filter((_,j)=>le(design,bankW[j])).at(-1)
  const discharge=count<=strings,maxCharge=b.chargeA*strings
  const chargeOK=le(limit-standing,maxCharge)
- return result({Review:status(supplyOK&&discharge&&chargeOK),'Battery model':x.batteryModel,
+ const revision=x.batteryModel===model400?sheet:b.perCell?old400:'RA260131'
+ const sharedNotes=[
+  !chargeOK?'Charger limit less persistent DC load exceeds the battery charge limit. Verify current limiting.':'',
+  charger>limit?'Insufficient charger current for the requested recharge interval.':'',
+  'Verify UPS voltage range, string limits, protection, battery condition, temperature and recharge taper separately. The charger check assumes continuous standing load and '+b.chargeA+' A maximum per string at 25 °C.',
+  x.batteryModel===model400?'Leoch has issued different discharge tables for this model. Confirm the installed battery matches the selected revision. The online sheet may change.':''
+ ]
+ if(x.dischargeMode===changing){
+  const rating=currentRates[sheet][r]
+  const z=dutySections(rows,b.minutes,rating,factor,strings,le)
+  const meets=z.whole<=strings
+  return result({Review:supplyOK&&meets&&chargeOK?'Screen only':'HOLD','Limiting section':z.limiting,
+   'Min strings for discharge':z.whole,'Required strings':z.worst,'Available strings':strings,'Discharge review':status(meets),
+   'Battery model':x.batteryModel,'Battery sheet':revision,'Duty min':minutes,'Table min':b.minutes[c],
+   'Required V/cell':cutoff,'Table V/cell':b.ends[r],'Table A/string':rating[c],'Max battery charge A':maxCharge,...metrics},
+   [...columns,'Required strings','String check'],z.extended,[
+   !meets?'Insufficient available strings for the limiting section.':'',
+   'Variable load estimate only. Each row ends a section beginning at the start of the duty. The maximum adjusted section sets minimum strings. No runtime or transfer prediction.',
+   'EPRI Stationary Battery Guide §6.2.5. Sum changes in DC amperes divided by the published amperes for the duration remaining in that section. Multiply by aging, temperature and reserve factors. AC demand uses minimum UPS bus voltage and minimum inverter efficiency.',
+   x.batteryModel+' · '+revision+' · 25 °C constant-current table. The displayed A/string corresponds to total duty rounded up. '+b.url,
+   z.rounded?'For in-between durations, load increases round up in time and decreases round down, limiting credit for load shedding.':'',
+   'Cutoff rounds up to the next available voltage. Assumes fully charged, matched strings sharing equally. Confirm actual step response, transient voltage dips and battery-specific correction factors with the manufacturer.',
+   ...sharedNotes])
+ }
+ return result({Review:status(supplyOK&&discharge&&chargeOK),'Battery model':x.batteryModel,'Battery sheet':revision,
   'Discharge review':status(discharge),'Min strings for discharge':count,'Longest supported table min':last??'None',
   'Duty min':minutes,'Table min':b.minutes[c],'Required V/cell':cutoff,'Table V/cell':b.ends[r],
   'Table W/block':perBlock[c],'Bank kW at table point':bankW[c]/1000,'Peak battery kW':peak/1000,
   'Adjusted peak kW':design/1000,'Max battery charge A':maxCharge,...metrics},columns,rows,[
   !discharge?'The available strings cannot support the adjusted peak for the full duty at the selected table point.':'',
-  !chargeOK?'Charger limit less persistent DC load exceeds the battery charge limit. Verify current limiting.':'',
-  charger>limit?'Insufficient charger current for the requested recharge interval.':'',
+  ...sharedNotes,
   x.batteryModel+' · 25 °C · '+b.watts[r][c]+(b.perCell?' W/cell × 6':' W per battery')+' · '+b.url,
   'Screening only. Duration and cutoff round up to published points. Supported minutes assume adjusted peak power throughout, fully charged identical strings and equal sharing. Actual runtime may differ.',
   duty.some(row=>row[3]>0)?'Direct DC loads are bounded at '+b.upperV+' V/block. Verify the actual battery voltage stays within that limit.':'',
-  'Verify UPS voltage range, string limits, protection, battery condition, temperature and recharge taper separately. The charger check assumes continuous standing load and '+b.chargeA+' A maximum per string at 25 °C.'
  ])
-},{batteryModel:'Discharge basis',charge:'Recharge'},(k,x)=>k==='capacity'?!useBatteryTable(x):!['blocks','strings','dropV'].includes(k)||useBatteryTable(x))
+},{batteryModel:'Discharge basis',charge:'Recharge'},(k,x)=>{
+ if(['upsCheck','upsFrom','evidence'].includes(k))return true
+ if(k==='dutyCycle')return !x.upsFrom
+ if(k==='upsSeason'||k==='upsMinutes')return !!x.upsFrom
+ if(k==='upsDirect')return !!x.upsFrom&&x.upsCheck!==bypass
+ if(k==='galaxyKW'&&x.upsFrom)return false
+ const forBypass=byFields.some(f=>f[0]===k)
+ if(x.upsCheck===bypass)return forBypass&&(k!=='bypassNeutralA'||x.bypassSystem===wye4)
+ if(forBypass)return false
+ if(k==='lhrSheet')return x.batteryModel===model400
+ return k==='capacity'?!useBatteryTable(x):!['blocks','strings','dropV','dischargeMode'].includes(k)||useBatteryTable(x)
+})
 
+
+const manualBattery=math.battery
+math.battery=(project,x)=>{
+ if(!x.upsFrom)return manualBattery(project,x)
+ const {n,kw,pf,dutyCycle,season,fromSheet,minutes,spec}=upsSnapshot(project,x)
+ const y={...x,dutyCycle}
+ if(x.upsCheck===bypass){
+  y.references=[...(x.references||[]),{type:'record',key:n.id}]
+  y.galaxyKW=linkKW
+  if(!x.syncRecord||x.syncRecord!==syncKey(project,x))y.bypassSync='Unconfirmed'
+ }else{
+  check(!(spec.kwRated>0&&+x.kw>+spec.kwRated)&&!(n.capacity>0&&+x.kva>+n.capacity),'Usable capacity exceeds the selected UPS nameplate.')
+ }
+ const z=manualBattery(project,y)
+ Object.assign(z.metrics,{'Output loads':n.tag+' · '+D.cases[season],'Output kW':kw,'Output PF':pf,'Interval min':minutes})
+ z.notes.unshift('One steady interval using directly assigned output loads only. '+(fromSheet?'Time comes from the equipment runtime field. ':'')+'Verify ride-through duration, actual PF, harmonics and phase balance. Switch to a duty table for changes over time.')
+ return z
+}
 
 add('window','Protection operating window','Check a breaker, relay or fuse against an inrush or starting envelope and a damage limit on one current base.',
  [list('fast','Earliest operation · A and s'),list('slow','Latest total clearing · A and s'),list('ride','Inrush / starting limit · A and s'),list('damage','Equipment withstand · A and s'),['margin','Required additive margin s',0]],
@@ -723,7 +1031,7 @@ add('supports','Tray support & raceway fill','Check compartment widths, support 
  },{},(k,x)=>k==='idmm'?x.application==='Conduit':!['width','barrier','span','maxspan','limit','dead','point'].includes(k)||x.application==='Tray')
 // Balanced constant-PQ nodal study. Each voltage source has a finite positive-sequence impedance.
 add('mesh','Parallel sources & loops','Link the connected network or enter one common voltage base manually.',
- [sel('driveCase','Drive state',['Motoring','Linked braking']),['volts','Nominal line V'],['low','Low alert %',95],['high','High alert %',105],list('sources','Sources · bus, V %, angle °, R mΩ, X mΩ, rating A'),list('branches','Lines · from bus, to bus, R mΩ, X mΩ, rating A'),list('demands','Loads · bus, kW, kvar')],
+ [sel('driveCase','Drive state',['Motoring','Linked braking','Saved braking']),['brakeCases','Braking cases',[]],['groupSink','Combined AC absorption kW'],['volts','Nominal line V'],['low','Low alert %',95],['high','High alert %',105],list('sources','Sources · bus, V %, angle °, R mΩ, X mΩ, rating A'),list('branches','Lines · from bus, to bus, R mΩ, X mΩ, rating A'),list('demands','Loads · bus, kW, kvar')],
  {volts:480,low:95,high:105,sources:'1 100 0 3 14 1200\n2 100 0 5 16 1200',branches:'1 3 2 3 700\n2 3 3 4 700\n1 2 2 2 900',demands:'3 480 230\n2 120 45'},
  'Project import refers impedances to the lowest voltage at nominal ratios. Manual rows use one voltage level. Number buses consecutively from 1. Use signed kvar or a lagging or leading displacement power factor for consuming loads. Use kvar for export. Blank current ratings skip only the utilization check. The editable 95% and 105% alerts are study assumptions. Enter 0 for both source R and X only for a fixed ideal voltage bus. Leave unknown values blank. Enter positive-sequence impedance per phase and lump source impedance behind each fixed internal voltage. Enter a zero load for an unloaded case. Omit the branch list for parallel sources on one bus. No AVR, droop, transient stability or synchronism check. Verify phasing and switching feasibility separately.',
  x=>{
@@ -793,21 +1101,24 @@ add('mesh','Parallel sources & loops','Link the connected network or enter one c
  }
  const err=Math.max(...Y.map((r,i)=>mag(sum(dot(r,u),injection(i),-1))))
  check(iterations<100&&err<.0001,'No converged solution. Check loading, sources and impedances.')
- const brake=x.driveCase==='Linked braking'?x.regen:null
- check(x.driveCase!=='Linked braking'||brake&&x.networkBase?.[brake.index]?.input,'Relink the project network for braking.')
- const regenNotes=brake?[brake.note,'Fundamental power flow. Check reverse power and export restrictions separately.']:[]
+ const usesBrakes=x.driveCase&&x.driveCase!=='Motoring',brake=usesBrakes?x.regen:null
+ check(!usesBrakes||brake?.items?.length&&brake.items.every(b=>x.networkBase?.[b.index]?.input),'Relink the project network for braking.')
+ const regenNotes=brake?[...brake.notes,...brake.items.map(b=>b.note),'Fundamental power flow. Check reverse power and export restrictions separately.']:[]
  const rows=u.map(([a,b],j)=>{
   const v=Math.hypot(a,b)*100/V
   const meta=x.networkBase?.[j]
   return ['Bus '+(j+1)+(meta?' · '+meta.label+(meta.input?' input':'')+' · '+meta.v+' V':''),v,Math.atan2(b,a)*180/pi,null,null,null,status(v>=low&&v<=high)]
  })
- const recovered={}
- if(brake){
-  const rms=brake.amps*100/rows[brake.index][1]
-  recovered['Returned kW']=-brake.kw
-  recovered['Return RMS A']=rms
-  if(brake.flags.length||rms>brake.nominal+1e-8)rows[brake.index][6]='HOLD'
-  if(rms>brake.nominal+1e-8)regenNotes.push('Above nominal I1 at solved voltage.')
+ const recovered={...brake?.metrics}
+ for(const b of brake?.items||[]){
+  const rms=b.amps*100/rows[b.index][1]
+  const key=brake.items.length===1?'Return RMS A':'Return RMS A · '+b.tag
+  recovered[key]=rms
+  if(brake.flags.length||b.flags.length||rms>b.nominal+1e-8){
+   rows[b.index][6]='HOLD'
+   recovered['Braking review']='HOLD'
+  }
+  if(rms>b.nominal+1e-8)regenNotes.push(b.tag+' · above nominal I1 at solved voltage.')
  }
  let loss=0
  for(const {a,b,e,y,cap,r} of lineset){
@@ -820,7 +1131,7 @@ add('mesh','Parallel sources & loops','Link the connected network or enter one c
    recovered['Source '+(a+1)+' kW']=pw
    if(pw< -1e-7){
     regenNotes.push(x.networkBase[a].label+' · '+(x.networkBase[a].generator?'HOLD · generator reverse power.':'Verify grid export.'))
-    rows[a][6]='HOLD'
+    rows[a][6]='HOLD';recovered['Braking review']='HOLD'
    }
   }
   rows.push([e?'Source → '+(a+1):(a+1)+' → '+(b+1),null,null,amps,cap==null?null:100*amps/cap,kw,cap==null?'Rating missing':status(amps<=cap)])
@@ -834,6 +1145,6 @@ add('mesh','Parallel sources & loops','Link the connected network or enter one c
  return result({...recovered,...(missing?{'Ratings unchecked':missing}:{}),'Flags':rows.filter(r=>r.at(-1)==='HOLD').length,'Loss kW incl. sources':loss,'Residual A':err,'Iterations':iterations+1},['Item','V %','Angle °','A','Utilization %','Loss kW','Review'],rows,[...regenNotes,ideal.size?'Fixed ideal voltage at bus '+[...ideal.keys()].map(a=>a+1).join(', ')+'. Source impedance and internal losses excluded there.':'',missing?'Voltage and current only where ratings are blank. Add amp ratings to check utilization.':'',x.networkBase?'Nominal ratios, local phase references, sending-side amps. Fixed internal voltages at 100%. Converters represented at their AC inputs. No bypass, harmonics or converter output solution.':'Independent network. Project switch cases and fault duty remain separate.'])
 })
 
-return {forms,math,show,sections,arcCurrent}
+return {forms,math,show,sections,arcCurrent,mtzKey,syncKey}
 }
 if(typeof module!=='undefined')module.exports=advancedStudies

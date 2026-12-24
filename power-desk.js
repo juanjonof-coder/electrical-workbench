@@ -21,7 +21,9 @@ const forms={
  {kva:860,pf:.9,growth:10,spare:15,limit:80,cool:100,ratings:'750 1000 1250 1500 2000',rated:1500,hv:13800,lv:480,feed:13800,tap:0,z:5.75,xr:8,core:2,cu:10.696},
  'Use electrical input kW ÷ PF or RMS amps × load voltage × phase multiplier ÷ 1,000. Enter line-to-line V for three phases. Required kVA = planning kVA ÷ (loading fraction × availability). Linked studies use seasonal peak PF. Regulation uses a first-order lagging load approximation and the primary turns tap. Loss = fixed + rated copper × load fraction². Infinite bus assumes nominal voltage and no upstream impedance. Confirm cooling, vector group, harmonics, inrush and protection.'],
  generator:['Generator sizing','Check bank capacity or compare a single unit with a published starting or load-step test.',[
- ['genTest','Manufacturer test','Manual',['Manual','Generac SD300','Generac SD350','Cummins 125DGDK']],
+ ['genMode','Calculation','Sizing',['Sizing','Measured steps']],['genLimits','Diesel comparison','G3-like',['G1-like','G2-like','G3-like']],
+ ['genGap','Maximum sample gap s'],['genDwell','Settled record required s'],['genSteps','Load changes','','lines'],['genRecord','Measurements','','lines'],
+ ['genTest','Manufacturer test','Manual',['Manual','Generac SD300','Generac SD350','Cummins 125DGDK','Cummins 600DFGB']],
  ['testEvent','Prototype event','Motor start',['Motor start','Full load on','Full load off']],
  ['dipCap','Motor start dip ceiling %'],['testDip','Optional voltage excursion limit %'],['testHz','Optional frequency excursion limit Hz'],['testSec','Optional recovery limit s'],
  bus,season,['exclude','New load to remove from preload','','exclude'],['pre','Existing kW'],['prepf','Existing PF'],['step','Added running kW'],['pf','Added load PF'],['start','Step starting kVA'],['startpf','Starting PF'],['units','Units online'],['rating','Unit kVA'],['engine','Unit kW'],['der','Site rating %'],['limit','Running target %'],['maxStep','Step limit kW/unit'],['maxStart','Start limit kVA/unit'],['hz','Rated Hz'],['vband','Recovery ±V %'],['fband','Recovery ±Hz'],['trace','Optional test or vendor trace · seconds from step, voltage %, frequency Hz','','lines']],
@@ -33,7 +35,8 @@ const forms={
  {shaft:110,required:96,der:95,ratings:'75 90 110 132 160',stallTime:15,volts:460,pf:.87,eff:95,hz:60,poles:4,rpm:1780,j:9,lra:920,method:'Direct',startV:80,curve:'0 145 15\n30 125 25\n60 160 45\n85 220 70\n98 125 92'},
  'Three-phase induction motor. T = P / ω. Time integrates J dω / (motor torque − load torque) with linear net torque between points. Starting torque scales with voltage² or one-third in star. Locked-rotor current is an input. Confirm torque curves, hot stall time and starter transitions.'],
  drive:['VFD selection','Check motor duty and leads, or calculate AC power returned during braking.',[
- ['driveMode','Operation','Motoring',['Motoring','Regeneration']],['regenModel','ABB ACS880-11 · 480 V','',['',...Object.keys(D.regenProfiles)]],
+ ['driveMode','Operation','Motoring',['Motoring','Regeneration','DC link']],
+ ['dcMF','Effective capacitance mF'],['dcStart','Initial DC V'],['dcMax','DC ceiling V'],['dcSteps','DC intervals','','lines'],['regenModel','ABB ACS880-11 · 480 V','',['',...Object.keys(D.regenProfiles)]],
  ['brakeDuty','Current rating','Heavy',['Heavy','Light']],['brakeDer','Available motor current %',100],
  ['brakeBasis','Power measured at','AC return',['AC return','Shaft']],['brakeKW','Braking power kW · positive'],
  ['genEff','Generating motor efficiency %'],['backEff','Reverse drive efficiency %'],
@@ -54,7 +57,7 @@ const forms={
  {volts:4160,hz:60,cap:1.6,target:5,ratio:1,time:10,resistors:'400 480 600 800',rsum:.15,xsum:.72,rho:110,area:2000,depth:.6,length:900,grid:1200},
  'I charging = 3ωC Vphase. Primary R = Vphase / I. Secondary R = primary R / turns ratio². Use 1 for direct grounding. Grid uses the Sverak uniform-soil estimate. GPR = grid current × estimated grid resistance. No personnel safety conclusion.'],
  flow:['Load flow','Solve the active radial network and check voltage, losses and loading.',[
- season,['driveCase','Drive state','Motoring',['Motoring','Linked braking']],['slack','Source voltage %',100],['low','Low alert %',95],['high','High alert %',105],['sources','Optional source overrides · one exact bus label, voltage % per line','','lines']],{},
+ season,['driveCase','Drive state','Motoring',['Motoring','Linked braking','Saved braking']],['brakeCases','Braking cases',[]],['groupSink','Combined AC absorption kW'],['slack','Source voltage %',100],['low','Low alert %',95],['high','High alert %',105],['sources','Optional source overrides · one exact bus label, voltage % per line','','lines']],{},
  'Backward/forward sweep on a 1 MVA base. Regulated sources, balanced constant-PQ loads, series impedances and ideal ratios. Primary turns multiplier = 1 + tap %. No shunts, meshed operation, phase shifts, PV buses, phase imbalance or controls. Angles are relative to each root. Alert limits are editable study assumptions.'],
  sequence:['Sequence faults','Compare phase and ground faults at one point using sequence equivalents.',[
  ['bus','Project Z₁','','bus'],['sourceCase','Utility strength','Normal',['Normal','Minimum utility']],season,volts,['r1','R₁ Ω'],['x1','X₁ Ω'],['sccr','Equipment SCCR kA'],['r2','R₂ Ω'],['x2','X₂ Ω'],['r0','R₀ excluding neutral Ω'],['x0','X₀ excluding neutral Ω'],['rn','Neutral R Ω'],['xn','Neutral X Ω'],['rf','Fault R Ω'],['xf','Fault X Ω'],['pre','Prefault voltage %',100],['hz','Frequency Hz'],['cycles','Elapsed cycles']],
@@ -63,18 +66,35 @@ const forms={
 }
 
 Object.assign(forms,A.extra?.forms)
+const measuredDemo={genMode:'Measured steps',genGap:.25,genDwell:.25,hz:60,genLimits:'G3-like',genSteps:'0.5 0 180\n2 180 0',
+ genRecord:'0 100 60\n.25 100 60\n.5 90 57\n.75 93 58\n1 99 59.2\n1.25 100 60\n1.5 100 60\n1.75 100 60\n2 112 64\n2.25 106 62\n2.5 101 60.7\n2.75 100 60\n3 100 60'}
+const dcDemo={driveMode:'DC link',dcMF:5,dcStart:565,dcMax:735,dcSteps:'10 90 0 0'}
+const bothDrives={driveCase:'Saved braking',brakeCases:['Lift A','Lift B'],groupSink:105}
 const vendorExamples={
+ flash:{...forms.flash[3],timing:'MTZ2 H1',hz:60,config:'VCB',mtzUnit:'5.0 X',mtzSensor:'800',mtzIi:5,mtzSpeed:'Standard',mtzPath:'Confirmed'},
+ flow:{...bothDrives},
+ mesh:{...bothDrives,references:[{type:'mesh',key:'',season:'installed',label:'Connected plant',fields:['volts','sources','branches','demands']}]},
+
  coord:{...forms.coord[3],coordMode:'Relay pair',downLaw:'SEL U3',upLaw:'SEL U3',downPickup:100,downDial:1,downOpen:.066,upPickup:200,upDial:4,lo:250,hi:15000,margin:.2,scale:1,downTol:5,upTol:5,downName:'Feeder',upName:'Main'},
  generator:{genTest:'Generac SD300',testEvent:'Motor start',dipCap:25,pre:0,startpf:.3,units:1,der:100,hz:60,start:900,step:110,pf:.9,limit:80,rating:375,engine:300},
- battery:{...forms.battery[3],batteryModel:'Leoch LHR12400W'},
+ battery:{...forms.battery[3],batteryModel:'Leoch LHR12400W',lhrSheet:'2025-03-26 · V3.0'},
  drive:{driveMode:'Regeneration',regenModel:'124A-5',brakeDuty:'Heavy',brakeBasis:'Shaft',brakeKW:60,brakeA:85,genEff:95,backEff:97,brakeSec:30,returnPF:.98,brakeQ:0,sinkKW:60,brakeDer:100}
 }
-const vendorSources={
- coord:[['Schneider · MicroLogic','https://productinfo.se.com/micrologic_literature/48049-137-05-micrologic-5.0p-and-6.0p-electronic-trip-units-instruction-bulletin/English/48049-137-05-Eng%20%28bookmap%29_0000407232.xml/%24/Long-TimeProtection-BA615E23'],['Eaton · selectivity','https://www.eaton.com/content/dam/eaton/products/electrical-circuit-protection/molded-case-circuit-breakers/selective-coordination-application-paper-ia01200002e.pdf#page=5'],['Eaton · LGS340032GC','https://www.eaton.com/us/en-us/skuPage.LGS340032GC.html'],['Eaton · QBHW2035','https://www.eaton.com/us/en-us/skuPage.QBHW2035.html'],['SEL · tables 1–2','https://cdn.selinc.com/assets/Literature/Miscellaneous/RTAC%20Library%20Extension%20Manuals/PowerSystemProtection.pdf?v=20181019-202244#page=9'],['Sepam 20 · tripping curves','https://download.se.com/files?p_Doc_Ref=PCRED301005EN&p_File_Name=PCRED301005EN_14.pdf&p_enDocType=User+guide#page=78']],
- generator:[['Generac SD300','https://legacy.genconnect.generac.com/Media/vwDoc.axd?d=77fb0efd-d292-44b9-91b7-0988470d0b8e'],['Generac SD350','https://legacy.genconnect.generac.com/Media/vwDoc.axd?d=2bbfa6e6-0455-4c30-80a9-13a485cdc9e3'],['Cummins 125DGDK','https://incal.cummins.com/www/Commercial/Datasheets/Prototype/pts-149.pdf']],
- battery:[['Leoch LHR12400W','https://www.leoch.com/pdf/reserve-power/agm-vrla/LHR/12V/LHR12400W.pdf'],['Leoch LHR12360W','https://www.leoch.com/pdf/reserve-power/agm-vrla/LHR/12V/LHR12360W.pdf'],['CSB HRL1234W','https://csb-battery.com/wp-content/uploads/2026/03/CSB-Datasheet-HRL1234W-01312026.pdf#page=2']],
- drive:[['ABB ACS880-11 · 480 V','https://library.e.abb.com/public/426332acfaff4cb98425edeecedd0831/EN_ACS880-11_HW_H.pdf#page=165']]
+const studyExamples={
+ generator:{steps:['Recorded load steps',measuredDemo],prototype:['Cummins 600DFGB',{...vendorExamples.generator,rating:750,engine:600,genTest:'Cummins 600DFGB',testEvent:'Full load on',step:600,pf:.8,limit:100,start:'',startpf:''}]},
+ battery:{variable:['Variable discharge',{...vendorExamples.battery,dischargeMode:'Variable load',lhrSheet:'2026-06-11 · V1.0'}],bypass:['Galaxy VS bypass',{...vendorExamples.battery,upsCheck:'Galaxy VS bypass · 480 V'}]},
+ drive:{dc:['DC link energy',dcDemo]}
 }
+const vendorSources={
+ flash:[['Schneider · test X/R','https://download.se.com/files?p_Doc_Ref=0100DB0501#page=4'],['Eaton · fault duty','https://www.eaton.com/content/dam/eaton/products/design-guides---consultant-audience/eaton-basics-of-power-system-design-dg081001en.pdf#page=50'],['Schneider · MicroLogic X','https://productinfo.se.com/micrologicxuserguide/doca0102-micrologic-x/English/DOCA0102EN-12.pdf#page=114'],
+ ['Schneider · control units','https://productinfo.se.com/masterpact-mtz/viewer?docidentity=MicrologicXControlUnit-AF3A21C6&extension=xml&lang=en&manualidentity=DocumentTypeProductFamilyNameSpecif-89759F44'],
+ ['Schneider · MTZ2 selection','https://productinfo.se.com/masterpact-mtz/viewer/5bec4d46347bdf0001da09b7/5bec4f4a347bdf0001da09db/r/SelectingMasterpactMTZ2MTZ3CircuitB-B2C6C902']],
+ coord:[['Schneider · MicroLogic','https://productinfo.se.com/micrologic_literature/48049-137-05-micrologic-5.0p-and-6.0p-electronic-trip-units-instruction-bulletin/English/48049-137-05-Eng%20%28bookmap%29_0000407232.xml/%24/Long-TimeProtection-BA615E23'],['Eaton · selectivity','https://www.eaton.com/content/dam/eaton/products/electrical-circuit-protection/molded-case-circuit-breakers/selective-coordination-application-paper-ia01200002e.pdf#page=5'],['Eaton · LGS340032GC','https://www.eaton.com/us/en-us/skuPage.LGS340032GC.html'],['Eaton · QBHW2035','https://www.eaton.com/us/en-us/skuPage.QBHW2035.html'],['SEL · tables 1–2','https://cdn.selinc.com/assets/Literature/Miscellaneous/RTAC%20Library%20Extension%20Manuals/PowerSystemProtection.pdf?v=20181019-202244#page=9'],['Sepam 20 · tripping curves','https://download.se.com/files?p_Doc_Ref=PCRED301005EN&p_File_Name=PCRED301005EN_14.pdf&p_enDocType=User+guide#page=78']],
+ generator:[['Cummins · step limits','https://mart.cummins.com/imagelibrary/data/assetfiles/0058623.pdf#page=8'],['Cummins 600DFGB','https://incal.cummins.com/www/Commercial/Datasheets/Prototype/pts-110.pdf'],['Generac SD300','https://legacy.genconnect.generac.com/Media/vwDoc.axd?d=77fb0efd-d292-44b9-91b7-0988470d0b8e'],['Generac SD350','https://legacy.genconnect.generac.com/Media/vwDoc.axd?d=2bbfa6e6-0455-4c30-80a9-13a485cdc9e3'],['Cummins 125DGDK','https://incal.cummins.com/www/Commercial/Datasheets/Prototype/pts-149.pdf']],
+ battery:[['EPRI · section sizing','https://www.esamtac-training.org/wp-content/uploads/2021/10/EPRI_Stnry_Batt_Guide.pdf#page=161'],['Schneider · Galaxy VS','https://www.productinfo.schneider-electric.com/galaxyvs_ul/990-91140_master-galaxy-vs-technical-specifications-ul/English/990-91140F_EN.pdf#page=37'],['Leoch LHR12400W','https://www.leoch.com/pdf/reserve-power/agm-vrla/LHR/12V/LHR12400W.pdf'],['Leoch LHR12360W','https://www.leoch.com/pdf/reserve-power/agm-vrla/LHR/12V/LHR12360W.pdf'],['CSB HRL1234W','https://csb-battery.com/wp-content/uploads/2026/03/CSB-Datasheet-HRL1234W-01312026.pdf#page=2']],
+ drive:[['ABB · DC link energy','https://library.e.abb.com/public/20be376000f34dd6b9c513580cf56423/Technical_guide_No_8_3AFE64362534_RevC.pdf#page=14'],['ABB ACS880-11 · 480 V','https://library.e.abb.com/public/426332acfaff4cb98425edeecedd0831/EN_ACS880-11_HW_H.pdf#page=165']]
+}
+vendorSources.flow=vendorSources.mesh=[vendorSources.drive[1],['Cummins · regenerative loads','https://www.cummins.com/sites/default/files/2024-08/t030-Liquid-cooled-gen-set-application-manual.pdf#page=44']]
 const keys=Object.keys(forms)
 for(const k of ['transformer','generator','motor','drive','ground'])forms[k][2].unshift(['asset','Equipment nameplate','','asset'])
 for(const k of ['security','demand','transformer','generator','flow','sequence'])forms[k][2].unshift(['op','Switch case','','op'])
@@ -97,10 +117,38 @@ function example(){
  p.machines={P1:{mode:'Running',ka:1.65,xr:5},P2:{mode:'Running',ka:1.65,xr:5}}
  return p
 }
+function manufacturerPlant(id){
+ const p=example()
+ if(!['mesh','flow'].includes(id))return p
+ p.nodes.pop();p.operatingCases=[];p.ties=[];p.machines={};p.loads.pop()
+ const cases=[]
+ for(const [i,label] of ['A','B'].entries()){
+  const tag='VFD-'+label,load=p.loads[i]
+  p.nodes.push({id:tag,tag,kind:'VFD',volts:480,phases:3,frequency:60,parent:'MCC-1',spec:{maker:'ABB',model:'ACS880-11-124A-5',eff:97,linePF:.99,truepf:.98,inputA:100,outputA:96}})
+  Object.assign(load,{bus:tag,kw:55,service:'C',s:100,w:100,phase:3})
+  cases.push({name:'Lift '+label,inputs:{...vendorExamples.drive,asset:tag,load:load.id,brakeKW:i?40:50,brakeSec:i?10:20,brakeBasis:'AC return',brakeA:i?62:76}})
+ }
+ p.nodes.push({id:'UPS',tag:'UPS',kind:'UPS',volts:480,phases:3,frequency:60,parent:'MCC-1',spec:{eff:95,linePF:.99,truepf:.98,chargeKW:2,inputA:120}})
+ p.loads.push({id:'IT',tag:'IT',type:'STATIC',kw:40,voltage:480,phase:3,unit:'kW',split:0,pf:.98,bus:'UPS',s:100,w:100,service:'C'})
+ for(const e of D.edges(p).slice(3))p.impedances[e.id]={mode:'Manual',r:3,x:2}
+ p.powerStudies={drive:{inputs:cases[0].inputs,cases}}
+ return p
+}
 function visible(id,k,x){
+ if(id==='generator'){
+  const only=['genLimits','genGap','genDwell','genSteps','genRecord']
+  if(x.genMode==='Measured steps')return only.includes(k)||['asset','genMode','hz','evidence'].includes(k)
+  if(only.includes(k))return false
+ }
+ if(['flow','mesh'].includes(id)&&['brakeCases','groupSink'].includes(k))return x.driveCase==='Saved braking'
+ if(id==='drive'){
+  const cap=['dcMF','dcStart','dcMax','dcSteps']
+  if(x.driveMode==='DC link')return cap.includes(k)||['driveMode','evidence'].includes(k)
+  if(cap.includes(k))return false
+ }
  if(id==='generator'&&['testEvent','dipCap','testDip','testHz','testSec'].includes(k)){
   if(!x.genTest||x.genTest==='Manual')return false
-  const motor=x.testEvent==='Motor start',cum=x.genTest==='Cummins 125DGDK'
+  const motor=x.testEvent==='Motor start',cum=x.genTest.startsWith('Cummins ')
   return k==='testEvent'||(motor?k==='dipCap'&&!cum:k!=='dipCap'&&(k!=='testHz'||cum))
  }
  if(id==='drive'){
@@ -109,7 +157,7 @@ function visible(id,k,x){
   if(x.driveMode==='Regeneration')return reverse.includes(k)||['asset','load','driveMode','evidence'].includes(k)
   if(reverse.includes(k))return false
  }
- if(id==='mesh'&&k==='driveCase')return x.driveCase==='Linked braking'||!!x.references?.some(r=>r.type==='mesh')
+ if(id==='mesh'&&k==='driveCase')return ['Linked braking','Saved braking'].includes(x.driveCase)||!!x.references?.some(r=>r.type==='mesh')
  if(A.extra?.show[id])return A.extra.show[id](k,x)
  if(id==='transformer'){
   if(k==='loadBasis')return !x.bus
@@ -215,8 +263,9 @@ function paint(box,id,p,x){
  }catch(e){box.append(el('p',e.message,'pwWarning'))}
 }
 function optionsFor(id,k,mode,p,x){
+ if(mode==='upsFrom')return [['','Enter a duty table'],...p.nodes.filter(n=>D.kind(n)==='ups').map(n=>[n.id,n.tag+' · project loads'])]
  if(k==='regenModel')return mode.map(v=>[v,v?v+' · '+D.regenProfiles[v].frame:'Choose type code'])
- if(k==='testEvent'&&x.genTest!=='Cummins 125DGDK')return mode.slice(0,2).map(v=>[v,v])
+ if(k==='testEvent'&&!x.genTest?.startsWith('Cummins '))return mode.slice(0,2).map(v=>[v,v])
  if(mode==='tcCase')return [['','Enter device curve'],...(p.powerStudies?.coord?.cases||[]).filter(c=>[undefined,'','Manual envelopes'].includes(c.inputs?.coordMode)).map(c=>[c.name,c.name])]
  if(mode==='op')return [['','Active switch positions'],['normal','Normal topology'],...(p.operatingCases||[]).map(c=>['case:'+c.name,c.name])]
  if(mode==='asset')return [['','Enter ratings'],...p.nodes.filter(n=>id==='ground'||D.kind(n)===id).map(n=>[n.id,n.tag])]
@@ -232,6 +281,9 @@ function optionsFor(id,k,mode,p,x){
 // Legacy cases keep their original serialization. A missing cell is an explicit
 // token so incomplete edits cannot shift a later value into the wrong column.
 const sheetDefs={
+ genSteps:['Load changes','Time s|Before kW|After kW','Use the same time origin as the measurements. Start each step after a steady baseline. Continue from the previous ending kW.'],
+ genRecord:['Measured response','Time s|Voltage %|Frequency Hz','Start at 0 s. Include steady intervals before and after each change.'],
+ dcSteps:['DC power balance','Duration ms|Into link kW|To supply kW|Dissipated kW','Use DC-side values. Enter zero for each unavailable discharge path. The calculation stops at the voltage ceiling.'],
  trace:['Generator response','Time (s)|Voltage (%)|Frequency (Hz)','Start at 0 seconds and use increasing times.'],
  curve:['Torque curve','Speed (%)|Motor torque (%)|Load torque (%)','Use rated speed and torque as the 100% reference.'],
  spectrum:['Input harmonics','Order|Current (% of fundamental)'],
@@ -448,7 +500,9 @@ function mount(host,projectData){
  }
  const benchmark=typeof location==='undefined'||typeof URLSearchParams==='undefined'?null:new URLSearchParams(location.search).get('feeder')
  if(!projectData&&vendorExamples[id]&&typeof location!=='undefined'&&typeof URLSearchParams!=='undefined'&&new URLSearchParams(location.search).get('vendor')==='1'){
-  sample=true;exp=example();mode='Advanced';custom={...vendorExamples[id]}
+  sample=true;exp=manufacturerPlant(id);mode='Advanced';custom={...vendorExamples[id]}
+  const event=new URLSearchParams(location.search).get('event')
+  if(Object.hasOwn(studyExamples[id]||{},event))custom={...studyExamples[id][event][1]}
  }
  if(!projectData&&id==='mesh'&&typeof Feeder33!=='undefined'&&/^[0123]$/.test(benchmark)){
   sample=true;exp=example();custom=Feeder33.inputs(+benchmark)
@@ -505,7 +559,7 @@ function mount(host,projectData){
     if(!projectData&&!copy&&defs.some(d=>d[0]===key)&&!['t1','t2'].includes(key)){
      const r=base.powerStudies[id]??={}
      r.inputs={...r.inputs,[key]:v}
-     if(id==='flash')r.inputs.t1=r.inputs.t2=''
+     if(id==='flash'){r.inputs.t1=r.inputs.t2=r.inputs.mtzRecord='';r.inputs.mtzPath='Unconfirmed'}
     }
    },sample)
    return
@@ -524,7 +578,10 @@ function mount(host,projectData){
   if(documents){
    const ref=el('details',null,'pwExtra')
    ref.append(el('summary','Manufacturer documents'+(vendorExamples[id]?' & example':'')))
-   if(vendorExamples[id])ref.append(action('Try manufacturer example',()=>{sample=true;exp=example();custom={...vendorExamples[id]};display()}))
+   if(vendorExamples[id])ref.append(action('Try manufacturer example',()=>{sample=true;exp=manufacturerPlant(id);custom={...vendorExamples[id]};display()}))
+   for(const [label,inputs] of Object.values(studyExamples[id]||{}))ref.append(action('Try '+label,()=>{
+    sample=true;exp=example();custom={...inputs};display()
+   }))
    ref.append(el('p','Examples combine published data with illustrative settings and loads. Verify the installed model and revision.'))
    for(const [label,href] of documents){
     const a=el('a',label+' ↗','pwOpen');a.href=href;a.target='_blank';a.rel='noopener noreferrer'
@@ -533,7 +590,8 @@ function mount(host,projectData){
    card.append(ref)
    if(sample)card.append(el('p','Example loads and settings are illustrative. Manufacturer values apply only at the listed conditions.'))
   }
-  if(sample&&['security','demand','assets','flow'].includes(id))card.append(el('p','Example network · 13.8 kV grid → 1,500 kVA transformer → 480 V MCC with two 225 kW motors. A 130 kW heater is on the transformer bus. A 900 kVA generator can feed the MCC through a normally open tie.'))
+  if(sample&&exp?.powerStudies?.drive&&['flow','mesh'].includes(id))card.append(el('p','Example · Two 480 V ABB drives brake together for 10 seconds while a UPS supplies 40 kW. Toggle a drive to return it to motoring.'))
+  else if(sample&&['security','demand','assets','flow'].includes(id))card.append(el('p','Example network · 13.8 kV grid → 1,500 kVA transformer → 480 V MCC with two 225 kW motors. A 130 kW heater is on the transformer bus. A 900 kVA generator can feed the MCC through a normally open tie.'))
   if(!sample&&!attached&&['assets','security','demand','flow'].includes(id)){
    const open=el('a','Open projects →');open.href='#projects';open.className='pwOpen'
    card.append(open)
@@ -558,6 +616,8 @@ function mount(host,projectData){
    if(fields.length)x.inheritPlanning=fields
   }
   for(const k of x.inheritPlanning||[])if(['growth','spare','limit'].includes(k))x[k]=model[k]??''
+  if(id==='battery'&&x.upsFrom&&x.bypassSync==='In sync'&&(!x.syncRecord||x.syncRecord!==A.extra.syncKey(model,x)))x.bypassSync='Unconfirmed'
+  if(id==='flash'&&x.bus&&x.mtzPath==='Confirmed'&&(!x.mtzRecord||x.mtzRecord!==A.extra.mtzKey(model,x)))x.mtzPath='Unconfirmed'
   const linked=A.links(id,model,x)
   const linkedKeys=new Set((x.references||[]).flatMap(r=>r.fields))
   let derived={}
@@ -575,7 +635,7 @@ function mount(host,projectData){
     if(failed)badge.textContent='Unsaved changes · '+$('storage').textContent
    }
   }
-  if(modes&&attached&&!sample){
+  if(modes&&attached&&!sample&&x.genMode!=='Measured steps'&&x.driveMode!=='DC link'){
    const options=StudyLinks.choices(model,id)
    const labels=new Map(defs.map(d=>[d[0],d[1]]))
    const pane=el('div',null,'bfReuse')
@@ -584,7 +644,7 @@ function mount(host,projectData){
     row.append(el('span',ref.label+' · '+ref.fields.map(k=>labels.get(k)).join(', ')),action('Unlink',()=>{
      for(const k of ref.fields)x[k]=derived[k]??''
      x.references=x.references.filter((_,j)=>i!==j)
-     if(id==='flash')x.t1=x.t2=x.basisKA=x.basisV=''
+     if(id==='flash'){x.t1=x.t2=x.basisKA=x.basisV=x.mtzRecord='';x.mtzPath='Unconfirmed'}
      persist();display()
     }))
     pane.append(row)
@@ -641,7 +701,7 @@ function mount(host,projectData){
        x.references=[...old,{...ref,fields}]
        if(x.inheritPlanning)x.inheritPlanning=x.inheritPlanning.filter(k=>!fields.includes(k))
        for(const k of fields)delete x[k]
-       if(id==='flash')x.t1=x.t2=x.basisKA=x.basisV=''
+       if(id==='flash'){x.t1=x.t2=x.basisKA=x.basisV=x.mtzRecord='';x.mtzPath='Unconfirmed'}
        persist();display()
       }))
      }catch(e){preview.append(el('p',e.message,'pwWarning'))}
@@ -688,14 +748,38 @@ function mount(host,projectData){
    }
    if(comparison)comparison()
   }
+  function invalidateSync(k){
+   if(id!=='battery'||!['upsFrom','upsSeason','upsMinutes','galaxyKW','upsNomHz','upsBand','bypassV','bypassHz','bypassKA','bypassSystem'].includes(k))return
+   x.bypassSync='Unconfirmed';x.syncRecord=''
+   const sync=editor.querySelector('[data-parameter=bypassSync]')
+   if(sync)sync.value='Unconfirmed'
+  }
   function edited(k,v){
+   invalidateSync(k)
    x[k]=v
-   if(id==='flash'&&['bus','op','volts','bf','config','gap','timing'].includes(k)){
+   if(id==='battery'&&k==='bypassSync'&&x.upsFrom)x.syncRecord=v==='In sync'?A.extra.syncKey(model,x):''
+   if(id==='flash'&&k==='mtzPath')x.mtzRecord=v==='Confirmed'&&x.bus?A.extra.mtzKey(model,x):''
+   if(id==='flash'&&['bus','op','hz','volts','bf','config','gap','timing','mtzSpeed','mtzUnit','mtzSensor','mtzIi'].includes(k)){
+    x.mtzPath='Unconfirmed';x.mtzRecord=''
     x.t1=x.t2=x.basisKA=x.basisV=''
     if(k==='bus'&&!v)x.op=''
-    if(x.timing==='Manual'){persist();display();return}
+    if(x.timing==='Manual'||k==='op'||k==='hz'){persist();display();return}
    }
-   if(id==='generator'&&k==='genTest'&&v!=='Cummins 125DGDK'&&x.testEvent==='Full load off')x.testEvent='Motor start'
+   if(k==='genMode'||k==='driveMode'){
+    // Keep the existing sizing links out of the standalone record calculation.
+    const fields=k==='genMode'?['bus','op','exclude']:['asset','load']
+    if(v==='Measured steps'||v==='DC link'){
+     x.sizingLinks={references:x.references||[],...Object.fromEntries(fields.map(f=>[f,x[f]||'']))}
+     for(const f of fields)x[f]=''
+     x.references=[]
+    }else if(x.sizingLinks){
+     for(const f of fields)x[f]=x.sizingLinks[f]||''
+     x.references=x.sizingLinks.references||[]
+     delete x.sizingLinks
+    }
+    x.bound=Object.keys(A.links(id,model,x))
+   }
+   if(id==='generator'&&k==='genTest'&&!v.startsWith('Cummins ')&&x.testEvent==='Full load off')x.testEvent='Motor start'
    if(id==='drive'&&(k==='asset'||k==='driveMode')&&x.driveMode==='Regeneration'&&x.asset){
     const n=model.nodes.find(n=>n.id===x.asset)
     const motors=model.loads.filter(l=>l.bus===n?.tag&&+l.split===100)
@@ -722,13 +806,13 @@ function mount(host,projectData){
     if(x.cover!=='Solid')x.solid=0
    }
    persist()
-   if(['mlCurve','mlDelay','driveMode','brakeBasis','batteryModel','genTest','testEvent','driveCase','coordMode','downLaw','upLaw','law'].includes(k)){display();return}
+   if(['genMode','upsCheck','upsFrom','bypassSystem','lhrSheet','dischargeMode','mtzUnit','mtzSensor','mtzSpeed','mtzIi','mlCurve','mlDelay','driveMode','brakeBasis','batteryModel','genTest','testEvent','driveCase','brakeCases','coordMode','downLaw','upLaw','law'].includes(k)){display();return}
    if(['timing','series','tcCase','config','service','basis','application','traySize','loadBasis','energy','asset','method','bus','load','cable','family','route','cover','kind','mode'].includes(k))display()
    else solve()
   }
   const groups={
    transformer:{rated:'Operating checks · optional'},
-   generator:{genTest:'Prototype data',step:'Incoming step',units:'Generator bank',hz:'Transient record · optional'},
+   generator:{genTest:'Prototype data',step:'Incoming step',units:'Generator bank',hz:x.genMode==='Measured steps'?'Measured response':'Transient record · optional'},
    drive:{regenModel:'Regenerative rating',brakeBasis:'Braking event',supply:'Drive ratings',length:'Motor cable and filters',choke:'Power quality · optional',cycle:'Duty cycle'},
    motor:{required:'Mechanical sizing · optional',hz:'Speed and starting',j:'Acceleration and starting data'},
    cable:{family:'Installation',der:'Thermal and starting checks',energy:'Short-time withstand',peEnergy:'Protective earth · optional'},
@@ -736,7 +820,7 @@ function mount(host,projectData){
   }
   const extras={
    transformer:[['Unit voltage, loading and losses','rated hv lv feed tap z xr core cu']],
-   generator:[['Generator response','hz vband fband trace']],
+   generator:x.genMode==='Measured steps'?[]:[['Generator response','hz vband fband trace']],
    drive:[['Reactor and harmonic analysis','choke hz spectrum']],
    motor:[['Mechanical sizing','required der ratings'],['Acceleration and torque','j stallTime curve']],
    cable:[['Protective earth thermal check','peEnergy peK peArea']],
@@ -748,6 +832,22 @@ function mount(host,projectData){
   if(id==='transformer'&&x.loadBasis!=='kW + PF')fold[0].fields.push('pf')
   const ordered=defs.filter(([k])=>visible(id,k,shown))
   for(const [k,label,def,mode] of ordered){
+   if(k==='brakeCases'){
+    const box=el('section',null,'pwFull pwBrake')
+    const selected=Array.isArray(x.brakeCases)?x.brakeCases:[]
+    const options=(model.powerStudies?.drive?.cases||[]).filter(c=>c.inputs?.driveMode==='Regeneration'&&c.inputs.asset&&c.inputs.load)
+    box.append(el('strong','Simultaneous braking'),el('p',options.length?'Choose one case per drive. Other drives run normally. Use one verified absorption budget for the group.':'In VFD selection, choose Regeneration, link the drive and motor, then save a named case.'))
+    for(const name of new Set([...options.map(c=>c.name),...selected])){
+     const item=options.find(c=>c.name===name),dx=item?.inputs,drive=model.nodes.find(n=>n.id===dx?.asset)
+     const check=el('input'),label=el('label')
+     check.type='checkbox';check.checked=selected.includes(name);check.setAttribute('aria-label',name)
+     let desc='Review link'
+     if(dx)try{const b=D.braking(model,dx);desc=print(-b.kw)+' kW · '+b.seconds+' s'}catch{}
+     label.append(check,el('span',(drive?.tag||'Unavailable')+' · '+name),el('small',desc));box.append(label)
+     check.onchange=()=>edited('brakeCases',check.checked?[...selected,name]:selected.filter(t=>t!==name))
+    }
+    editor.append(box);continue
+   }
    const group=fold.find(g=>g.fields.includes(k))
    let target=editor
    if(group){
@@ -785,6 +885,7 @@ function mount(host,projectData){
    let ctrl
    if(choices){
     ctrl=select(choices,x[k],label,v=>edited(k,v))
+    if(mode==='upsFrom'&&choices.length===1&&!x[k])continue
     if(['asset','op','bus','exclude','cable','load','serviceCase'].includes(mode)){
      if(mode==='serviceCase'&&choices.length===1&&!x[k])continue
      if(!attached&&!sample&&(choices.length===1||mode==='op'))continue
@@ -806,11 +907,15 @@ function mount(host,projectData){
       x.inheritPlanning=x.inheritPlanning.filter(f=>f!==k)
       planning.textContent='Study override'
      }
+     if(id==='flash'&&['volts','bf','gap','hz','mtzIi','mtzSensor'].includes(k)&&x.timing==='MTZ2 H1'){
+      x.mtzPath='Unconfirmed';x.mtzRecord=''
+      const path=editor.querySelector('[data-parameter=mtzPath]');if(path)path.value='Unconfirmed'
+     }
      if(id==='flash'&&['volts','bf','gap'].includes(k)&&x.timing==='Manual'){
       x.t1=x.t2=''
       for(const t of ['t1','t2']){const f=editor.querySelector('[data-parameter='+t+']');if(f)f.value=''}
      }
-     x[k]=ctrl.value;solve()
+     invalidateSync(k);x[k]=ctrl.value;solve()
     }
     ctrl.onchange=()=>edited(k,ctrl.value)
     ctrl.onkeydown=e=>{if(e.key==='Enter'&&ctrl.tagName==='INPUT'){e.preventDefault();ctrl.blur()}}
@@ -843,8 +948,11 @@ function mount(host,projectData){
   go.className='pwJump'
   result.tabIndex=-1
   card.append(editor,go)
+  if(id==='battery'&&x.upsFrom)card.append(el('p','The project supplies output kW and PF. Leave minutes blank to use the equipment runtime. Select Enter a duty table for multiple intervals.'))
   if(x.asset||Object.keys(linked).length)card.append(el('p','Nameplate fields update with the equipment. Enter any missing values and check the operating assumptions.'))
-  const method=el('details');method.append(el('summary','Calculation basis & limits'),el('p',basis))
+  const guideText=x.genMode==='Measured steps'?'Measured samples at 50 or 60 Hz, with a steady baseline and a settled interval after each event. Recovery is measured at sample times. Events between samples can go undetected. The diesel comparison targets are from Cummins 5544386, Table 2. This comparison cannot establish ISO classification.':
+   x.driveMode==='DC link'?'Ideal DC link. Each kW of net input for 1 ms stores 1 joule. Voltage follows ½C(V² − V₀²). Use effective capacitance, actual DC powers and verified voltage limits. The calculation stops at the ceiling and excludes controller and switching dynamics.':basis
+  const method=el('details');method.append(el('summary','Calculation basis & limits'),el('p',guideText))
   card.append(method,el('p','Preliminary study · Verify inputs and results before engineering use.','pwNotice'),result)
   result.setAttribute('aria-live','polite')
   if(!sample&&(attached||!['assets','security','demand','flow'].includes(id))){
@@ -861,7 +969,9 @@ function mount(host,projectData){
     const text=name.value.trim()
     if(!text||cases().some(c=>c.name.toLowerCase()===text.toLowerCase())){msg.textContent='Enter a unique name.';return}
     try{const z=A.run(id,model,x);if(id==='flash'&&z.metrics.Review==='HOLD'){msg.textContent='Confirm the clearing duty before saving.';return}}catch(e){msg.textContent='Resolve inputs before saving.';return}
-    persist({cases:[...cases(),{name:text,inputs:{...x}}]})
+    const saved={...x}
+    if(id==='drive'&&x.driveMode==='Regeneration')saved.savedType=D.braking(model,x).key
+    persist({cases:[...cases(),{name:text,inputs:saved}]})
     display()
    })
    tools.append(load,name,save,msg)

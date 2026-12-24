@@ -4,7 +4,7 @@ const [,,fields,example]=A.extra.forms.battery
 const [budget,L400,L360,CSB]=fields.find(([k])=>k==='batteryModel')[3]
 assert.deepEqual([budget,L400,L360,CSB],['Ah budget','Leoch LHR12400W','Leoch LHR12360W','CSB HRL1234W'])
 const base={kw:500,kva:500,eff:100,dc:200.4,age:1,temp:1,reserve:0,charge:3.4,standing:0,hours:100,returnFactor:1,
- batteryModel:L400,blocks:20,strings:1,dropV:0,dutyCycle:'15 48 1 0'}
+ batteryModel:L400,lhrSheet:'2025-03-26 · V3.0',blocks:20,strings:1,dropV:0,dutyCycle:'15 48 1 0'}
 const run=x=>A.run('battery',{nodes:[],loads:[]},{...base,...x})
 const metrics=x=>run(x).metrics
 const near=(x,y)=>assert(Math.abs(x-y)<=1e-10*Math.max(1,Math.abs(y)),x+' expected '+y)

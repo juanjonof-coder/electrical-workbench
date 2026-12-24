@@ -26,7 +26,7 @@ const store={}
 const env={matchMedia:()=>({matches:!!process.env.COMPACT}),console,crypto,structuredClone,$el:(...a)=>new E(...a),Option:class extends E{constructor(t,v){super('option',t);this.value=v}},window:{addEventListener(){},scrollTo(){}},location:{hash:'#cables'},localStorage:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=v},document:{getElementById:$,addEventListener(){},activeElement:null,querySelectorAll:()=>[],createElement:t=>new E(t)},newLoadRow(){},exportCSV(){},filterRows(){},edit(){},renderRows(){},assert}
 vm.createContext(env)
 function run(s,f){return vm.runInContext(s,env,{filename:f||'test'})}
-for(let f of ['engine','worksheet','register','topology','network','revisions','nec','equipment','feeders','schedules','mcc','distribution','gear','cables','engineering','desk','workspace'])run(read(f),f)
+for(let f of ['engine','worksheet','register','topology','network','revisions','nec','equipment','feeders','schedules','mcc','distribution','gear','cables','engineering','desk','reuse','advanced','power-tools','workspace'])run(read(f),f)
 const C=run('CableSheet'),p=run('project()')
 assert.equal(p.loads.length,265)
 const query=(k,i=0)=>$('cables').all.filter(e=>e.dataset.key===k)[i]

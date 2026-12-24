@@ -1,6 +1,22 @@
-# Bifilar power studies · release 42
+# Bifilar power studies · release 47
 
 **Engineering review build.** The studies provide preliminary calculations for the cases described below. Automated checks cover the stated models. Independent engineering acceptance, project data verification and approval for construction remain open.
+
+## Manufacturer studies in release 47
+
+These examples combine published equipment data with illustrative loads and settings. They open on an isolated model. Exit the example before editing a project.
+
+| Example | How to use it | What still needs engineering review |
+| --- | --- | --- |
+| [Arc flash](https://juanjonof-coder.github.io/electrical-workbench/hub.html?study=flash&vendor=1#powerStudies) | Select MTZ2 H1. In a project, select the bus and check its main breaker in Protection. Enter primary pickup amperes there. Verify the instantaneous mode and confirm the fault path. | ANSI three-pole H1, matching frame and sensor, MicroLogic 3.0, 5.0 or 6.0 X, single utility supply. Verify sustained current and no other contributions. Both arcing currents must reach 2.2 times Ii, a conservative screen above twice the upper pickup. Recheck low fault levels, settings, X/R and topology. A hold suppresses energy and boundary. |
+| [Generator record](https://juanjonof-coder.github.io/electrical-workbench/hub.html?study=generator&vendor=1&event=steps#powerStudies) | In Measured steps, paste the event times and before/after kW, then the time, voltage percent and Hz samples. Both use the same time origin. Set the permitted sample gap and the required settled interval. | The example record is synthetic. The Cummins comparison bands are diesel reference targets. Verify sampling, preload, step size, actual recovery requirements, excitation and governor response at site conditions. |
+| [Cummins 600DFGB](https://juanjonof-coder.github.io/electrical-workbench/hub.html?study=generator&vendor=1&event=prototype#powerStudies) | Select load acceptance, rejection or motor start. The motor start rating uses recovered voltage. | Peak starting dip and recovery time for the motor start are unavailable. Confirm the installed alternator and duty. |
+| [UPS discharge](https://juanjonof-coder.github.io/electrical-workbench/hub.html?study=battery&vendor=1&event=variable#powerStudies) | Choose the installed battery sheet. Select Variable load to evaluate consecutive sections or Peak throughout for the constant-power screen. For one steady interval, choose a project UPS with balanced directly assigned loads. Output PF follows the vector sum. Equipment runtime is the target duration when minutes are blank. | Confirm inverter efficiency, cutoff and voltage drop, temperature, age, reserve, strings, charger limiting, real load steps and voltage dips. A project with a legacy LHR12400W case needs a sheet selection. Leoch published V3.0 on 2025-03-26 and V1.0 on 2026-06-11 under the same URL. Preserve the actual sheet with the project. |
+| [UPS bypass](https://juanjonof-coder.github.io/electrical-workbench/hub.html?study=battery&vendor=1&event=bypass#powerStudies) | Select the Galaxy VS external-battery UL configuration at 480 V, 3- or 4-wire wye. Verify bypass V, frequency and tolerance, fault current, neutral duty and synchronization. Check the source conditions whenever the project changes. | Transfer logic, timing, ride-through, waveform, protection and actual unbalance require separate checks. A load below the current ceiling can still be unsuitable for transfer. |
+| [DC link](https://juanjonof-coder.github.io/electrical-workbench/hub.html?study=drive&vendor=1&event=dc#powerStudies) | Use DC-side braking, export and dissipation for each interval. The example reproduces ABB guide 8, equation 3.3. | The ideal capacitor model stops at the first ceiling crossing. Confirm actual capacitance, overvoltage limits, drive controls, chopper thresholds and resistor thermal duty. |
+| [Radial](https://juanjonof-coder.github.io/electrical-workbench/hub.html?study=flow&vendor=1#powerStudies) and [loop solver](https://juanjonof-coder.github.io/electrical-workbench/hub.html?study=mesh&vendor=1#powerStudies) | Save a named Regeneration case for each linked ABB drive and motor. Choose Saved braking in load flow. For loops, link the project network. Select one case per braking drive and enter a single combined absorption budget. Other drives remain in motoring mode. | Assumes simultaneous start. Energy covers the shortest common interval. Gross terminal return and net source export differ because of concurrent demand and losses. A shared limit applies only on one connected network. Verify actual reverse current and generator or utility absorption capability, export permission and protection. |
+
+Primary references are linked in each study under **Manufacturer documents**. The installed model, settings, edition and applicable standards govern. No result authorizes issuing arc-flash labels, selecting PPE, setting protection or commissioning equipment.
 
 ## Choose a mode
 
@@ -8,7 +24,7 @@
 - **Advanced** opens the full method. When entered from project studies, it works on an isolated copy for what-if edits. Switch back to Project to continue with the saved values. A copy can go out of date. Reopen the study for a fresh copy.
 - **Project** reads local records in this browser. Start by selecting the equipment, load, bus, operating case or cable. Use **Reuse project data** for other compatible sources. Review the proposed fields and select **Link selected**. Checked values follow their source when the study runs. **Unlink** keeps available values as editable inputs. Named study cases retain their links. A project revision preserves a separate model.
 - The power calculator and single-cable and pump tools use read-only project selections. Use **Size cable** to pass the selected load or bus to cable sizing. Use the project worksheet to edit saved runs. Additional inputs in the standalone calculators stay separate from the project. Keep the same browser profile and site origin. Local records do not sync across devices.
-- For **Parallel sources & loops**, choose **Reuse project data** and the active utility network at the desired load case. The import uses closed paths, the selected loads, manual or fixed-cable line impedances and utility short-circuit data. It requires a common voltage and frequency, passive buses and three-phase utility supplies. Verify the assumed equal source voltages and angles. Current ratings remain unchecked. Use Advanced with manual data for other supported source phasors or ratings.
+- For **Parallel sources & loops**, choose **Reuse project data** and the active utility network at the desired load case. The import uses closed paths, the selected loads, manual or fixed-cable line impedances and utility short-circuit data. Use a common frequency, matching branch voltages and three-phase supplies. Nominal transformer ratios are supported on radial transformer paths. For generator sources use verified load-flow impedance. Verify the assumed equal source voltages and angles. Current ratings remain unchecked. Use Advanced with manual data for other supported source phasors or ratings.
 - Missing or incompatible data can prevent a link or result. Verify assumptions, study-specific ratings, impedances, fault and clearing data, and active topology. Manual arc timing requires explicit confirmation of the linked fault duty and separate clearing times.
 
 ## Reproduce the mode checks
@@ -101,7 +117,7 @@ Project changes use this site's existing local browser storage. The project does
 ## Engineering conventions
 
 - Project selection recalculates live demand from the existing load engine. The studies leave individual load factors and normal switch positions unchanged. The applied operating case can change which loads are supplied.
-- The active topology must be a forest of radial supply paths. Sources are regulated buses in load flow. A separate upstream branch is needed to model a real source voltage drop. Loads are positive with lagging or unity power factor. Each root has a separate angle reference.
+- The active topology must be a forest of radial supply paths. Sources are regulated buses in load flow. A separate upstream branch is needed to model a real source voltage drop. Ordinary loads are positive with lagging or unity power factor. Selected braking drives can return active power with signed reactive demand. Each root has a separate angle reference.
 - Manual feeder values are total positive-sequence milliohms per phase at the sending voltage. Transformer series impedance is added separately. **Fixed cable** follows one explicit run and fixed trial size between matching 60 Hz endpoints up to 600 V. This option uses worksheet impedance at 75 °C and equal parallel current sharing. Check temperatures for both high and low fault cases. Use manual impedance for transformer feeds, ties, multiple runs or ambiguous section mapping.
 - Load flow uses a 1 MVA base and line-to-line voltage bases. The sweep requires voltage changes at or below 1e-10 pu within 120 iterations. The final complex power imbalance must be less than 1e-6 times the larger of 1 kVA and the source apparent power.
 - Sequence inputs are in ohms at the study voltage. A linked positive-sequence equivalent uses project source and machine data. A single common fault path is used for B–C–G. With a nonzero fault impedance the equipment comparison is withheld. The R–L peak maximizes over inception angle with constant symmetrical AC magnitude. Check actual equipment test bases and interrupting times.
@@ -112,6 +128,11 @@ Project changes use this site's existing local browser storage. The project does
 Use Node 24 from the repository root. The numerical benchmark also needs Python 3, NumPy and SciPy. The browser checks use Playwright and a local Chromium executable. The browser test uses a fresh isolated context and a temporary loopback server. Use a disposable development environment.
 
 ```sh
+node protection47.cjs
+node gen47.cjs
+node ups47.cjs
+node regen47.cjs
+CHROME=/path/to/chromium node extension47-ui.cjs
 node power-tests.cjs
 node power-integration.cjs
 node regression-tests.cjs

@@ -302,7 +302,10 @@ const reactive=(kw,pf)=>kw*Math.sqrt(1/(pf*pf)-1)
 const generatorTests={
  'Generac SD300':{doc:'0184370SSD Rev B',set:'10.3 L FPT, 350 kW 520 mm alternator',kw:300,kva:375,starts:[767,958,1150,1342],on:[16,4.6]},
  'Generac SD350':{doc:'0184380SSD Rev B',set:'12.9 L FPT, 400 kW 520 mm alternator',kw:350,kva:438,starts:[775,968,1162,1356],on:[33,4]},
- 'Cummins 125DGDK':{doc:'PTS-149a',set:'6BTA5.9-G3, UC3E alternator',kw:125,kva:156,on:[20.58,3,17.33,3.6],off:[23.3,.8,4.67,.9]}
+ // https://incal.cummins.com/www/Commercial/Datasheets/Prototype/pts-110.pdf
+ // https://incal.cummins.com/www/common/templatehtml/technicaldocument/SpecSheets/Diesel/na/d-3405.pdf
+ 'Cummins 600DFGB':{doc:'PTS-110C',set:'VTA28-G5, HC6G alternator',kw:600,kva:750,motor:2944,on:[20,3.7,7.2,8.8],off:[17.7,1.1,3.1,1.8]},
+ 'Cummins 125DGDK':{doc:'PTS-149a',motor:422,set:'6BTA5.9-G3, UC3E alternator',kw:125,kva:156,on:[20.58,3,17.33,3.6],off:[23.3,.8,4.67,.9]}
 }
 function generatorPrototype(p,x,w,q,notes){
  const model=x.genTest,event=x.testEvent||'Motor start'
@@ -333,11 +336,11 @@ function generatorPrototype(p,x,w,q,notes){
   const start=filled(x.start)?pos(x.start,'starting kVA'):null
   const pf=filled(x.startpf)?pos(x.startpf,'starting PF',1):null
   if(!g.starts){
-   metrics['Test start kVA']=422
+   metrics['Test start kVA']=g.motor
    metrics['Recovered voltage ≥ %']=90
    metrics['Peak dip']='Unreported'
    notes.push('Cummins used a lagging PF of 0.4 or lower. The 90% figure is recovered voltage. Peak dip and recovery time were not reported for this start.')
-   if(start!==null){metrics['Start vs test kVA']=start-422;metrics['Motor comparison']=start>422?'Above test':'Reference only';result.hold=true}
+   if(start!==null){metrics['Start vs test kVA']=start-g.motor;metrics['Motor comparison']=start>g.motor?'Above test':'Reference only';result.hold=true}
    return result
   }
   const caps=[20,25,30,35]
@@ -411,7 +414,108 @@ function generatorTrace(x,notes){
  }
  return trace
 }
+// Recorded load changes. Cummins 5544386, Table 2, "Typical customer
+// operating limit values" (diesel). These are comparison presets only.
+// https://mart.cummins.com/imagelibrary/data/assetfiles/0058623.pdf#page=8
+// https://www.cat.com/en_CA/by-industry/electric-power/Articles/White-papers/transient-performance-specifications-for-diesel-generator-sets.html
+// Each channel: steady ±%, dip %, rise %, recovery ±%, seconds.
+const dieselScreens={
+ 'G1-like':[[5,25,35,10,10],[2.5,15,18,3.5,10]],
+ 'G2-like':[[2.5,20,25,5,6],[1.5,10,12,2,5]],
+ 'G3-like':[[1,15,20,2,4],[.5,7,10,2,3]]
+}
+function generatorReplay(p,x){
+ check(!x.bus&&!x.op&&!x.exclude&&!x.references?.length,'Remove the sizing links or select Sizing. Measured steps use a recorded load history.')
+ check(Object.hasOwn(dieselScreens,x.genLimits),'Choose a diesel comparison profile.')
+ const hz=pos(x.hz,'rated Hz')
+ check(hz===50||hz===60,'Use a 50 or 60 Hz generator.')
+ const gap=pos(x.genGap,'permitted sample gap in seconds'),dwell=pos(x.genDwell,'settled record duration in seconds')
+ const eps=1e-9
+ const table=(raw,name)=>{
+  check(filled(raw),'Enter '+name+'.')
+  const table=String(raw).replace(/(?:\r?\n)+$/,'').split(/\r?\n/)
+  check(table.length<=300,'Use at most 300 rows of '+name+' per record.')
+  return table.map((s,i)=>{
+   const row=/[,;\t]/.test(s)?s.split(/[,;\t]/):s.trim().split(/\s+/)
+   const what=name+' row '+(i+1)
+   check(row.length===3,what+' needs three values.')
+   return row.map((n,k)=>val(n,what+' column '+(k+1),0,1e7))
+  })
+ }
+ const samples=table(x.genRecord,'record'),events=table(x.genSteps,'load changes')
+ check(samples.length>=3&&samples[0][0]===0,'Begin at 0 s and include steady samples before the first step and after the last.')
+ let worstGap=0
+ for(let i=1;i<samples.length;i++){
+  const dt=samples[i][0]-samples[i-1][0]
+  check(dt>0,'Record times must increase.')
+  worstGap=Math.max(worstGap,dt)
+ }
+ check(worstGap<=gap+eps,'Record gap of '+worstGap.toFixed(5)+' s exceeds the specified maximum. Check sample coverage.')
+ for(let i=0;i<events.length;i++){
+  const [time,from,to]=events[i]
+  check(time>0&&time<samples.at(-1)[0],'Place each step after the baseline and before the end of the record.')
+  check(from!==to,'Step '+(i+1)+' must change the kW load.')
+  if(i){
+   check(events[i-1][0]<time,'Load change times must increase.')
+   check(events[i-1][2]===from,'Step '+(i+1)+' must start at the preceding final kW. Include intermediate changes.')
+  }
+ }
+ const limits=dieselScreens[x.genLimits],labels=['V','Frequency']
+ let start=0,holds=0
+ const rows=events.map(([time,from,to],i)=>{
+  const end=events[i+1]?.[0]??Infinity,previous=start
+  while(start<samples.length&&samples[start][0]<time)start++
+  const base=samples.slice(previous,start)
+  let stop=start
+  while(stop<samples.length&&samples[stop][0]<end)stop++
+  const record=samples.slice(start,stop)
+  check(base.length&&record.length,'Include samples on both sides of step '+(i+1)+'.')
+  // Use samples strictly before the change for the baseline and require
+  // a full dwell interval through the final pre-event sample.
+  const flags=[],last=base.at(-1),pre=last[0]-dwell
+  const before=base.slice(Math.max(0,base.findLastIndex(r=>r[0]<=pre+eps)))
+  if(base[0][0]>pre+eps)flags.push('Short baseline')
+  const columns=[]
+  for(const [j,[steady,dip,rise,band,seconds]] of limits.entries()){
+   const label=labels[j],dev=s=>j?(s[2]-hz)*100/hz:s[1]-100
+   if(before.some(s=>Math.abs(dev(s))>steady+eps))flags.push(label+' initial band')
+   const initial=dev(last),values=record.map(dev)
+   const down=Math.max(initial,0)-Math.min(...values)
+   const up=Math.max(...values)-Math.min(initial,0)
+   if(down>dip+eps)flags.push(label+' dip')
+   if(up>rise+eps)flags.push(label+' rise')
+   const k=values.findLastIndex(z=>Math.abs(z)>band+eps)+1
+   const recovered=record[k]
+   // If all observations were in band, conservatively report the first
+   // observed post-event timestamp instead of assuming immediate response.
+   const recovery=recovered?recovered[0]-time:null
+   if(!recovered)flags.push(label+' unrecovered')
+   else{
+    if(recovery>seconds+eps)flags.push(label+' time')
+    if(record.at(-1)[0]-recovered[0]+eps<dwell||k===record.length-1)flags.push(label+' short record')
+   }
+   if(Math.abs(values.at(-1))>steady+eps)flags.push(label+' final band')
+   columns.push(Math.max(0,down),Math.max(0,up),recovery??'Unrecovered')
+  }
+  if(flags.length)holds++
+  return [time,from,to,...columns,flags.length?'HOLD · '+flags.join(', '):'Screen only']
+ })
+ const peak=Math.max(...events.flatMap(e=>e.slice(1)))
+ const unit=p.nodes?.find(n=>n.id===x.asset)
+ const notes=[
+  'Cummins 5544386, Table 2 · diesel customer targets. This sampled screen cannot certify an ISO 8528 class or predict other load steps.',
+  ...limits.map(([steady,dip,rise,band,sec],j)=>labels[j]+' · steady ±'+steady+'%, dip ≤'+dip+'%, rise ≤'+rise+'%, return to ±'+band+'% by '+sec+' s.'),
+  'Dips and rises use the larger excursion from nominal or the last pre-step reading, relative to rating. Both directions are screened on every step. Recovery runs from the event to the first sample after the final out-of-band reading.',
+  'A return must persist through the remaining samples for at least '+dwell+' s. The pre-step record must be steady for that interval. Gaps between samples can hide excursions. Confirm recording resolution, rated values, actual load, excitation, governor settings and contractual limits.',
+  unit?'The linked unit supplies frequency only. Recorded kW describes the tested system.':'',
+  !filled(x.evidence)?'Record the test source, unit, load conditions and revision.':''
+ ]
+ return out({'Trace review':holds?'HOLD':'Screen only','Targets':x.genLimits,'Steps':rows.length,'Steps on hold':holds,'Peak load kW':peak,'Worst gap s':worstGap,'Samples':samples.length},
+  ['Step s','From kW','To kW','V dip %','V rise %','V return s','Hz dip %','Hz rise %','Hz return s','Review'],rows,notes)
+}
 api.generator=(p,x)=>{
+ if(x.genMode==='Measured steps')return generatorReplay(p,x)
+ check(!x.genMode||x.genMode==='Sizing','Select a generator calculation.')
  const network=x.bus?net(p,x.season):null,a=network?.items.get(x.bus)
  if(a?.live)acTotals(p,network,x.season,a)
  const notes=[...(network?.notes||[])]
@@ -531,13 +635,48 @@ api.motor=(p,x)=>{
  return out({...base,'Time to last point s':stall?'—':time},['Speed %','rpm','Motor N·m','Load N·m','Net N·m','Elapsed s'],rows,[...notes,stall?'Nonpositive accelerating torque. Target speed is not established.':'',method==='Direct'?'':'Reduced starting condition held through the last point. Transition requires separate evaluation.'])
 }
 // 07  Compare an entered drive against cyclic motor current and manufacturer limits.
+// Ideal DC-bus energy balance. ABB Technical guide 8, section 3, Eq. 3.3.
+// Power must be specified on the DC side of each converter.
+function dcLink(x){
+ const c=pos(x.dcMF,'DC link capacitance mF')*.001
+ const v0=pos(x.dcStart,'initial DC V'),limit=pos(x.dcMax,'DC ceiling V')
+ check(v0<limit,'The initial DC voltage must be below the ceiling.')
+ const delta=.5*c*(limit-v0)*(limit+v0)
+ // Keep empty spreadsheet cells visible to validation.
+ const data=String(x.dcSteps??'').replace(/(?:\r?\n)+$/,'').split(/\r?\n/).map(r=>/[,;\t]/.test(r)?r.split(/[,;\t]/):r.trim().split(/\s+/))
+ check(data.length>0&&data.length<=300,'Enter 1–300 DC intervals.')
+ const intervals=data.map((r,j)=>{
+  check(r.length===4,'DC interval '+(j+1)+' needs ms, braking kW, export kW and dissipation kW.')
+  return [pos(r[0],'interval ms'),...r.slice(1).map(v=>val(v,'DC power kW'))]
+ })
+ let elapsed=0,stored=0,high=v0,hit=null
+ const rows=[]
+ for(const [dt,generated,exported,dumped] of intervals){
+  const net=generated-exported-dumped
+  const toLimit=net>0?(delta-stored)/net:Infinity
+  const stop=toLimit<=dt+1e-12*Math.max(1,dt)
+  const span=stop?Math.min(dt,toLimit):dt
+  stored+=net*span
+  check(.5*c*v0*v0+stored>0,'Withdrawn energy would deplete the DC link. Check the DC-side powers.')
+  elapsed+=span
+  const end=stop?limit:Math.sqrt(v0*v0+2*stored/c)
+  high=Math.max(high,end)
+  rows.push([rows.length+1,span,net,stored,end,stop?'HOLD':'Below ceiling'])
+  if(stop){hit=elapsed;break}
+ }
+ return out({'Review':hit===null?'Screen only':'HOLD','Headroom J':delta,'Peak DC V':high,'Time to ceiling ms':hit??'Not reached','Evaluated ms':elapsed},
+ ['Interval','Used ms','Net kW','Energy change J','End V','Review'],rows,[
+ hit===null?'':'Calculation stopped at the first ceiling crossing. Subsequent intervals are excluded.',
+ 'Sum constant DC powers over each interval using ½C(V² − V₀²). Use effective capacitance and verified voltage limits for the installed drive. Export and dissipation are actual DC withdrawals after controls and losses. No prediction of chopper switching, controls, protection or fault current.'])
+}
 api.drive=(p,x)=>{
+ if(x.driveMode==='DC link')return dcLink(x)
  if(x.driveMode==='Regeneration'){
   const b=D.braking(p,x)
   return out({'Review':b.flags.length?'HOLD':'Screen only','Returned kW':-b.kw,'Returned kWh':b.energy,'Line RMS A at 480 V':b.amps,'Line kVA':b.kva,'Motor limit A':b.allowed,'Nominal line A':b.nominal,
    'Sink margin kW':b.sink===null?'Unverified':b.sink+b.kw,...(b.loss===null?{}:{'Conversion loss kW':b.loss})},
    ['Case','Grid kW','Grid kvar','Braking A','Seconds'],[['ACS880-11-'+b.key,b.kw,b.kvar,b.motor,b.seconds]],
-   [b.note,'Negative grid kW denotes returned power. Positive kvar denotes absorption. Constant duty without voltage boost. Use Linked braking in Load flow or Parallel sources & loops to study one linked drive.'])
+   [b.note,'Negative grid kW denotes returned power. Positive kvar denotes absorption. Constant duty without voltage boost. Use Linked braking for this drive or save a case for simultaneous braking in either load flow study.'])
  }
  check(!x.driveMode||x.driveMode==='Motoring','Select a drive operating state.')
  const m=shaftData(p,x),v=pos(x.supply,'input V'),eff=pct(x.deff,'drive efficiency')
@@ -726,7 +865,7 @@ const conj=([r,x])=>[r,-x],mag=z=>hyp(...z),scale=(z,a)=>z.map(v=>v*a)
 function div(z,y){const d=mag(y);check(d>1e-14,'Zero impedance or collapsed voltage.');return scale(mul(z,conj(y)),1/(d*d))}
 const sub=(a,b)=>add(a,scale(b,-1))
 api.flow=(p,x)=>{
- const driveCase=D.brakingCase(p,x.driveCase)
+ const driveCase=D.brakingCase(p,x.driveCase,x)
  const a=net(p,x.season),live=a.ordered.filter(q=>q.live)
  check(live.length,'No live buses.')
  const ref=val(x.slack,'slack %',50,150)/100,low=val(x.low,'lower voltage %',1,150),high=val(x.high,'upper voltage %',1,200)
@@ -769,6 +908,11 @@ api.flow=(p,x)=>{
   buses.set(q.id,b)
  }
  const braking=driveCase.finish()
+ if(braking){
+  const roots=new Map(live.map(q=>[q.n.id,q.source]))
+  D.reviewBraking(braking,b=>roots.get(b.asset))
+  notes.push(...braking.notes)
+ }
  const order=[...buses.values()],reverse=order.slice().reverse()
  function currents(){
   for(const b of order)b.i=conj(div(b.s,b.v))
@@ -801,13 +945,14 @@ api.flow=(p,x)=>{
     notes.push(q.label+' · estimated input RMS '+rms.toFixed(2)+' A at true PF '+b.input.inputPF+'. Bus current and feeder losses use fundamental current only.')
    }else issues.push('RMS input unverified')
    if(b.input.regen){
-    if(b.input.flags.length)issues.push('HOLD · review braking limits')
-    if(rms>b.input.nominal+1e-8)issues.push('Above nominal I1')
+    if(b.input.flags.length||braking.flags.length)issues.push('HOLD · review braking limits')
+    if(rms>b.input.nominal+1e-8){issues.push('Above nominal I1');braking.metrics['Braking review']='HOLD'}
    }
    if(+q.n.spec?.inputA>0&&rms>+q.n.spec.inputA)issues.push('Input A')
    if(!(q.n.spec?.inputA>0))issues.push('Input rating unchecked')
   }
   if(braking&&!b.parent&&flow[0]<-1e-7){
+   braking.metrics['Braking review']='HOLD'
    issues.push(D.kind(q.n)==='utility'?'Verify grid export':'HOLD · reverse power')
    notes.push(q.label+' · '+(-flow[0]).toFixed(2)+' kW returned to source. Check reverse power protection and the permitted export at this source.')
   }
@@ -822,7 +967,7 @@ api.flow=(p,x)=>{
  if(order.every(b=>!mag(b.s)))notes.push('No live demand in this load case.')
  const error=mag(sub(source,add(loads,loss)))
  check(error<1e-6*Math.max(1,mag(source)),'Power balance outside tolerance.')
- return out({...(braking?{'Returned kW':-braking.kw}:{}),'Source kW':source[0],'Source kvar':source[1],'Loss kW':loss[0],'Loss kvar':loss[1],'Lowest V %':Math.min(...rows.map(r=>r[2])),'Flags':flags,'Iterations':iteration,'Balance error VA':error*1000},['Bus','V L–L','V %','Angle °','Bus A','Received kW','kvar','Incomer loss kW','Incomer kvar','Limits'],rows,notes)
+ return out({...braking?.metrics,'Source kW':source[0],'Source kvar':source[1],'Loss kW':loss[0],'Loss kvar':loss[1],'Lowest V %':Math.min(...rows.map(r=>r[2])),'Flags':flags,'Iterations':iteration,'Balance error VA':error*1000},['Bus','V L–L','V %','Angle °','Bus A','Received kW','kvar','Incomer loss kW','Incomer kvar','Limits'],rows,notes)
 }
 // 12  Positive, negative and zero sequence Thevenin equivalents at the study point.
 // Currents are symmetrical RMS kA, impedances in ohms. Z0 excludes separately entered neutral.
@@ -950,6 +1095,7 @@ api.focus=(id,p,inputs)=>{
   check(x.op==='normal'||D.compatible(p,c),'Check the operating case.')
   p={...p,switches:x.op==='normal'?{}:c.switches}
  }
+ if(id==='drive'&&x.driveMode==='DC link')throw Error('Use Advanced for DC link energy.')
  if(id==='drive'&&x.driveMode==='Regeneration'){
   const b=D.braking(p,x)
   return {...x,inputKW:-b.kw,truepf:b.inputPF,supply:480}
@@ -990,7 +1136,7 @@ api.focus=(id,p,inputs)=>{
  return x
 }
 api.run=(id,p,x)=>{
- if(id==='mesh'&&x.driveCase==='Linked braking')check(x.references?.filter(r=>r.type==='mesh').length===1,'Link the complete project network to apply braking.')
+ if(id==='mesh'&&x.driveCase&&x.driveCase!=='Motoring')check(x.references?.filter(r=>r.type==='mesh').length===1,'Link the complete project network to apply braking.')
  if(x.references?.length||x.inheritPlanning?.length){
   check(reuse,'Linked inputs require the current version.')
   x=reuse.resolve(id,p,x,api)

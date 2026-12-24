@@ -346,7 +346,7 @@ function braking(p,x){
  requireInput(heavy||x.brakeDuty==='Light','Select heavy or light duty.')
  requireInput(shaft||x.brakeBasis==='AC return','Select where the braking power is measured.')
  if(x.asset){
-  requireInput(n&&kind(n)==='drive'&&+(n.phases||3)===3&&+n.volts===480&&(!+n.inlet||+n.inlet===480),'Link a 480 V three-phase drive.')
+  requireInput(n&&kind(n)==='drive'&&+(n.phases||3)===3&&+n.volts===480&&(!entered(n.inlet)||+n.inlet===480),'Link a 480 V three-phase drive.')
   requireInput(!entered(n.spec?.maker)||/^abb\b/i.test(n.spec.maker.trim()),'The linked manufacturer must be ABB.')
   requireInput(!entered(n.spec?.model)||abbType(n)===key,'Check the linked model. Use the ABB ACS880-11 type code or unlink the equipment.')
  }
@@ -371,23 +371,68 @@ function braking(p,x){
  const note='ABB ACS880-11-'+key+' · '+r.frame+' · '+x.brakeDuty+' duty. '+(flags.length?'HOLD · '+flags.join('. ')+'. ':'')+'Nominal I1 is a comparison only. Confirm reverse current limits, actual motor voltage, site derating and permission to export. No overload or fault contribution inferred.'
  return {kw:-returned,kvar:q,inputPF:pf,amps,allowed,nominal,key,r,motor,seconds,sink,kva,flags,note,regen:true,energy:returned*seconds/3600,loss:shaft?input-returned:null}
 }
-// Replace exactly one drive demand, without modifying normal demand or fault studies.
-function brakingCase(p,mode){
+// A named braking case is a saved VFD operating point, never a second load.
+// Only explicitly selected drives change sign. Other drives retain normal demand.
+function brakingCase(p,mode,options={}){
  if(!mode||mode==='Motoring')return {read:(n,loads,k)=>converterDemand(p,n,loads,k),finish:()=>null}
- const x=p.powerStudies?.drive?.inputs
- if(mode!=='Linked braking'||x?.driveMode!=='Regeneration'||!x.asset||!x.load)throw Error('Select Regeneration and link the equipment and motor in VFD selection first.')
- let seen=null
+ const saved=mode==='Saved braking',rec=p.powerStudies?.drive
+ const choices=new Map(),seen=new Map()
+ function bind(x,name){
+  if(x?.driveMode!=='Regeneration'||!x.asset||!x.load)throw Error('Select Regeneration and link the equipment and motor in VFD selection first.')
+  if(choices.has(x.asset))throw Error('Choose just one braking case for each drive.')
+  if(p.nodes.filter(n=>n.id===x.asset&&kind(n)==='drive').length!==1||p.loads.filter(m=>m.id===x.load).length!==1)throw Error(name+' · braking equipment or motor changed. Check the case.')
+  choices.set(x.asset,{x,name})
+ }
+ if(saved){
+  if(!Array.isArray(options.brakeCases)||!options.brakeCases.length)throw Error('Choose one or more saved VFD braking cases.')
+  for(const name of options.brakeCases){
+   const list=rec?.cases?.filter(c=>c.name===name)
+   if(typeof name!=='string'||!name||list?.length!==1)throw Error('Missing or ambiguous VFD case. Review the selected drives.')
+   bind(list[0].inputs,name)
+  }
+ }else if(mode==='Linked braking')bind(rec?.inputs,'Working VFD')
+ else throw Error('Select a supported drive state.')
+ const hasBudget=options.groupSink!=null&&String(options.groupSink).trim()!==''
+ const budget=saved&&hasBudget?+options.groupSink:null
+ if(budget!==null&&(!['number','string'].includes(typeof options.groupSink)||!Number.isFinite(budget)||budget<0))throw Error('Check the combined AC absorption budget.')
  return {
   read(n,loads,k){
-   if(n.id!==x.asset)return converterDemand(p,n,loads,k)
-   if(seen||loads.length!==1||!isMotor(loads[0])||+loads[0].voltage!==480||+(loads[0].phase||3)!==3||x.load&&x.load!==loads[0].id)throw Error('Check the linked braking motor and drive assignment.')
-   return seen={...braking(p,x),asset:n.id,tag:n.tag}
+   const pick=choices.get(n.id)
+   if(!pick)return converterDemand(p,n,loads,k)
+   const {x,name}=pick
+   if(seen.has(n.id)||loads.length!==1||loads[0].id!==x.load)throw Error(n.tag+' · check the linked braking motor and drive assignment.')
+   const b=braking(p,x)
+   if(x.savedType&&x.savedType!==b.key)throw Error(name+' · drive type has changed. Recheck the duty and save a new case.')
+   const v={...b,asset:n.id,tag:n.tag,name,note:n.tag+' · '+name+' · '+b.note}
+   seen.set(n.id,v)
+   return v
   },
   finish(){
-   if(!seen)throw Error('Linked braking drive is unavailable in this operating case.')
-   return seen
+   for(const [id,{name}] of choices)if(!seen.has(id))throw Error(name+' · linked braking drive is unavailable in this operating case.')
+   const items=[...seen.values()],kw=items.reduce((s,b)=>s+b.kw,0)
+   const flags=[],metrics={'Returned kW':-kw},notes=[]
+   if(saved){
+    const overlap=Math.min(...items.map(b=>b.seconds))
+    Object.assign(metrics,{'Braking drives':items.length,'Overlap s':overlap,'Overlap kWh':-kw*overlap/3600})
+    notes.push('Simultaneous start. Power flow represents the common overlap only. Gross AC return is measured at the drive terminals before feeder losses and concurrent demand.')
+    if(items.length>1||budget!==null){
+     if(budget===null)flags.push('Confirm the combined AC absorption budget. Individual limits cannot be added.')
+     else{
+      metrics['Combined margin kW']=budget+kw
+      if(budget+kw< -1e-8)flags.push('Combined absorption budget exceeded.')
+     }
+    }
+   }
+   return {items,kw,metrics,notes,flags,budget}
   }
  }
+}
+// Compare one shared absorption budget only within a single electrical island.
+function reviewBraking(group,islandOf){
+ if(!group)return
+ if(group.budget!==null&&new Set(group.items.map(islandOf)).size!==1)throw Error('Separate supplies cannot share one absorption budget. Select cases on the same connected network.')
+ if(group.flags.length)group.notes.push('HOLD · '+group.flags.join(' '))
+ group.metrics['Braking review']=group.flags.length||group.items.some(b=>b.flags.length)?'HOLD':'Screen only'
 }
 // Normal converter demand. The solved terminal is the AC input.
 const electronic=n=>['drive','ups'].includes(kind(n))
@@ -605,6 +650,6 @@ function oneLine(p,season='installed',includeLoads=false,rootId=''){
  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+width+' '+(y+28)+'" width="'+width+'" height="'+(y+28)+'" font-family="Arial,sans-serif"><rect width="100%" height="100%" fill="white"/>'+draw.join('')+labels.join('')+'</svg>'
  return {svg,nodes,errors:[]}
 }
-return {regenProfiles,abbType,braking,brakingCase,electronic,converterDemand,kind,frequency,ratingIssues,schedule,oneLine,downstream,faults,machines,branchZ,cableZ,circuits,protect,isMotor,converter,ratings,ports,portFor,edges,circuit,route,capture,compatible,labels,spec,validate,specOf,num,profile,targets,watts,cases}
+return {regenProfiles,abbType,braking,brakingCase,reviewBraking,electronic,converterDemand,kind,frequency,ratingIssues,schedule,oneLine,downstream,faults,machines,branchZ,cableZ,circuits,protect,isMotor,converter,ratings,ports,portFor,edges,circuit,route,capture,compatible,labels,spec,validate,specOf,num,profile,targets,watts,cases}
 })()
 if(typeof module!=='undefined')module.exports=Design
