@@ -69,6 +69,7 @@ test(4,i=>{
  const y=A.transformer(null,{...x,hv:'',rated:'',pf:'',core:'',z:''})
  near(y.metrics['Required kVA'],z.metrics['Required kVA'])
  eq(y.metrics['Approx. loaded V'],undefined)
+ bad(()=>A.transformer(null,{...x,kva:''}),/Enter running kVA/)
  bad(()=>A.transformer(null,{...x,z:0}),/Z %/)
  const p=project([node('SW')],[load('L','SW',x.kva*.8,{pf:.8})])
  near(A.transformer(p,{...x,bus:D.ports(p)[0].id}).metrics['Required kVA'],z.metrics['Required kVA'])

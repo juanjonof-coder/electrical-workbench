@@ -7,7 +7,10 @@ const api={},rt=Math.sqrt(3),hyp=Math.hypot
 const check=(ok,message)=>{if(!ok)throw Error(message)}
 const filled=x=>x!=null&&String(x).trim()!==''
 function val(x,name,min=0,max=1e12){
- check(filled(x)&&['number','string'].includes(typeof x)&&Number.isFinite(+x)&&+x>=min&&+x<=max,'Check '+name+' ('+min+' to '+max+')')
+ check(filled(x),'Enter '+name+'.')
+ check(['number','string'].includes(typeof x)&&Number.isFinite(+x),'Enter a number for '+name+'.')
+ if(+x<min)throw Error('Check '+name+'. '+(min===1e-10?'Use a positive value.':'Minimum '+min+'.'))
+ if(+x>max)throw Error('Check '+name+'. '+(max>=1e12?'Value outside the supported range.':'Maximum '+max+'.'))
  return +x
 }
 const pos=(x,name,max)=>val(x,name,1e-10,max)
