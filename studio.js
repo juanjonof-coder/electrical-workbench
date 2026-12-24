@@ -69,10 +69,10 @@ function init(sections){
    nav.append(a)
   }
  }
- for(const [to,title,k] of [['calculators','Calculators','calculations'],['library','Reference library','layers'],['design','AI review','pulse'],['learning','Learning','learn']]){
+ for(const [to,title,k] of [['calculators','Calculators','calculations'],['library','Knowledge base','layers'],['design','AI review','pulse'],['learning','Learning','learn']]){
   const a=el('a')
   if(to==='calculators')a.dataset.group='Workspace tools'
-  a.href='hub.html?v=50&from=project#'+to
+  a.href=to==='library'?'knowledge.html':'hub.html?v=51&from=project#'+to
   a.setAttribute('aria-label',title);a.title=title
   a.append(icon(k),el('span','navText',title+' ↗'))
   nav.append(a)

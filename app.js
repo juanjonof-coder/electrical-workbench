@@ -78,7 +78,7 @@ function contextView(next){
  box.append(Modes.picker('Project source',[['','Select project…'],...items.map(o=>[o.id,o.name])],projectId,v=>{
   projectId=v;try{sessionStorage.setItem('bifilar.calculator.project',v)}catch{}motorId='';contextView('Project')
  }))
- const home=Modes.element('a','Projects →');home.href='hub.html?v=50#projects';box.append(home)
+ const home=Modes.element('a','Projects →');home.href='hub.html?v=51#projects';box.append(home)
  $('status').textContent='Choose a project and a motor to load saved inputs.'
  if(!p||p.pending?.length){
   motorId=''
@@ -117,6 +117,7 @@ window.BFPumpHistory=(p,emit)=>{
 contextView('Advanced')
 const memory=document.createElement('div')
 $('inputs').after(memory)
+window.BFKnowledge?.inline(memory,'pump')
 const section=window.BFLearn?.mount(memory,{domain:'pump',title:'Pump feeder',projectId:()=>context==='Project'?projectId:'',
  context:()=>+val().hp>0?{hp:val().hp}:null,
  fields:()=>['v','load','motor','drive','pf'].map(key=>({key,label:fields[key][0],control:$(key)}))})

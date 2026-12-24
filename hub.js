@@ -16,12 +16,12 @@ const arrow='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/
 const destinations=[
  ['projects','Projects','Manage load lists, equipment and single-line diagrams.'],
  ['calculators','Calculators','Size cables and run electrical calculations.'],
- ['library','Reference library','Check calculation data and local tables.'],
+ ['library','Knowledge base','Find technical tables, study examples and missing inputs.'],
  ['learning','Learning','Review previous projects, remembered corrections and reminders.'],
  ['design','AI review','Draft a review brief and identify missing inputs.']
 ]
 for(const [index,[id,name]] of destinations.entries()){
- const a=link('#'+id,null,'destination')
+ const a=link(id==='library'?'knowledge.html':'#'+id,null,'destination')
  const number=$el('span',String(index+1).padStart(2,'0'),'ordinal')
  number.setAttribute('aria-hidden','true')
  const mark=$el('span');mark.innerHTML=arrow
@@ -59,7 +59,7 @@ function loadStore(){
  if(!Array.isArray(db.items)||db.items.some(p=>!p?.name||!p.id||!Array.isArray(p.loads)))throw Error('format')
  return db
 }
-const openURL=p=>'app.html?v=50&project='+encodeURIComponent(p.id)+'#home'
+const openURL=p=>'app.html?v=51&project='+encodeURIComponent(p.id)+'#home'
 const storageError='Project storage could not be read. Check browser storage before opening or creating projects.'
 function projects(){
  const box=$('projectRows')
@@ -292,6 +292,7 @@ function renderSizing(incoming){
   if(mode==='Project'&&linkedSizing&&next==='Advanced')cableDraft={...linkedSizing}
   contexts.sizing=next;renderSizing()
  }))
+ window.BFKnowledge?.inline(box,'sizing')
  let values
  linkedSizing=null
  if(mode==='Project'){
@@ -308,6 +309,7 @@ function sheetMode(){
   if(v==='Quick'){contexts.sizing='Quick';location.hash='sizing';return}
   contexts.worksheet=v;sheetMode()
  }))
+ window.BFKnowledge?.inline(box,'sizing')
  const pick=contexts.worksheet==='Project'
  for(const k of ['cables','undoCable','scratchStatus'])$(k).hidden=pick
  if(pick)recordSource('worksheet',box,null,sheetMode)
@@ -446,6 +448,7 @@ function quick(box,key,mini=false,bound=null){
     +v>=0&&+v<=1e12&&(+v>0||k==='kw'||k==='q'||k==='pf'&&optionPF)&&
     (k!=='pf'||+v<=1&&!(m==='qf'&&+v===1))&&(k!=='eff'||+v<=100)}
   })})
+ window.BFKnowledge?.inline(panel,'power')
  update()
 }
 const calcPages=[
@@ -455,7 +458,7 @@ const calcPages=[
  ['powerStudies','Power studies','Size equipment or model a network. Check protection, grounding and arc flash.']
 ]
 const pumpTool=['pump','Pump feeder','Explore a motor and drive example and prepare a technical report']
-const toolURL=id=>id==='pump'?'pump.html?v=50':'#'+id
+const toolURL=id=>id==='library'?'knowledge.html':id==='pump'?'pump.html?v=51':'#'+id
 for(const [id,title,detail] of [...calcPages,pumpTool])$('calcIndex').append(row(toolURL(id),title,detail))
 
 
@@ -486,15 +489,7 @@ function sizeCable(){
 $('undoCable').onclick=()=>{if(undo){scratch=undo;undo=null;adapter.save(scratch);sizeCable()}}
 matchMedia('(max-width:760px)').addEventListener('change',()=>{if(current==='worksheet')sizeCable()})
 
-const {amps,ambient,imp,tc}=CableSheet.reference()
-const tables=[
- ['Conductor ampacity','NEC 310.16 · A',['AWG / kcmil','Cu 60°C','Cu 75°C','Cu 90°C','Al 60°C','Al 75°C','Al 90°C'],amps],
- ['Ambient correction','NEC 310.15(B)(1)(1) · Multipliers',['Air °C','60°C','75°C','90°C','Air °F'],ambient],
- ['AC impedance','NEC Chapter 9, Table 9 · Ω/kft',['AWG / kcmil','X PVC / Al','X steel','Cu R PVC','Cu R Al','Cu R steel','Al R PVC','Al R Al','Al R steel'],imp],
- ['Tray cable impedance','Southwire 45252 · Three-core copper · Ω/kft',['AWG / kcmil','R at 75°C','X at 60 Hz'],amps.filter(a=>tc[a[0]]).map(([size])=>[size,...tc[size]])],
- ['Motor current','Worksheet estimates · Three-phase induction motors',['HP','460 V · A'],Array.from(induction460)],
- ['Single conductor · free air','310.17 · A before tray factors and termination limits',['AWG / kcmil','Cu 60°C','Cu 75°C','Cu 90°C','Al 60°C','Al 75°C','Al 90°C'],CableSheet.reference().airRows]
-].map(([title,notes,columns,rows])=>({title,notes,columns,rows}))
+const tables=window.BFKnowledge.tables
 const bundleDefault={docs:[],files:{}}
 let bundle=bundleDefault,docVersion=0
 function collectionList(id){
@@ -631,12 +626,18 @@ function brief(){
   lines.push('')
  }
  lines.push($('request').value.trim()||'Confirm the scope, operating scenarios, supply information and applicable standards.','','List known inputs and prioritize outstanding questions. Keep assumptions separate. Do not invent ratings, cite unverified clauses or approve a design.')
+ const scope=window.BFKnowledge?.scope[$('bkBrief').value]
+ if(scope)lines.push('',window.BFKnowledge.topics[$('bkBrief').value]+' · engineering review',
+ 'Verify these inputs against project records. Only request unresolved items.',scope.inputs,
+ 'Model limitations',scope.missing,'References to check',...scope.references)
  const notes=window.BFLearn?.reminders()||[]
  $('reminderToggle').hidden=!notes.length
  if(notes.length&&$('useReminders').checked)lines.push('','Personal reminders for review only',...notes)
  $('response').textContent=lines.join('\n')
  $('responseTitle').textContent='Review brief'
 }
+for(const [id,title] of Object.entries(window.BFKnowledge.topics).sort((a,b)=>a[1].localeCompare(b[1])))$('bkBrief').add(new Option(title,id))
+$('bkBrief').onchange=brief
 $('useReminders').onchange=brief
 window.addEventListener('storage',event=>{
  if(current==='design'&&(!event.key||event.key==='bifilar.learning.1')){ $('useReminders').checked=false;brief() }
@@ -680,6 +681,12 @@ function search(){
  matches.replaceChildren()
  for(const [page,title,detail] of items){
   if((title+' '+detail).toLowerCase().includes(q))matches.append(row(toolURL(page),title,detail))
+ }
+ if(q){
+  const entries=window.BFKnowledge.search(q)
+  const jump=row('knowledge.html#lookup','Search knowledge base',entries.length+' public matches · Include private references')
+  jump.addEventListener('click',()=>{try{sessionStorage.setItem('bifilar.lookup',find.value)}catch{}})
+  matches.append(jump)
  }
  if(!matches.childElementCount)matches.append(empty('No results. Try “cable” or “current”.'))
  matches.hidden=!q

@@ -92,18 +92,13 @@ const studyExamples={
  battery:{variable:['Variable discharge',{...vendorExamples.battery,dischargeMode:'Variable load',lhrSheet:'2026-06-11 · V1.0'}],bypass:['Galaxy VS bypass',{...vendorExamples.battery,upsCheck:'Galaxy VS bypass · 480 V'}]},
  drive:{dc:['DC link energy',dcDemo]}
 }
-const vendorSources={
- relay:[...Sel48.sources],
- flash:[['SEL · testing arc protection','https://cdn.selinc.com/assets/Literature/Publications/Technical%20Papers/6909_TechniquesCommissioning_MC_20190404_Web.pdf?v=20191008-203943'],['Eaton · effect of electrode geometry','https://www.eaton.com/content/dam/eaton/services/eess/eess-documents/eaton-understanding-effect-electrode-configuration-on-incident-energy-and-arc-flash-boundary-wp027022en-us.pdf#page=2'],
- ['EasyPower · sequential example','https://easypowerdownloads-gmfcfmaebjccfnej.z02.azurefd.net/resources/Practical_Solution_Guide_to_Arc_Flash_Hazards_3rd-Ed.pdf#page=56'],Sel48.sources[0],['Schneider · test X/R','https://download.se.com/files?p_Doc_Ref=0100DB0501#page=4'],['Eaton · fault duty','https://www.eaton.com/content/dam/eaton/products/design-guides---consultant-audience/eaton-basics-of-power-system-design-dg081001en.pdf#page=50'],['Schneider · MicroLogic X','https://productinfo.se.com/micrologicxuserguide/doca0102-micrologic-x/English/DOCA0102EN-12.pdf#page=114'],
- ['Schneider · control units','https://productinfo.se.com/masterpact-mtz/viewer?docidentity=MicrologicXControlUnit-AF3A21C6&extension=xml&lang=en&manualidentity=DocumentTypeProductFamilyNameSpecif-89759F44'],
- ['Schneider · MTZ2 selection','https://productinfo.se.com/masterpact-mtz/viewer/5bec4d46347bdf0001da09b7/5bec4f4a347bdf0001da09db/r/SelectingMasterpactMTZ2MTZ3CircuitB-B2C6C902']],
- coord:[...Device48.sources,Sel48.sources[0],...Sel48.sources.slice(-2),['Schneider · MicroLogic','https://productinfo.se.com/micrologic_literature/48049-137-05-micrologic-5.0p-and-6.0p-electronic-trip-units-instruction-bulletin/English/48049-137-05-Eng%20%28bookmap%29_0000407232.xml/%24/Long-TimeProtection-BA615E23'],['Eaton · selectivity','https://www.eaton.com/content/dam/eaton/products/electrical-circuit-protection/molded-case-circuit-breakers/selective-coordination-application-paper-ia01200002e.pdf#page=5'],['Eaton · LGS340032GC','https://www.eaton.com/us/en-us/skuPage.LGS340032GC.html'],['Eaton · QBHW2035','https://www.eaton.com/us/en-us/skuPage.QBHW2035.html'],['SEL · tables 1–2','https://cdn.selinc.com/assets/Literature/Miscellaneous/RTAC%20Library%20Extension%20Manuals/PowerSystemProtection.pdf?v=20181019-202244#page=9'],['Sepam 20 · tripping curves','https://download.se.com/files?p_Doc_Ref=PCRED301005EN&p_File_Name=PCRED301005EN_14.pdf&p_enDocType=User+guide#page=78']],
- generator:[['Cummins · step limits','https://mart.cummins.com/imagelibrary/data/assetfiles/0058623.pdf#page=8'],['Cummins 600DFGB','https://incal.cummins.com/www/Commercial/Datasheets/Prototype/pts-110.pdf'],['Generac SD300','https://legacy.genconnect.generac.com/Media/vwDoc.axd?d=77fb0efd-d292-44b9-91b7-0988470d0b8e'],['Generac SD350','https://legacy.genconnect.generac.com/Media/vwDoc.axd?d=2bbfa6e6-0455-4c30-80a9-13a485cdc9e3'],['Cummins 125DGDK','https://incal.cummins.com/www/Commercial/Datasheets/Prototype/pts-149.pdf']],
- battery:[['EPRI · section sizing','https://www.esamtac-training.org/wp-content/uploads/2021/10/EPRI_Stnry_Batt_Guide.pdf#page=161'],['Schneider · Galaxy VS','https://www.productinfo.schneider-electric.com/galaxyvs_ul/990-91140_master-galaxy-vs-technical-specifications-ul/English/990-91140F_EN.pdf#page=37'],['Leoch LHR12400W','https://www.leoch.com/pdf/reserve-power/agm-vrla/LHR/12V/LHR12400W.pdf'],['Leoch LHR12360W','https://www.leoch.com/pdf/reserve-power/agm-vrla/LHR/12V/LHR12360W.pdf'],['CSB HRL1234W','https://csb-battery.com/wp-content/uploads/2026/03/CSB-Datasheet-HRL1234W-01312026.pdf#page=2']],
- drive:[['ABB · DC link energy','https://library.e.abb.com/public/20be376000f34dd6b9c513580cf56423/Technical_guide_No_8_3AFE64362534_RevC.pdf#page=14'],['ABB ACS880-11 · 480 V','https://library.e.abb.com/public/426332acfaff4cb98425edeecedd0831/EN_ACS880-11_HW_H.pdf#page=165']]
+// Catalog links and additional worked examples are shared with the knowledge page.
+const vendorSources=globalThis.BFVendorSources||{relay:Sel48.sources,coord:Device48.sources}
+const catalog=globalThis.BFVendorExamples
+if(catalog){
+ Object.assign(vendorExamples,catalog.defaults)
+ for(const [study,cases] of Object.entries(catalog.alternatives))Object.assign(studyExamples[study]??={},cases)
 }
-vendorSources.flow=vendorSources.mesh=[vendorSources.drive[1],['Cummins · regenerative loads','https://www.cummins.com/sites/default/files/2024-08/t030-Liquid-cooled-gen-set-application-manual.pdf#page=44']]
 const keys=Object.keys(forms)
 for(const k of ['transformer','generator','motor','drive','ground'])forms[k][2].unshift(['asset','Equipment nameplate','','asset'])
 for(const k of ['security','demand','transformer','generator','flow','sequence'])forms[k][2].unshift(['op','Switch case','','op'])
@@ -676,12 +671,14 @@ function mount(host,projectData){
   if(modes)host.append(Modes.strip(mode,toggle))
   if(mode==='Project'&&!projectData){
    host.append(el('h2',title))
+   globalThis.BFKnowledge?.inline(host,id)
    Modes.choose(host,p=>{location.href=Modes.link(p,'studies',id)})
    return
   }
   if(mode==='Quick'){
    host.append(bar,card)
    card.append(el('h2',title),el('p',sample?'Example · Isolated values':'Quick · Estimate only','pwBadge'))
+   globalThis.BFKnowledge?.inline(card,id)
    const raw=base.powerStudies?.[id]?.inputs||{}
    let values={...raw},blocked
    try{
@@ -717,7 +714,8 @@ function mount(host,projectData){
   if(copy&&!projectMode&&!sample)bar.append(action('Close copy',()=>{copy=null;display()}))
   host.append(bar,card)
   card.append(badge,el('h2',title),el('p',caption))
-  const documents=id==='relay'?[...vendorSources.relay,...vendorSources.coord.slice(-2)]:vendorSources[id]
+  globalThis.BFKnowledge?.inline(card,id,!sample&&attached?()=>model.nodes.find(n=>x.asset&&n.id===x.asset)||model.nodes.find(n=>x.bus&&(n.id===x.bus||n.tag===x.bus)):null)
+  const documents=id==='relay'&&catalog?[...vendorSources.relay,...vendorSources.coord.slice(-2)]:vendorSources[id]
   if(documents){
    const ref=el('details',null,'pwExtra')
    ref.append(el('summary','Manufacturer documents'+(vendorExamples[id]?' & example':'')))

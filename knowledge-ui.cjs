@@ -1,0 +1,103 @@
+// Run in an isolated browser against a temporary, loopback-only development server.
+const {chromium}=require('playwright'),ok=require('node:assert/strict'),fs=require('node:fs')
+const {createServer}=require('node:http')
+const server=createServer((req,res)=>{
+ const file=req.url.split('?')[0].slice(1)||'index.html'
+ if(!/^[a-zA-Z0-9.-]+$/.test(file)||!fs.existsSync(file)){res.writeHead(404);res.end();return}
+ res.setHeader('Content-Type',({'js':'application/javascript',html:'text/html',css:'text/css',svg:'image/svg+xml',webp:'image/webp',woff:'font/woff'})[file.split('.').at(-1)]||'application/octet-stream')
+ res.end(fs.readFileSync(file))
+})
+server.listen(0,'127.0.0.1',async()=>{
+ let browser
+ try{
+ const url='http://127.0.0.1:'+server.address().port+'/'
+ browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']})
+ const page=await (await browser.newContext()).newPage(),errors=[]
+ page.setDefaultTimeout(4500)
+ page.on('pageerror',e=>{errors.push(e);console.log('pageerror',e.message)})
+ await page.setViewportSize({width:360,height:780})
+ await page.goto(url+'knowledge.html')
+ const narrow=async()=>ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Mobile overflow '+page.url())
+ await page.waitForSelector('.bkEntry')
+ const meta=await page.evaluate(()=>{
+  const {records,topics,scope,search}=BFKnowledge
+  return [records.length,new Set(records.map(r=>r.id)).size,Object.keys(scope).length,Object.keys(topics).filter(k=>!scope[k]||search('',k,'scope').length!==1||!scope[k].missing||!topics[k]),records.filter(r=>r.group==='benchmarks').length,records.filter(r=>r.example).length,records.filter(r=>r.topics.some(id=>!topics[id])).map(r=>r.id)]
+ })
+ console.log('Catalog',meta)
+ ok.equal(meta[0],meta[1]);ok.deepEqual(meta.slice(2),[32,[],27,26,[]])
+ await narrow()
+ await page.selectOption('#bkGroup','engine')
+ await page.locator('[data-record=data-0] summary').click()
+ await page.waitForSelector('[data-record=data-0] tbody')
+ ok.equal(await page.locator('[data-record=data-0] tbody tr').count(),29)
+ await page.fill('.bkEntry input','4/0')
+ ok.equal(await page.locator('[data-record=data-0] tbody tr').count(),1)
+ await narrow()
+ await page.selectOption('#bkGroup','scope')
+ await page.waitForSelector('[data-record=scope-assets]')
+ await page.locator('#bkPager').getByText('Next').click()
+ await page.waitForSelector('[data-record=scope-pump]')
+ await page.selectOption('#bkTopic','flash')
+ await page.waitForSelector('[data-record=scope-flash][open] .bkBody')
+ ok.match(await page.locator('.bkBody').innerText(),/Project inputs/)
+ await page.click('#bkReset')
+ await page.fill('#bkFind','SEL-751')
+ await page.waitForFunction(()=>document.querySelector('.bkEntry')?.textContent.includes('SEL'))
+ await narrow()
+ await page.goto(url+'knowledge.html?group=manufacturer&topic=transformer')
+ if(!await page.locator('[data-record=vendor-se-rating][open]').count())await page.locator('[data-record=vendor-se-rating] summary').click()
+ await page.waitForSelector('[data-record=vendor-se-rating] td')
+ ok.match(await page.locator('[data-record=vendor-se-rating]').innerText(),/887.15/)
+ const go=await page.getByText('Run example').first().getAttribute('href')
+ await page.goto(url+go)
+ await page.waitForSelector('.bkInline[data-topic=transformer]')
+ await page.locator('.bkInline[data-topic=transformer] summary').first().click()
+ await page.waitForSelector('.bkInline[data-topic=transformer] .bkLinks a')
+ await narrow()
+ for(const [path,id] of [['hub.html#sizing','sizing'],['hub.html#worksheet','sizing'],['hub.html#power','power'],['pump.html','pump'],['hub.html?study=relay&mode=quick#powerStudies','relay']]){
+  await page.goto(url+path)
+  await page.waitForSelector('.bkInline[data-topic='+id+']:visible')
+  await narrow()
+ }
+ await page.goto(url+'knowledge.html?import=1')
+ await page.waitForSelector('.bfPrivate[open]')
+ ok.equal(await page.locator('#bkResults script').count(),0)
+ const local={id:'test',title:'Check reference',edition:'Draft',tables:[{title:'SEL-751 relay',columns:['Setting'],rows:[['<i>PrivateMarker</i>']]}],pages:[]}
+ await page.locator('input[type=file]').setInputFiles({name:'test.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(local))})
+ await page.getByText('Select all',{exact:true}).click()
+ await page.getByText('Save selected in this browser').click()
+ await page.waitForFunction(()=>document.querySelector('.bfPrivate').textContent.includes('Saved 1'))
+ await page.reload()
+ await page.fill('#bkFind','privatemarker')
+ await page.waitForSelector('.bkEntry[open] td')
+ ok.equal(await page.locator('.bkEntry td').innerText(),'<i>PrivateMarker</i>')
+ ok.equal(await page.locator('.bkEntry td i').count(),0)
+ await page.goto(url+'hub.html?study=relay#powerStudies')
+ await page.locator('[data-topic=relay] summary').first().click()
+ await page.waitForSelector('[data-topic=relay] a[href*="group=private"]')
+ await narrow()
+ // A project lookup searches local records without writing to load or study data.
+ const model={id:'tx',tag:'T-1',kind:'Transformer',capacity:75,inlet:480,phases:3,volts:208,frequency:60,spec:{model:'PrivateMarker'}}
+ const project={name:'Local test',id:'check',nodes:[model],loads:[],v:480,powerStudies:{transformer:{inputs:{asset:'tx'}}}}
+ await page.evaluate(p=>localStorage.setItem('eew.projects.1',JSON.stringify({items:[p],idx:0})),project)
+ await page.goto(url+'app.html?project=check&study=transformer#studies')
+ await page.locator('.bkInline[data-topic=transformer] summary').first().click()
+ const before=await page.evaluate(()=>localStorage.getItem('eew.projects.1'))
+ await page.locator('.bkLookup button').click()
+ await page.waitForSelector('.bkLookup details summary')
+ await page.locator('.bkLookup details summary').first().click()
+ await page.waitForFunction(()=>document.querySelector('.bkLookup details p')?.textContent.includes('PrivateMarker'))
+ ok.equal(before,await page.evaluate(()=>localStorage.getItem('eew.projects.1')))
+ await page.goto(url+'hub.html#design')
+ await page.selectOption('#bkBrief','relay')
+ ok.match(await page.locator('#response').innerText(),/Model limitations/)
+ ok.doesNotMatch(await page.locator('#response').innerText(),/PrivateMarker/)
+ await page.goto(url+'hub.html#hub')
+ await page.fill('#findTool','PrivateMarker')
+ await page.locator('#matches a[href*=lookup]').click()
+ await page.waitForSelector('.bkEntry[open] tbody')
+ ok(!page.url().includes('PrivateMarker'))
+ ok.deepEqual(errors,[])
+ console.log('PASS catalog, scope, linked example, mobile, private reload, escaping and study integration')
+ }catch(e){console.error(e.stack);process.exitCode=1}finally{await browser?.close();server.close()}
+})

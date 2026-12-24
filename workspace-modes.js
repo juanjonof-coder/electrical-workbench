@@ -37,6 +37,7 @@ function syncStudyModes(){
    globalThis.BFLearn.mount(modes,{domain:topic,title:sections[page],summary:'Review reminders',context:{},projectId:p.id,fields:()=>[]})
   }
   const targets={overview:'demand',protection:'branch',faults:'sequence',calculations:'transformer',cables:'cable',equipment:'assets',distribution:'flow'}
+  if(page!=='studies')globalThis.BFKnowledge?.inline(modes,targets[page]||({loads:'demand',mcc:'motor',gear:'duty',feeders:'segments',schedule:'branch',criteria:'nec'}[page]||'project'))
   if(Object.hasOwn(targets,page)){
    modes.append(Modes.strip('Project',mode=>{
     try{sessionStorage.setItem('bifilar.study.'+p.id,targets[page])}catch{}

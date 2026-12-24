@@ -1,0 +1,65 @@
+.bkInline,.bkPage .bfPrivate{box-sizing:border-box;max-width:100%;min-width:0;margin:12px 0;padding:0 14px;background:#f5f8fa;color:#203943;border:1px solid #dde6ea;border-radius:9px;font:14px/1.5 BifilarText,system-ui,sans-serif;overflow-wrap:anywhere}
+.bkInline summary,.bkPage .bfPrivate summary{display:list-item;padding:11px 0;color:#224c5c;cursor:pointer;font-weight:700}
+.bkInline>div{padding-bottom:12px}
+.bkInline p,.bkPage .bfPrivate p{font:inherit;color:#405966;margin:6px 0}
+.bkLinks,.bkTools,.bkPager,#bkPager,.bfPrivate .privateLine{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;min-width:0}
+.bkLinks{margin:10px 0}
+.bkLinks a{color:#095b70;font:bold 14px/1.5 BifilarText,system-ui,sans-serif;text-decoration:underline;text-decoration-color:#a2bac5;text-underline-offset:4px;padding:4px 0;overflow-wrap:anywhere}
+.bkPage main{max-width:1080px;padding-block:40px 70px}
+.bkPage .bkBack{color:white;font-size:14px}
+.bkPage h1{font-size:clamp(26px,4vw,42px);letter-spacing:-.035em;margin-bottom:8px}
+.bkPage main p{color:#4a606e;max-width:86ch;overflow-wrap:anywhere}
+.bkPage .bfPrivate{margin:20px 0}
+.bkPage .bfPrivate[open]{padding-bottom:15px}
+.bfPrivate .privateLine{gap:8px;margin:8px 0}
+.bfPrivate .privateLine span{display:block;min-width:0;flex:1 1 180px}
+.bfPrivate input[type=checkbox]{width:18px;height:18px;min-height:18px}
+.bfPrivate .privateList{max-height:18rem;overflow:auto}
+.bkPage button{font:700 14px/1.4 BifilarText,system-ui,sans-serif;color:#164c5f;padding:9px 13px;min-height:42px;background:white;border:1px solid #cbd9df;border-radius:8px;margin:3px 5px 3px 0;cursor:pointer;white-space:normal}
+.bkPage button:hover{background:#edf4f7}
+.bkPage button:disabled{opacity:.55;cursor:default}
+.bkPage .bkFilter{display:grid;grid-template-columns:1.4fr 1fr 1fr auto;gap:10px;align-items:end}
+.bkPage .bkFilter label{min-width:0;font-weight:bold;font-size:13px}
+.bkPage input,.bkPage select{font-size:16px;max-width:100%;min-width:0}
+.bkPage .bkFilter :is(input,select){width:100%;margin-top:5px;height:45px}
+.bkPage #bkReset{margin:0;height:45px}
+#bkStatus{font-size:14px;color:#486071;margin:26px 0 10px;scroll-margin-top:40px}
+.bkEntry{border-top:1px solid #dde5e9;overflow-wrap:anywhere;min-width:0}
+.bkEntry>summary{list-style:none;display:flex;align-items:center;gap:12px;padding:16px 6px;cursor:pointer;color:#1d3543}
+.bkEntry>summary::-webkit-details-marker{display:none}
+.bkEntry>summary:after{content:'+';font-size:20px;margin-left:auto}
+.bkEntry[open]>summary:after{content:'−'}
+.bkEntry>summary:hover{background:#f5f8fa}
+.bkEntry>summary>span:first-child{flex:1;min-width:0}
+.bkEntry>summary strong{display:block;font-size:16px}
+.bkEntry>summary span span,.bkType{font-size:13px;color:#536976}
+.bkBody{margin:0 6px 18px}
+.bkBody img{display:block;max-width:100%;margin-top:10px}
+.bkBody p{margin-bottom:10px}
+.bkBody strong{color:#152f40}
+.bkTools{justify-content:space-between}
+.bkTools input{width:min(280px,100%)}
+.bkScroll{position:relative;overflow:auto;max-width:100%;max-height:55vh;margin-top:12px}
+.bkScroll table{border-collapse:separate;border-spacing:0;min-width:100%;width:auto;font-size:14px;table-layout:auto;font-variant-numeric:tabular-nums}
+.bkScroll :is(th,td){white-space:pre-wrap;min-width:80px;max-width:540px;width:auto;border-bottom:1px solid #dbe4e7;padding:8px;text-align:left;vertical-align:top;overflow-wrap:break-word}
+.bkScroll th{position:sticky;top:0;background:#edf3f6;color:#213e4d}
+.bkHit{background:#fff2cf}
+#bkPager{margin:18px 0;justify-content:flex-end}
+@media(max-width:760px){
+ .bkPage main{padding-block:24px 40px}
+ .bkPage .bkFilter{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+ .bkPage .bkFilter label:first-child{grid-column:1/-1}
+ .bkPage #bkReset{height:auto;justify-self:start}
+ .bkPage .bkType{display:none}
+ .bkEntry>summary{padding:13px 0}
+ .bkBody{margin-inline:0}
+ .bkPager,#bkPager{gap:4px}
+ .bkLinks{gap:4px 15px}
+ .bkInline{font-size:13px;padding-inline:10px}
+}
+.bkInline summary,.bkPage .bfPrivate summary{display:flex;align-items:center;gap:9px;list-style:none}
+.bkPage .bkEntry>summary:before{display:none}
+.bkInline summary:before,.bkPage .bfPrivate summary:before{content:"";width:6px;height:6px;flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+.bkInline details[open]>summary:before,.bkInline[open]>summary:before,.bkPage .bfPrivate[open]>summary:before{transform:rotate(45deg)}
+.bkLookup button{max-width:100%;border:1px solid #c9d7df;border-radius:6px;white-space:normal;height:auto;background:white;color:#184858;cursor:pointer;padding:9px;font:inherit}
+.bkLookup details{margin-top:5px;max-width:100%;overflow-wrap:anywhere}
