@@ -87,18 +87,18 @@ dialog h2{font-size:17px}
 #network .calculatedFactor.factorChanged{font-weight:600;color:#855216}
 </style>
 <link rel=stylesheet href="studio.css?v=30.1">
-<link rel="stylesheet" href="bifilar.css?v=32">
+<link rel="stylesheet" href="bifilar.css?v=33">
 <body>
 <a class="skip" href="#workspace" id="skip">Skip navigation</a>
 <aside id="rail" aria-label="Workspace navigation">
-<a class="brand" href="./" title="Bifilar" aria-label="Bifilar home">
+<a class="brand" href="hub.html" title="Engineering hub" aria-label="Engineering hub">
 <img alt="" src="bifilar.svg" width="38" height="38"><span>Bifilar</span></a>
 <button id="dismiss" aria-label="Close navigation"></button>
-<nav id="nav" aria-label="Main navigation"></nav>
+<a id="allProjects" title="All projects" aria-label="All projects" href="hub.html#projects"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M21 12H3m7-7-7 7 7 7"/></svg><span class="navText">All projects</span></a><nav id="nav" aria-label="Main navigation"></nav>
 <div class="etched" aria-hidden="true"></div>
 <div class="railFoot">
 <button id=criteria>Project settings</button>
-<div class="version"><span>Bifilar</span><b>Beta 32</b></div></div>
+<div class="version"><span>Bifilar</span><b>Beta 33</b></div></div>
 </aside><div hidden id="shade"></div>
 <dialog id=excelPicker><h3>Import switchgear</h3><select id=excelSelect aria-label="Switchgear sheet"></select><p id=excelStatus role=status></p><form method=dialog><button>Cancel</button> <button type=button class=green id=excelRun disabled>Import loads</button></form></dialog><main id="workspace" tabindex="-1">
 <header id="topbar">
@@ -111,7 +111,7 @@ dialog h2{font-size:17px}
 </header>
 <div class="row intro">
 <div><h1 id=heading></h1><p id=byline></p></div>
-<div id="dashboardActions" hidden><button id="openLine">Single line</button><button id="newProject" class="green">New project</button></div>
+<div id="dashboardActions" hidden><button id="openLine">Single line</button><button id="newProject" class="green">Project settings</button></div>
 <div id=actions><button id=importLoads>Import</button> <button id=export>Export</button> <button id=add class=green>Add row</button></div></div>
 <div id=warning role=status hidden></div>
 <section id=home hidden></section><div id=summary></div>
@@ -168,7 +168,7 @@ dialog h2{font-size:17px}
 </section>
 <p>Saved only in this browser. Saving a revision resets Undo. Restoring opens a separate copy and leaves the original project intact.</p>
 </dialog>
-<script src=revisions.js?v=128></script><dialog id=batch>
+<script src=revisions.js?v=33></script><dialog id=batch>
 <div class=row><h2>Import loads or switchgear</h2><button id=closeBatch>Cancel</button></div>
 <p>A switchgear CSV creates a separate project with bus assignments. For individual loads, copy cells from Excel including the Tag, Rating and Unit headers. For the Rev / Old Bus / New Bus layout, select columns A–AK starting at row 13. You can also paste Workbench CSV text.</p>
 <label>Open a local CSV or tab-separated file<input type=file id=csvFile accept=".csv,.tsv,.txt"></label>
@@ -179,7 +179,7 @@ dialog h2{font-size:17px}
 <div id=overlap hidden><label><input type=checkbox id=omit><span id=panelNames></span></label></div><div id=batchSummary role=status></div>
 <div class=scroll><table><thead><tr><th>Tag</th><th>Supply</th><th>Rating</th><th>V</th><th>Ph</th><th>Svc</th><th>Winter</th><th>Summer</th><th>Notes</th></tr></thead><tbody id=batchRows></tbody></table></div>
 <div class=row><span>Append to current project · Undo as one batch</span><button id=commitBatch class=green disabled>Add loads</button></div>
-</dialog><script src=nec.js?v=127></script><script src=register.js?v=127></script><script src=equipment.js?v=130></script><script src=feeders.js?v=127></script><script src=schedules.js?v=127></script><script src=mcc.js?v=128></script><script src=distribution.js?v=130></script><script src=gear.js?v=127></script><script src=cables.js?v=28></script><script src=engineering.js?v=29.1></script><script src=desk.js?v=29.1></script><script src=workspace.js?v=130></script><script src=studio.js?v=32></script><script src=import.js?v=127></script><script src=records.js?v=127></script><script src=study.js?v=127></script></body></html>
+</dialog><script src=nec.js?v=127></script><script src=register.js?v=127></script><script src=equipment.js?v=130></script><script src=feeders.js?v=127></script><script src=schedules.js?v=127></script><script src=mcc.js?v=128></script><script src=distribution.js?v=130></script><script src=gear.js?v=127></script><script src=cables.js?v=33></script><script src=engineering.js?v=29.1></script><script src=desk.js?v=29.1></script><script src=workspace.js?v=33></script><script src=studio.js?v=33></script><script src=import.js?v=127></script><script src=records.js?v=127></script><script src=study.js?v=127></script></body></html>
 
 
 

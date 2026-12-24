@@ -7,7 +7,21 @@ const sample={name:'Process utilities',hv:12.47,v:480,kva:2000,limit:80,loads:[
  {tag:'HT-01',description:'Heat tracing',type:'HEATER',bus:'SWBD-01',kw:650,pf:1,s:0,w:100},
  {tag:'EX-01',description:'Workshop extract',bus:'SWBD-01',kw:140,unit:'A',pf:.9,service:'I',s:100,w:80}]}
 let data={items:[sample],idx:0},prev=null,readFailed=false
-try{data=JSON.parse(localStorage.getItem('eew.projects.1'))||data}catch{readFailed=true}
+let stored=null
+try{stored=localStorage.getItem('eew.projects.1');data=JSON.parse(stored)||data}catch{readFailed=true}
+function saveProjects(next){
+ if(readFailed||stored!==localStorage.getItem('eew.projects.1'))throw Error('stale')
+ const serialized=JSON.stringify(next)
+ if(serialized!==stored)localStorage.setItem('eew.projects.1',serialized)
+ stored=serialized
+}
+function syncProjectURL(){
+ if(!location.search)return
+ const url=new URL(location.href)
+ if(!url.searchParams.has('project')||url.searchParams.get('project')===project().id)return
+ url.searchParams.set('project',project().id)
+ history.replaceState(null,'',url)
+}
 const project=()=>data.items[data.idx]
 if(typeof publishedGear!=='undefined'){
  const existing=data.items.findIndex(x=>x.id===publishedGear.id)
@@ -17,6 +31,14 @@ if(typeof publishedGear!=='undefined'){
   activeParent=publishedGear.nodes[0].id
   if(!location.hash)history.replaceState(null,'','#home')
  }else if(data.idx===existing&&location.hash==='#distribution')activeParent=project().nodes.find(n=>n.buses&&!n.parent)?.id||''
+}
+if(location.search){
+ const wanted=new URLSearchParams(location.search).get('project')
+ if(wanted){
+  const selected=data.items.findIndex(p=>p.id===wanted)
+  if(selected<0){location.replace('hub.html#projects');throw Error('Project is not on this device')}
+  data.idx=selected
+ }
 }
 const sections={overview:'Overview',loads:'Load list',equipment:'Equipment',distribution:'Distribution',cables:'Cable sizing',protection:'Protection',faults:'Short circuit',single:'Single line',calculations:'Calculations',deliverables:'Deliverables'}
 const icons=['M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','M3 4h18v16H3z M3 9h18 M3 14h18 M9 4v16','M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4 M6 16v-4h12v4','M12 2v6M3 8h18M6 8v7m12-7v7M3 15h6v6H3zM15 15h6v6h-6z','M5 2h14v20H5z M8 6h8v3H8z M9 13h1 M14 13h1 M9 17h1 M14 17h1','M5 2h9l5 5v15H5z M14 2v6h5 M9 12h6 M9 16h6']
@@ -54,8 +76,8 @@ const names={installed:'Connected',c:'Operating base',w:'Winter',s:'Summer',wp:'
 let page,failed=false
 function write(){
  if(readFailed){failed=true;$('storage').textContent='Browser data unavailable · Session only';return}
- try{localStorage.setItem('eew.projects.1',JSON.stringify(data));failed=false;$('storage').textContent=hasDraft()?'Draft saved locally':'Saved locally'}
- catch{failed=true;$('storage').textContent='Storage full · Unsaved'}
+ try{saveProjects(data);syncProjectURL();failed=false;$('storage').textContent=hasDraft()?'Draft saved locally':'Saved locally'}
+ catch(err){failed=true;$('storage').textContent=err.message==='stale'?'Other tab changed projects · Reload to resume':'Storage full · Unsaved'}
  $('storage').className=failed?'bad':''
  $('undo').disabled=!prev
 }
@@ -66,7 +88,7 @@ function change(fn){prev=structuredClone(data);fn();$('find').value='';persist()
 $('undo').onclick=()=>{if(prev){data=prev;prev=null;persist()}}
 $('projects').onchange=e=>{
  const v=e.target.value
- if(v==='new'){e.target.value=data.idx;return edit('new')}
+ if(v==='library'){e.target.value=data.idx;location.href='hub.html#projects';return}
  data.idx=Number(v);prev=null;focusTag='';$('find').value=$('busFilter').value='';persist()
 }
 const settings=[['name','Project name'],['brief','Description'],['v','Default load voltage (V)',1,100000],['kva','Capacity (kVA)',1,1e7],['limit','Design limit (%)',1,100],['growth','Growth contingency (%)',0,1000],['spare','Spare allowance (%)',0,1000],['C','Continuous (C)',0,1],['I','Intermittent (I)',0,1],['S','Standby (S)',0,1],['WR','Welding (WR)',0,1]]
@@ -217,7 +239,7 @@ function buildResults(box,report=false){
 function render(){
  const p=project()
  page=Object.hasOwn(sections,location.hash.slice(1))?location.hash.slice(1):'loads'
- $('projects').replaceChildren(...data.items.map((x,i)=>new Option(x.name,i,false,i===data.idx)),new Option('＋ New project','new'))
+ $('projects').replaceChildren(...data.items.map((x,i)=>new Option(x.name,i,false,i===data.idx)),new Option('All projects…','library'))
  $('crumb').textContent=(page==='loads'?'Project':p.name)+'    /    '+sections[page]
  $('heading').textContent=sections[page]
  $('byline').textContent=p.demoVersion===24?'Archived synthetic example':page==='loads'?'Select loads to assign a supply. Amber highlights default power factor or efficiency values to verify.':p.name

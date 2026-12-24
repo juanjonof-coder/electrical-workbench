@@ -72,9 +72,9 @@ else document.addEventListener('DOMContentLoaded',()=>{
  $('historyClose').onclick=()=>dialog.close()
  select.onchange=compare
  function commit(next){
-  try{localStorage.setItem('eew.projects.1',JSON.stringify(next))}
-  catch{$('historyStatus').textContent='Save failed. Browser storage is unavailable or full. Your working project is unchanged.';return false}
-  data=next;prev=null;$('storage').textContent='Saved in this browser';render();return true
+  try{saveProjects(next)}
+  catch{$('historyStatus').textContent='Save failed. Check storage or reload if another tab made changes. Your working project is unchanged.';return false}
+  data=next;syncProjectURL();prev=null;$('storage').textContent='Saved in this browser';render();return true
  }
  $('revisionForm').onsubmit=e=>{
   e.preventDefault()

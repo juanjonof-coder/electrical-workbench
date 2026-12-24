@@ -117,3 +117,10 @@
  #workspace #topbar #storage:not(.bad){display:none}
  #workspace #actions button .glyph{display:none}
 }
+#rail #allProjects{display:flex;align-items:center;gap:10px;min-height:42px;padding:0 12px;border-bottom:1px solid #ffffff1a;color:#8fdfd1;font-size:13px;text-decoration:none}
+#allProjects:hover{background:#ffffff12}
+.compactRail #rail #allProjects{justify-content:center;padding:0}
+#workspace #heading{overflow-wrap:anywhere}
+#workspace .intro>div:first-child{min-width:0}
+#topbar #storage.bad{display:block;white-space:normal;font-size:11px;max-width:145px}
+@media(max-width:680px){#topbar:has(#storage.bad){padding-bottom:29px}#topbar #storage.bad{position:absolute;bottom:5px;left:12px;max-width:95%}}

@@ -63,7 +63,7 @@ const bands=[['Circuit',[0,1,2],''],['Load',[3,4,7,6,9],'power'],['Design',[5,8,
 const sizes=[115,161,191,60,60,66,53,75,60,52,70,99,96,49,58,75,78,65,84,68,86,63,75,65,68,65,62,62,76,70,65,60,65,66,137];
 const hint={5:'Minimum required ampacity in A. Enter this OR a manual factor.',8:'Your multiplier on running amps. Leave empty for a direct Req A.',9:'Mechanical output HP only. Use a decimal.',10:'One way, including the final connection',11:'TC 3C Cu · Std filters Southwire 45252 to sizes populated in the standard list. All permits its full product list. Single conductors require PVC, Steel or Al.',12:'Tray or Raceway for 3C. Select conduit material only for 1C.',13:'Identical parallel sets. Each raceway carries one set.',14:'Governing ambient temperature in °C',15:'Insulation rating used for correction. 75 is a conservative basis for 90-rated TC.',16:'Verified source terminal rating',17:'Verified load terminal rating',18:'Solid means solid and unventilated',19:'Longest continuous solid unventilated cover in feet',20:'Same cable, dedicated final raceway at same ambient. Use Changed if conditions differ.',21:'Maximum running voltage drop, percent',22:'Override size for comparison only',28:'Separate screen for the covered portion. Confirm adopted code.',29:'Lower terminal rating expressed in amperes',30:'First passing size in the selected dataset',31:'Evaluated size, including manual trials',32:'Available amps across all sets'};
 const keys=['tag','from','to','voltage','load','requiredA','pf','units','multiplier','efficiency','feet','family','route','sets','ambient','insulation','sourceTemp','loadTemp','cover','solidFeet','drop','dropLimit','trial']
-const order=bands.flatMap(b=>b[1]).filter(k=>k<keys.length)
+const editOrder=bands.flatMap(b=>b[1]).filter(k=>k<keys.length)
 const ids=new Map()
 const make=(rows,src='',dst='')=>{
  const row=Object.fromEntries(keys.map((key,i)=>[key,fresh()[i]]))
@@ -176,19 +176,20 @@ function exportRows(db,rows){
  const link=$el('a');link.href=url;link.download='Cable-schedule-preliminary.csv';link.click()
  setTimeout(()=>URL.revokeObjectURL(url),30000)
 }
-function render(p){
+function render(p,adapter){
+ const order=adapter?editOrder.filter(k=>k!==1&&k!==2):editOrder
  const compact=typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches
  const box=$('cables'),db=registry(p),rows=p.cables?.length?p.cables:[make([])]
  let active=rows.find(r=>r.id===ids.get(p.id))||rows[0]
  const bar=$el('div',null,'scheduleBar'),actions=$el('div',null,'scheduleActions')
- const legend=$el('span','Blue inputs   ·   Shaded project values   ·   Green results')
+ const legend=$el('span',adapter?'Blue inputs   ·   Green results':'Blue inputs   ·   Shaded project values   ·   Green results')
  const info=$el('div',null,'cableInfo'),message=$el('div',null,'cableHint')
  message.setAttribute('role','status')
  const views=new Map(),panes=[],cells=new Map()
- function save(){p.cables=rows;write()}
- function startEdit(){prev=structuredClone(data)}
+ function save(){p.cables=rows;if(adapter)adapter.save(p);else write()}
+ function startEdit(){if(adapter)adapter.snapshot(p);else prev=structuredClone(data)}
  function rebuild(row,focus){
-  ids.set(p.id,row.id);save();render(p)
+  ids.set(p.id,row.id);save();render(p,adapter)
   if(focus)box.querySelector('tr.isActive [data-key="'+focus+'"]')?.focus()
  }
  function insert(copy){
@@ -202,7 +203,7 @@ function render(p){
   startEdit()
   const i=rows.indexOf(active);rows.splice(i,1)
   if(rows.length)rebuild(rows[Math.max(0,i-1)])
-  else{save();render(p)}
+  else{save();render(p,adapter)}
  }
  actions.append(btn('＋ Row',()=>insert(false),'connectLoad'),btn('Copy row',()=>insert(true)),btn('Delete row',remove),btn('Export CSV',()=>exportRows(db,rows)))
  bar.append(legend,actions)
@@ -212,7 +213,7 @@ function render(p){
   const ok=!z.error
   const text=ok?[z.sets+' × '+z.size+unit(z.size),fmt(z.cap,3)+' A available',z.pct.toFixed(2)+'% drop',z.reason].join('   ·   '):z.error
   info.replaceChildren($el('strong',active.tag||'Cable'),$el('b',text,z.error||!z.okA||!z.okV?'failed':z.review?'review':''),$el('span',note))
-  message.textContent=ok?['Per set',z.raw+' A × '+z.corr+' = '+fmt(z.correct,3)+' A',z.lowest+'°C terminals '+z.term+' A',z.covered?'Cover limit '+fmt(z.ceiling,3)+' A · verify 392.80':'',z.drop!=='None'?'Dedicated drop included':'',z.sets>1?'Verify sharing':'','R '+z.R+' / X '+z.X+' Ω/kft'].filter(Boolean).join('   ·   '):'Choose both ends or leave both blank. Enter Req A or Factor and the total length in feet.'
+  message.textContent=ok?['Per set',z.raw+' A × '+z.corr+' = '+fmt(z.correct,3)+' A',z.lowest+'°C terminals '+z.term+' A',z.covered?'Cover limit '+fmt(z.ceiling,3)+' A · verify 392.80':'',z.drop!=='None'?'Dedicated drop included':'',z.sets>1?'Verify sharing':'','R '+z.R+' / X '+z.X+' Ω/kft'].filter(Boolean).join('   ·   '):(adapter?'':'Choose both ends or leave both blank. ')+'Enter Req A or Factor and the total length in feet.'
  }
  function select(r){
   active=r;ids.set(p.id,r.id)
@@ -252,7 +253,7 @@ function render(p){
    const inactive=(j===9&&r.units!=='HP out')||([18,19,20].includes(j)&&r.route!=='Tray')||(j===19&&r.cover!=='Solid')
    e.parentNode.classList.toggle('projectValue',locked)
    e.parentNode.classList.toggle('unused',inactive)
-   e.disabled=inactive||locked
+   e.disabled=inactive||locked||!!(adapter&&(j===1||j===2))
    if(j===1||j===2){
     if(e.value!==val)endpoint(e,j,val,false)
     e.title=label(db,val)||headings[j]
@@ -339,7 +340,8 @@ function render(p){
   const head=table.createTHead(),one=head.insertRow(),two=head.insertRow(),body=table.createTBody()
   const fields=[]
   let total=0
-  for(const [title,cols,kind] of groups){
+  for(const [title,allCols,kind] of groups){
+   const cols=adapter?allCols.filter(k=>k!==1&&k!==2):allCols
    const list=!fields.length&&cols[0]!==0?[0,...cols]:cols
    const th=$el('th',title,kind);th.colSpan=list.length;one.append(th)
    for(const j of list){
@@ -380,5 +382,5 @@ const notes=[
  'Drop assumes one continuous tray cable through a dedicated final raceway under equivalent thermal conditions. Include its length in total feet. Choose Changed when conditions differ to withhold results. Verify fill and bonding. Parallel sets use equal sharing with a separate raceway per set and a 1/0 lower size limit. Confirm actual installation.',
  'Tab moves between inputs, Enter moves down. Paste tab-separated input cells in display order. Each sheet repeats the cable ID. Blue cells are editable, shaded cells follow the project. Amber indicates review. Red indicates an incomplete or failed check. CSV includes pending entries.'
 ]
-return {render,open,calc,registry,evaluate,make,outputs,matrix}
+return {render,open,calc,registry,evaluate,make,outputs,matrix,reference:()=>({amps,imp,ambient,tc})}
 })()

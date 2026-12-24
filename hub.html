@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engineering hub · Bifilar</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#07171f">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="bifilar.svg" type="image/svg+xml">
+<link rel="stylesheet" href="inter400.css?v=30">
+<link rel="stylesheet" href="inter700.css?v=30">
+<link rel="stylesheet" href="cables.css?v=28">
+<link rel="stylesheet" href="hub.css?v=33">
+</head>
+<body>
+<header>
+ <div class="wrap bar">
+  <a class="brand" href="./" title="Back to Bifilar website"><img src="bifilar.svg" width="36" height="36" alt="">Bifilar</a>
+  <nav id="links" aria-label="Workspace">
+   <a href="#hub">Hub</a><a href="#projects">Projects</a><a href="#calculators">Calculators</a><a href="#library">Library</a><a href="#design">AI Design</a>
+  </nav>
+  <span class="device"><svg viewBox="0 0 24 24"><path d="M3 4h18v13H3zM9 21h6m-3-4v4"/></svg>Local workspace</span>
+  <button id="menu" aria-label="Toggle navigation" aria-controls="links" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 7h18M3 12h18M3 17h18"/></svg></button>
+ </div>
+</header>
+<main id="main" tabindex="-1">
+ <section id="hub" hidden>
+  <div class="sky">
+   <div class="wrap lead">
+    <svg id="field" viewBox="0 0 760 310" aria-hidden="true"></svg>
+    <h1>Engineering hub</h1>
+    <div class="finder">
+     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+     <input id="findTool" type="search" placeholder="Find a tool or reference" aria-label="Find a tool or reference" autocomplete="off" aria-controls="matches"><kbd>/</kbd>
+     <div id="matches" hidden></div>
+    </div>
+   </div>
+  </div>
+  <div class="wrap">
+   <div id="destinations"></div>
+   <div id="quick"></div>
+  </div>
+ </section>
+ <section id="projects" class="wrap inner" hidden>
+  <div class="intro"><div><h1>Projects</h1><p>Open a design saved in this browser or start a new one.</p></div>
+  <a class="primary" href="#new">＋ New project</a></div>
+  <div class="line"><input type="search" id="query" aria-label="Search projects" placeholder="Search projects"><select id="sort" aria-label="Project order"><option value="last">Last opened first</option><option value="name">Name A–Z</option><option value="loads">Most loads</option></select></div>
+  <div id="projectRows" class="panel list"></div>
+  <p class="note">Projects and revisions stay in this browser. Clearing site data removes them.</p>
+ </section>
+ <section id="new" class="wrap inner" hidden>
+  <div class="intro"><h1>New project</h1></div>
+  <form id="create" class="panel pad">
+   <label>Project name<input id="projectName" required maxlength="110" placeholder="e.g. West plant expansion"></label>
+   <label>Description (optional)<textarea id="brief" rows="3" maxlength="650" placeholder="Scope, location or design basis"></textarea></label>
+   <p role="status" id="createStatus"></p>
+   <div class="line"><button class="primary">Create and open</button><a href="#projects">Cancel</a></div>
+  </form>
+ </section>
+ <section id="calculators" class="wrap inner" hidden>
+  <div class="intro"><div><h1>Calculators</h1><p>Run standalone calculations without changing any project.</p></div></div>
+  <div id="calcIndex" class="panel list"></div>
+ </section>
+ <section id="sheet" class="wrap inner" hidden>
+  <div id="calculator"></div>
+ </section>
+ <section id="sizing" class="wrap inner" hidden>
+  <div class="intro"><div><h1>Cable sizing</h1><p>Preliminary three-phase AC · 60 Hz · Up to 600 V</p></div><button id="undoCable">Undo</button></div>
+  <div id="cables"></div><p class="note" role="status" id="scratchStatus"></p>
+ </section>
+ <section id="library" class="wrap inner" hidden>
+  <div class="intro"><div><h1>Reference library</h1><p>Browse the data used in Bifilar’s calculations or open a private collection.</p></div>
+   <button id="pick" class="primary">Open local tables</button>
+   <input type="file" id="source" hidden accept=".html,.json"></div>
+  <div class="line"><small id="sourceState" role="status">Supports Electrical-Tables-v2.html and source JSON. Files stay in this tab.</small><button hidden id="unload">Close file</button></div>
+  <div class="line"><input id="filterDoc" type="search" aria-label="Find collection" placeholder="Filter collections"><select id="doc" aria-label="Collection"></select></div>
+  <div class="panel pad" id="tableView"></div>
+ </section>
+ <section id="design" class="wrap inner" hidden>
+  <div class="intro"><div><h1>AI Design</h1><p>Turn project data and your notes into a design review brief.</p></div></div>
+  <div class="duo">
+   <div class="panel pad">
+    <label>Project<select id="context"><option value="">No project</option></select></label>
+    <label>Focus<select id="task"><option>Identify missing inputs</option><option>Prepare a design review agenda</option><option>Draft questions for the equipment vendor</option></select></label>
+    <label>Design notes<textarea id="request" maxlength="2200" rows="5" placeholder="Add scope, design assumptions or unresolved questions."></textarea></label>
+    <p class="note" id="modelState" role="status"></p>
+    <button hidden id="generate" class="primary">Generate locally</button>
+   </div>
+   <article class="panel pad">
+    <h2 id="responseTitle">Review brief</h2><p id="response"></p>
+    <div class="line"><button id="copyBrief">Copy brief</button><button id="exportBrief">Save text</button></div>
+    <small>Review before sharing. AI output is a draft and cannot change your design.</small>
+   </article>
+  </div>
+ </section>
+</main>
+<footer class="wrap"><a href="./"><img src="bifilar.svg" width="21" height="21" alt="">Bifilar</a><a href="./#about">About Bifilar ↗</a></footer>
+<script src="engine.js?v=127"></script>
+<script src="nec.js?v=127"></script>
+<script src="cables.js?v=33"></script>
+<script src="hub.js?v=33"></script>
+</body>
+</html>

@@ -68,12 +68,12 @@ function init(sections){
    nav.append(a)
   }
  }
- for(const [id,k] of Object.entries({criteria:'settings',dismiss:'close',undo:'undo',excelOpen:'upload',folderIcon:'folder',projectChevron:'down',newProject:'add',openLine:'single',importLoads:'upload',export:'download',add:'add'}))$(id).prepend(icon(k))
+ for(const [id,k] of Object.entries({criteria:'settings',dismiss:'close',undo:'undo',excelOpen:'upload',folderIcon:'folder',projectChevron:'down',newProject:'settings',openLine:'single',importLoads:'upload',export:'download',add:'add'}))$(id).prepend(icon(k))
  $('criteria').title='Project settings';$('criteria').setAttribute('aria-label','Project settings')
  $('excelOpen').setAttribute('aria-label','Import Excel switchgear')
  $('undo').setAttribute('aria-label','Undo last edit')
- $('newProject').setAttribute('aria-label','New project')
- $('newProject').onclick=()=>edit('new')
+ $('newProject').setAttribute('aria-label','Edit project settings')
+ $('newProject').onclick=()=>edit('criteria')
  $('openLine').onclick=()=>{location.hash='single'}
  $('skip').onclick=e=>{e.preventDefault();$('workspace').focus()}
  small=matchMedia('(max-width: 860px)')
@@ -97,9 +97,9 @@ function screen(key,p,title){
  $('crumb').textContent=title
  $('projects').title=p.name
  $('dashboardActions').hidden=key!=='home'
- $('heading').textContent=key==='home'?'Project dashboard':title
+ $('heading').textContent=key==='home'?p.name:title
  const descriptions={
-  home:p.brief||'',loads:'Select rows to assign a supply. Amber values use default power factor or efficiency.',
+  home:p.brief||'Project dashboard',loads:'Select rows to assign a supply. Amber values use default power factor or efficiency.',
   equipment:'',distribution:'Normal connections, bus sections and operating cases',
   overview:p.brief||'',calculations:'Demand, service factors and feeder checks',single:'',
   deliverables:'Schedules, technical reports and project revisions',protection:'Breakers, fuses and trip settings',faults:'Initial symmetrical current for the active operating case'
