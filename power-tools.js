@@ -819,6 +819,8 @@ api.run=(id,p,x)=>{
  }
  if(id==='assets')check(p.nodes.length||p.loads.length,'Add equipment or loads in a project first.')
  const result=api[id](p,x)
+ if(x.references?.some(r=>r.type==='ratedOutput'))result.notes.push('Using confirmed nameplate output as usable capacity. Review site derating if conditions change.')
+ if(id==='coord'&&x.references?.some(r=>r.type==='circuit'&&!r.settings))result.notes.push('Older device link. Reselect the device and check the curve against its settings.')
  if(x.asset){
   const n=p.nodes.find(o=>o.id===x.asset)
   const spec=D.specOf(p,n)

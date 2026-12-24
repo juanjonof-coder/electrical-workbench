@@ -174,6 +174,28 @@ function rememberProject(id){
  try{sessionStorage.setItem('bifilar.calculator.project',id)}catch{}
 }
 let cableDraft,projectPower
+// Both entry points must use the same worksheet row and the same ampacity basis.
+function savedSizing(p,key,panel,load,season='installed',power){
+ const {row,z,v}=StudyLinks.cable(p,key)
+ if(row.to){
+  const supply=p.nodes.filter(n=>n.id===row.from)
+  const targets=[...p.nodes,...p.loads].filter(t=>t.id===row.to)
+  if(supply.length!==1||targets.length!==1||Design.frequency(p,supply[0])!==60)
+   throw Error('Review the cable endpoints and 60 Hz supply in the worksheet.')
+  if(!p.loads.includes(targets[0]))throw Error('Use the cable worksheet for equipment-to-equipment runs.')
+  if(load&&(targets[0]!==load||load.bus!==supply[0].tag||power.ph!=='Three-phase'||+power.v!==+v[3]))
+   throw Error('Cable endpoints or voltage changed. Review the project run.')
+ }
+ const factor=v[8]!=null&&String(v[8]).trim()!==''
+ const seasonal=season!=='installed'
+ if(load&&!seasonal&&(Math.abs(power.a-z.I)>1e-7||Math.abs(power.pf-v[6])>1e-7))
+  throw Error('Running current or PF differs from the worksheet. Check the load and cable.')
+ const basis=factor?String(v[8])+'× load':String(v[5])+' A required'
+ const summary=[row.tag,v[11],v[12],v[14]+'°C',basis].join(' · ')
+ panel.append($el('strong',summary))
+ if(seasonal)panel.append($el('span',Design.cases[season]+' trial only. Current and PF follow this case. The worksheet uses connected load.'))
+ return {load:seasonal?power.a:z.I,voltage:v[3],pf:seasonal?power.pf:v[6],units:'A',distance:v[10],lengthUnit:'ft',family:v[11],route:v[12],sets:v[13],ambient:v[14],insulation:v[15],sourceTemp:v[16],loadTemp:v[17],cover:v[18],solidFeet:v[19],drop:v[20],dropLimit:v[21],trial:v[22],basis:factor?'factor':'direct',multiplier:factor?v[8]:'',requiredA:factor?'':v[5],r:v[23]?.r??'',x:v[23]?.x??''}
+}
 function recordSource(page,box,state,redraw){
  if(selected[page].project==null)selected[page].project=Modes.lastProject()
  const sel=selected[page],items=Modes.repository(),p=items.find(v=>v.id===sel.project)
@@ -196,7 +218,7 @@ function recordSource(page,box,state,redraw){
   for(const c of p.cables||[])choices.unshift(['run:'+c.id,'Cable · '+c.tag])
  }
  const rec=sel.record||''
- panel.append(Modes.picker('Project record',[['','Select load or equipment…'],...choices],rec,v=>{sel.record=v;redraw()}))
+ panel.append(Modes.picker('Project record',[['','Select load or equipment…'],...choices],rec,v=>{sel.record=v;delete sel.run;redraw()}))
  if(!rec)return
  try{
   if(choices.filter(([k])=>k===rec).length!==1)throw Error('Reselect the missing or ambiguous source.')
@@ -205,14 +227,7 @@ function recordSource(page,box,state,redraw){
    if(!(+n.capacity>0&&+n.inlet>0&&+n.volts>0&&[1,3].includes(+n.phases)))throw Error('Verify transformer kVA, voltages and phase count.')
    return {basis:'transformer',v:n.volts,hv:n.inlet,kva:n.capacity,ph:+n.phases===3?'Three-phase':'Single-phase',pf:'',wave:'Lagging'}
   }
-  if(rec.startsWith('run:')){
-   const row=p.cables.find(c=>c.id===rec.slice(4))
-   if(row.to&&p.nodes.some(n=>n.id===row.to)){
-    panel.append(link(Modes.link(p,'cables'),'Use the project worksheet for equipment-to-equipment runs →'));return
-   }
-   const {v,z}=StudyLinks.cable(p,row.id)
-   return {load:z.I,voltage:v[3],pf:v[6],units:'A',distance:v[10],lengthUnit:'ft',family:v[11],route:v[12],sets:v[13],ambient:v[14],insulation:v[15],sourceTemp:v[16],loadTemp:v[17],cover:v[18],solidFeet:v[19],drop:v[20],dropLimit:v[21],trial:v[22],basis:'direct',requiredA:z.need,r:v[23]?.r??'',x:v[23]?.x??''}
-  }
+  if(rec.startsWith('run:'))return savedSizing(p,rec.slice(4),panel)
   const season=sel.season||'installed'
   panel.append(Modes.picker('Load case',Object.entries(Design.cases),season,v=>{sel.season=v;redraw()}))
   let y
@@ -223,9 +238,18 @@ function recordSource(page,box,state,redraw){
     const sources=p.nodes.filter(n=>n.tag===l.bus)
     if(sources.length&&!(sources.length===1&&Design.frequency(p,sources[0])===60))throw Error('Check the selected supply. Cable sizing requires 60 Hz.')
     const matches=(p.cables||[]).filter(c=>c.to===l.id)
-    if(matches.length===1&&matches[0].feet>0&&p.nodes.some(n=>n.id===matches[0].from&&n.tag===l.bus)){
-     y.distance=matches[0].feet;panel.append($el('span','Length from '+matches[0].tag+'. Select the cable for all run conditions.'))
+    if(matches.length||sel.run){
+     if(matches.some(c=>!c.id)||new Set(matches.map(c=>c.id)).size!==matches.length)
+      throw Error('Review missing or duplicate cable IDs in the worksheet.')
+     if(sel.run==null&&matches.length===1)sel.run=matches[0].id
+     const chosen=matches.find(c=>c.id===sel.run)
+     if(matches.length>1||!chosen){
+      panel.append(Modes.picker('Cable run',[['','Select cable run…'],...matches.map(c=>[c.id,c.tag+' · '+c.feet+' ft · '+c.family])],chosen?.id||'',v=>{sel.run=v;redraw()}))
+      if(!chosen)throw Error(sel.run?'The previous run is no longer linked. Reselect the source.':'Select the run to use its installation and ampacity settings.')
+     }
+     return savedSizing(p,chosen.id,panel,l,season,y)
     }
+    panel.append($el('span','No saved run. Enter the length and check the installation and ampacity settings.'))
    }
   }else{
    const net=Design.route(p,season),bus=net.items.get(rec.slice(4))
@@ -236,7 +260,7 @@ function recordSource(page,box,state,redraw){
   }
   if(page==='power')return y
   if(y.ph!=='Three-phase'||!(y.v>0&&y.v<=600&&y.a>0))throw Error('Use a balanced three-phase load up to 600 V.')
-  return {load:y.a,voltage:y.v,pf:y.pf,units:'A',...(y.distance?{distance:y.distance,lengthUnit:'ft'}:{})}
+  return {load:y.a,voltage:y.v,pf:y.pf,units:'A'}
  }catch(e){panel.append($el('span',e.message));return}
 }
 function renderPower(){

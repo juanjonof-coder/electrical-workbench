@@ -538,19 +538,41 @@ function mount(host,projectData){
      if(!index)return
      const ref=options[+index]
      try{
+      const capacity=ref.type==='ratedOutput'
+      if(capacity&&x.references?.some(r=>r.type==='record'&&r.key!==ref.key))throw Error('Unlink the previous equipment before confirming capacity.')
+      if(ref.type==='record'&&x.references?.some(r=>r.type==='ratedOutput'&&r.key!==ref.key))throw Error('Unlink the previous ratings before changing equipment.')
       const values=StudyLinks.source(model,id,ref,x,A,[id])
       const fields=Object.keys(values).filter(k=>labels.has(k)&&visible(id,k,x)&&!Object.hasOwn(linked,k)&&(values[k]!=null&&values[k]!==''||ref.type==='mesh'))
       if(!fields.length)throw Error('No compatible values for this selection. Check the method and source fields.')
+      if(capacity)preview.append(el('p','Confirm both ratings are usable at site for this case. If derating applies, enter usable capacity instead.'))
+      if(ref.runId)preview.append(el('p','Verify the same starting duty, conductor, fault location and clearing case. Checked values will follow the source study.'))
+      if(id==='coord'&&ref.settings){
+       const d=Object.fromEntries(JSON.parse(ref.settings)[1])
+       preview.append(el('p',[d.model||'Model missing',d.curve||'Curve reference missing',d.unit,...['trip','ir','tr','isd','tsd','ii','ig','tg'].filter(k=>d[k]!=null).map(k=>k+' '+d[k])].filter(Boolean).join(' · ')))
+       if(ref.curveCase)preview.append(el('p','Use these points only for the same operating conditions. Check the published device curve and tolerances.'))
+       else{
+        if(x.references?.some(r=>r.side===ref.side&&r.curveCase))throw Error('Unlink the previous saved curve first.')
+        preview.append(el('p','Verify the '+(ref.side==='up'?'earliest operating':'total clearing')+' points separately. These settings identify the device only.'))
+       }
+      }
+      if(ref.study==='supports'&&id==='raceway'||ref.study==='raceway'&&id==='supports')preview.append(el('p','Confirm the same divider and allowable load at the actual span. Review the spacing for each group separately.'))
       const pick=[]
       for(const k of fields){
-       const c=el('input');c.type='checkbox';c.checked=true;c.disabled=ref.type==='mesh'
+       const c=el('input');c.type='checkbox';c.checked=true;c.disabled=ref.type==='mesh'||capacity||!!ref.curveCase
+       const previous=shown[k]
+       const replaced=previous!=null&&previous!==''&&String(previous)!==String(values[k])
+       if(['barrier','mass','limit'].includes(k)&&['supports','raceway'].includes(id)&&replaced&&+previous!==0)c.checked=false
+       if(ref.runId&&(linkedKeys.has(k)||replaced&&!(id==='segments'&&k==='start'&&+previous===0)))c.checked=false
        const l=el('label');l.append(c,el('span',labels.get(k)+' · '+(String(values[k]).includes('\n')?String(values[k]).split('\n').length+' rows':values[k]||String(values[k]))))
+       if((ref.runId||capacity)&&replaced)l.append(el('small','Current '+previous))
        pick.push([c,k]);preview.append(l)
       }
       if(ref.type==='mesh')preview.append(el('p','Uses all closed paths and utility fault impedances. All source phasors are assumed 100% at 0°. Current ratings remain unchecked. Verify phasing separately.'))
-      preview.append(action('Link selected',()=>{
+      preview.append(action(capacity?'Confirm usable ratings':'Link selected',()=>{
        const fields=pick.filter(([c])=>c.checked).map(([,k])=>k)
        if(!fields.length)return
+       if(ref.curveCase&&fields.length!==2)return
+       if(capacity&&fields.length!==2)return
        const old=(x.references||[]).map(r=>({...r,fields:r.fields.filter(k=>!fields.includes(k))})).filter(r=>r.fields.length)
        x.references=[...old,{...ref,fields}]
        if(x.inheritPlanning)x.inheritPlanning=x.inheritPlanning.filter(k=>!fields.includes(k))
@@ -561,6 +583,16 @@ function mount(host,projectData){
      }catch(e){preview.append(el('p',e.message,'pwWarning'))}
     })
     pane.append(dropdown,preview)
+    // Keep the choice visible by the project links. Open a preview, never auto-apply duty or ratings.
+    const same=options.findIndex(r=>r.runId&&r.runId===x.cable&&!r.key&&!x.references?.some(b=>b.study===r.study))
+    const ratings=options.findIndex(r=>r.type==='ratedOutput'&&x.references?.some(b=>b.type==='record'&&r.key===b.key)&&!x.references.some(b=>b.type==='ratedOutput'))
+    const suggest=same>=0?same:ratings
+    if(suggest>=0){
+     const ref=options[suggest]
+     pane.insertBefore(action(ref.runId?'Review shared cable duty':'Review nameplate capacity',()=>{
+      dropdown.value=String(suggest);dropdown.onchange()
+     }),preview)
+    }
    }
    card.append(pane)
   }

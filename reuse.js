@@ -66,8 +66,8 @@ const cross={
  earth:{ground:{rho:'rho',h:'depth'}},
  drive:{motor:{shaft:'shaft',eff:'eff',pf:'pf',volts:'volts'}},
  motor:{drive:{shaft:'shaft',eff:'eff',pf:'pf',volts:'volts'}},
- supports:{raceway:{reserve:'reserve'}},
- raceway:{supports:{reserve:'reserve',bundle:'groups'}},
+ supports:{raceway:{reserve:'reserve',barrier:'barrier',limit:'mass'}},
+ raceway:{supports:{reserve:'reserve',bundle:'groups',barrier:'barrier',mass:'limit'}},
  window:{coord:{slow:'down'}},
  segments:{cable:{volts:'volts',amps:'amps',pf:'pf',sets:'sets',start:'start',spf:'startpf',smax:'max',limit:'vd',ka:'ka',duration:'time',k:'k'}},
  cable:{segments:{volts:'volts',amps:'amps',pf:'pf',sets:'sets',start:'start',startpf:'spf',max:'smax',vd:'limit',ka:'ka',time:'duration',k:'k'}},
@@ -79,6 +79,50 @@ const cross={
 }
 // Earliest and latest bounds on one device must never be treated as a protection pair.
 const follow=new Set(['demand','transformer','generator','motor','drive','cable','segments','ground','earth','hrg','duty','sequence','window','coord','flash','raceway','supports','bond'])
+// Applying rated output as usable capacity is an explicit decision for this case.
+// Expire that decision if the rating or nameplate identity changes.
+function rating(p,id,key){
+ const n=one(p.nodes,key),s=D.specOf(p,n),ups=id==='battery'
+ requireValue((ups||id==='stages')&&D.kind(n)===(ups?'ups':'generator'),'Check the equipment type.')
+ if(!ups)requireValue(+n.phases===3,'Verify three-phase equipment.')
+ const kw=+s.kwRated,kva=+n.capacity
+ requireValue(Number.isFinite(kva)&&kw>0&&kw<=kva,'Check rated kW and kVA.')
+ const basis=JSON.stringify([kw,kva,n.volts,s.maker,s.model,s.sheet,s.revision,s.verified,s.ratingClass])
+ return {basis,values:ups?{kw,kva}:{rated:kva,engine:kw}}
+}
+const paired=(id,study)=>id==='segments'&&study==='cable'||id==='cable'&&study==='segments'
+const runBasis=row=>JSON.stringify([row.from,row.to,row.family,row.trial,+row.insulation,+row.sets])
+function sharedDuty(p,id,x,a,ref){
+ requireValue(x.cable&&x.cable===a.cable&&(!ref.runId||x.cable===ref.runId),'Choose the same saved run in both cable studies or unlink its duty.')
+ const run=one(p.cables,x.cable)
+ requireValue(run.trial&&run.trial!=='Auto'&&['1C Cu','1C Al'].includes(run.family),'Use a fixed single-core trial for section checks.')
+ if(ref.runBasis)requireValue(ref.runBasis===runBasis(run),'Conductor or endpoints changed. Relink after reviewing the cable duty.')
+ const dst=id==='segments',thermal=dst?a:x
+ const values=dst?{limit:run.dropLimit}:{}
+ // Hidden fields in linked forms can still contain an old standalone trial.
+ // Only share common duty, never the hidden installation or load values.
+ const mapping=dst?{start:'start',spf:'startpf',smax:'max'}:{start:'start',startpf:'spf',max:'smax'}
+ if(thermal.energy!=='Let-through I²t')Object.assign(mapping,dst?{ka:'ka',duration:'time',k:'k'}:{ka:'ka',time:'duration',k:'k'})
+ for(const [out,k] of Object.entries(mapping)){
+  if(['spf','smax','startpf','max'].includes(out)&&!(a.start>0))continue
+  if(present(a[k]))values[out]=a[k]
+ }
+ return values
+}
+// A device label and LSI settings alone do not define a clearing envelope.
+function deviceBasis(r){
+ const fields=Object.keys(r.dev).sort().map(k=>[k,r.dev[k]])
+ return JSON.stringify([r.n.volts,fields])
+}
+function caseCurve(p,ref){
+ const cases=p.powerStudies?.coord?.cases?.filter(c=>c.name===ref.curveCase)
+ const src=cases?.length===1&&cases[0].inputs
+ const name=ref.side+'Name'
+ const origin=src?.references?.find(b=>b.type==='circuit'&&b.side===ref.side&&b.fields.includes(name))
+ requireValue(origin&&origin.key===ref.key&&origin.settings===ref.settings&&present(src[ref.side]),
+  'Review the original device, settings and saved curve.')
+ return src[ref.side]
+}
 function source(p,id,ref,x,A,path){
  const {type,key,study}=ref
  if(type==='project'){
@@ -86,6 +130,11 @@ function source(p,id,ref,x,A,path){
   return {growth:p.growth??0,spare:p.spare??0,limit:id==='transformer'?p.limit:null}
  }
  if(type==='mesh'&&id==='mesh')return mesh(p,ref.season)
+ if(type==='ratedOutput'){
+  const r=rating(p,id,key)
+  requireValue(ref.basis===r.basis,'Nameplate changed. Review usable capacity and link the ratings again.')
+  return r.values
+ }
  if(type==='record'){
   const n=one(p.nodes,key),s=D.specOf(p,n),hz=D.frequency(p,n)
   const data={hrg:{volts:n.volts,hz},duty:{volts:n.volts,hz,sccr:n.sccr,short:s.shortTime,hold:s.duration},branch:{system:n.volts,sccr:n.sccr},battery:{eff:s.eff},spectrum:{volts:n.volts},stages:{line:n.volts},generator:{hz},motor:{hz},sequence:{hz},flash:{hz}}
@@ -104,7 +153,13 @@ function source(p,id,ref,x,A,path){
   const {dev:d,n,x:to,main,bus}=rec[0]
   if(id==='bond')return {oc:d.trip}
   if(id==='relay')return {}
-  if(id==='coord')return {[ref.side==='up'?'upName':'downName']:n.tag+' → '+rec[0].label}
+  if(id==='coord'){
+   requireValue(['up','down'].includes(ref.side),'Select upstream or downstream.')
+   if(ref.settings)requireValue(ref.settings===deviceBasis(rec[0]),'Device settings changed. Confirm the curve and relink '+ref.side+' device.')
+   const values={[ref.side+'Name']:n.tag+' → '+rec[0].label}
+   if(ref.curveCase)values[ref.side]=caseCurve(p,ref)
+   return values
+  }
   if(id==='branch')return {system:n.volts,device:d.volts,trip:d.trip,ir:d.interrupt,required:d.minimum,maxTrip:d.max,sccr:main?n.sccr:to.sccr,amp:main?bus?.b?.rating:null}
  }
  if(type==='cable'){
@@ -123,8 +178,10 @@ function source(p,id,ref,x,A,path){
   Object.assign(a,live)
   if(study==='ground')requireValue(a.mode===(id==='earth'?'Grid':'Resistance'),'Check the grounding method in the source study.')
   if(study==='earth'&&x.mode!=='Grid'||study==='hrg'&&x.mode!=='Resistance')return {}
-  if(study==='cable'&&id==='segments'&&(a.energy==='Let-through I²t'||a.cable))return {}
-  if(study==='segments'&&a.cable)return {}
+  if(paired(id,study)){
+   if(a.cable||x.cable||ref.runId)return sharedDuty(p,id,x,a,ref)
+   if((id==='segments'?a:x).energy==='Let-through I²t')return {}
+  }
   if(['drive','motor'].includes(study)&&a.load){
    const l=one(p.loads,a.load)
    requireValue(+l.split===100&&['kW','HP'].includes(l.unit),'Check linked motor shaft basis.')
@@ -133,6 +190,9 @@ function source(p,id,ref,x,A,path){
   const data={}
   for(const [out,k] of Object.entries(cross[id]?.[study]||{})){
    if(!present(a[k]))continue
+   if(['barrier','mass','limit'].includes(out)&&['supports','raceway'].includes(id)){
+    if((id==='supports'?x:a).application!=='Tray'||(id==='raceway'?x:a).kind!=='Tray')continue
+   }
    if(out==='bundle'){
     requireValue(a.application===x.kind,'Use the same tray or conduit method.')
     data.bundle=String(a[k]).trim().split(/\r?\n/).map(line=>{
@@ -148,12 +208,19 @@ function source(p,id,ref,x,A,path){
 }
 function resolve(id,p,x,A,path=[id]){
  const y={...x}
+ const cap=x.references?.find(b=>b.type==='ratedOutput')
+ if(cap){
+  const pair=id==='battery'?['kw','kva']:['rated','engine']
+  requireValue(pair.every(k=>cap.fields?.includes(k)),'Confirm both usable ratings together.')
+  requireValue(x.references.every(b=>!['record','ratedOutput'].includes(b.type)||b.key===cap.key),'Ratings and equipment links disagree. Unlink the previous equipment first.')
+ }
  for(const k of x.inheritPlanning||[]){
   requireValue(['demand','transformer'].includes(id)&&['growth','spare','limit'].includes(k)&&present(p[k]),'Review project planning defaults.')
   y[k]=p[k]
  }
  for(const b of x.references||[]){
   requireValue(Array.isArray(b.fields),'Check linked fields.')
+  if(id==='coord'&&b.curveCase)requireValue(b.fields.includes(b.side+'Name')&&b.fields.includes(b.side),'Unlink the old curve before changing the device.')
   const data=source(p,id,b,x,A,path)
   for(const k of b.fields){
    requireValue(Object.hasOwn(data,k)&&(present(data[k])||k==='branches'&&b.type==='mesh'),'Missing linked '+k+' from '+b.label+'. Review the source or unlink it.')
@@ -168,13 +235,32 @@ function choices(p,id){
  if(id==='mesh')for(const [season,t] of Object.entries(D.cases))put('mesh','','Active utility network · '+t,{season})
  if(follow.has(id))for(const study of Object.keys(cross[id]||{})){
   const r=p.powerStudies?.[study]
-  if(r?.inputs)put('study','',study+' · working inputs',{study})
-  for(const c of r?.cases||[])put('study',c.name,study+' · '+c.name,{study})
+  const add=(key,label,inputs)=>{
+   const runId=paired(id,study)&&inputs?.cable
+   const run=runId&&p.cables?.find(c=>c.id===runId)
+   put('study',key,study+' · '+label+(run?' · '+run.tag:''),runId?{study,runId,runBasis:run&&runBasis(run)}:{study})
+  }
+  if(r?.inputs)add('','working inputs',r.inputs)
+  for(const c of r?.cases||[])add(c.name,c.name,c.inputs)
  }
  for(const n of p.nodes){
   if(['hrg','duty','branch','spectrum','stages'].includes(id)||id==='battery'&&D.kind(n)==='ups')put('record',n.id,'Equipment · '+n.tag)
+  if(id==='battery'&&D.kind(n)==='ups'||id==='stages'&&D.kind(n)==='generator'){
+   try{
+    const {basis}=rating(p,id,n.id)
+    put('ratedOutput',n.id,'Use nameplate kW and kVA · '+n.tag,{basis})
+   }catch{/* Incomplete ratings can still supply voltage or efficiency. */}
+  }
   if(['branch','bond','coord'].includes(id))for(const r of D.circuits(p,n)){
-   if(id==='coord')for(const side of ['down','up'])put('circuit',r.key,side+' · '+n.tag+' → '+r.label,{side})
+   if(id==='coord')for(const side of ['down','up']){
+    const settings=deviceBasis(r),title=side+' · '+n.tag+' → '+r.label
+    put('circuit',r.key,title,{side,settings})
+    if(present(r.dev.model)&&present(r.dev.curve))for(const c of p.powerStudies?.coord?.cases||[]){
+     const src=c.inputs
+     if(present(src?.[side])&&src.references?.some(b=>b.type==='circuit'&&b.key===r.key&&b.side===side&&b.settings===settings&&b.fields.includes(side+'Name')))
+      put('circuit',r.key,'Saved curve · '+c.name+' · '+title,{side,settings,curveCase:c.name})
+    }
+   }
    else put('circuit',r.key,'Device · '+n.tag+' → '+r.label)
   }
  }
